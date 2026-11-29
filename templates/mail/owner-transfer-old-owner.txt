@@ -1,0 +1,2 @@
+You are no longer the owner of {{ workspace }}
+Ownership of {{ workspace }} was transferred to {{ new_owner }}.

@@ -1,0 +1,3 @@
+Lời mời tham gia {{ workspace }}
+{{ inviter }} mời bạn tham gia không gian làm việc {{ workspace }}. Nhận lời mời tại: {{ url }}
+Đường dẫn hết hạn sau {{ hours }} giờ.

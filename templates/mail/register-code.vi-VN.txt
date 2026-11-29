@@ -1,0 +1,2 @@
+Mã đăng ký của bạn
+Mã đăng ký của bạn là {{ code }}, có hiệu lực trong {{ minutes }} phút.

@@ -1,0 +1,2 @@
+Confirm account deletion
+Your code to delete your account is {{ code }}. It expires in {{ minutes }} minutes.

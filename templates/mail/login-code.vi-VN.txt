@@ -1,0 +1,2 @@
+Mã đăng nhập của bạn
+Mã đăng nhập của bạn là {{ code }}, có hiệu lực trong {{ minutes }} phút. Nếu bạn không yêu cầu đăng nhập, hãy bỏ qua email này.

@@ -1,0 +1,61 @@
+# HCC-BE: chạy và kiểm tra trên máy dev
+
+HCC-BE là bản viết lại backend của Dify 1.20.0 bằng Django 6.1.3. Đường dẫn, tên trường, mã lỗi, cookie và schema database giữ đúng như Dify, để client của Dify và bộ đối chiếu ở `parity/` dùng được nguyên vẹn. Cách cài đặt bên trong là của riêng HCC-BE.
+
+## Cấu trúc
+
+| Thư mục | Nội dung |
+|---|---|
+| `config/` | Settings đọc biến môi trường cùng tên và mặc định như Dify (`settings.py`), `test_settings.py`, ASGI, Celery |
+| `core/` | Định dạng lỗi, kiểm tra payload bằng pydantic, xác thực console (cookie `access_token`, `refresh_token`, `csrf_token`), URL file có chữ ký, kho lưu trữ, mail, giới hạn tần suất, mã một lần, các lệnh quản trị |
+| `apps/system/` | `setup`, `init`, `features`, `system-features`, `version`, `/health`, `/threads`, `/db-pool-stat` |
+| `apps/accounts/` | Đăng nhập, khôi phục mật khẩu, lời mời, hồ sơ, đổi email, xóa tài khoản, token cá nhân, task gửi mail |
+| `apps/workspaces/` | Workspace, thành viên, chuyển quyền sở hữu, cấu hình web app, API key, token tài nguyên, tag |
+| `apps/files/` | Upload, xem trước, link có chữ ký, file từ URL ngoài, logo web app |
+| `apps/applications/`, `apps/datasets/` | Bảng `apps` và `datasets`. Phase 2 chỉ cần bảng cho API key, tag và phạm vi token; phần chạy app và kho tri thức thuộc các phase sau |
+| `templates/mail/` | Nội dung mail (tiếng Anh, tiếng Việt), tự viết |
+| `docker/compose.dev.yaml` | Postgres 15, Redis 6, MinIO; profile `full` thêm Weaviate, sandbox, plugin daemon, squid |
+| `parity/` | Bộ đối chiếu với Dify, xem `parity/README.md` |
+
+## Chạy
+
+```sh
+cp .env.example local-dev.vars     # đổi SECRET_KEY; file này không lên git
+docker compose -f docker/compose.dev.yaml up -d
+export HCC_ENV_FILE=local-dev.vars
+uv sync
+uv run python manage.py migrate
+uv run uvicorn config.asgi:application --port 8000
+uv run celery -A config worker -l info      # task gửi mail, xóa tài khoản
+```
+
+Lần đầu, mở `POST /console/api/setup` để tạo chủ workspace (hoặc nạp dữ liệu từ Dify bằng `parity/bin/parity import-state`).
+
+Trên máy 16 GB, stack này và stack Docker của Dify chạy lần lượt, không chạy cùng lúc.
+
+## Kiểm tra
+
+```sh
+uv run ruff check .
+uv run mypy apps core config
+uv run python manage.py makemigrations --check --dry-run
+uv run pytest                      # database test_<DB_DATABASE>, Redis DB 15, file trong thư mục tạm
+cd parity && bin/parity schema-diff
+cd parity && bin/parity replay a-auth-workspace,e-foundation,f-isolation,g-root-endpoints --target http://localhost:8000 --pause 70
+```
+
+CI (`.github/workflows/ci.yml`) chạy `ruff`, `mypy`, kiểm tra migration, `pytest`, và test của bộ đối chiếu.
+
+## Schema
+
+Model được viết tay theo `parity/schema/dify-1.20.0.sql`: tên bảng, tên cột, kiểu, `NULL`/`NOT NULL`, giá trị mặc định ở database, tên index và ràng buộc. Migration do Django sinh từ model. Một số kiểu cột cần field riêng trong `core/dbfields.py`, vì Django mặc định khác Dify:
+- `timestamp without time zone`;
+- khóa chính `character varying` không kèm index `_like`;
+- cột `serial`;
+- cột `json` (không phải `jsonb`).
+
+`bin/parity schema-diff` phải ra 0 chỗ lệch chưa giải thích. Các chỗ lệch đã chấp nhận ghi trong `parity/schema-deviations.yaml`.
+
+## Những gì cố ý chưa bật
+
+Phase 1–12 trả về đúng những gì Dify 1.20.0 trả về. Vì vậy DRF, django-rest-knox và django-allauth (MFA) đã ghim trong `pyproject.toml`, nhưng chưa nằm trong `INSTALLED_APPS`: bật chúng sẽ thêm route hoặc bảng mà Dify không có. Plan tùy biến Hành Chính Công sẽ bật chúng.

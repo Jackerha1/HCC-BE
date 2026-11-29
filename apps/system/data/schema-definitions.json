@@ -1,0 +1,318 @@
+[
+  {
+    "label": "File",
+    "name": "file",
+    "schema": {
+      "$id": "https://dify.ai/schemas/v1/file.json",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "Schema for file objects (v1)",
+      "properties": {
+        "extension": {
+          "description": "file extension",
+          "type": "string"
+        },
+        "mime_type": {
+          "description": "file mime type",
+          "type": "string"
+        },
+        "name": {
+          "description": "file name",
+          "type": "string"
+        },
+        "related_id": {
+          "description": "file related id",
+          "type": "string"
+        },
+        "size": {
+          "description": "file size",
+          "type": "number"
+        },
+        "transfer_method": {
+          "description": "file transfer method",
+          "type": "string"
+        },
+        "type": {
+          "description": "file type",
+          "type": "string"
+        },
+        "url": {
+          "description": "file url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "File",
+      "type": "object",
+      "version": "1.0.0"
+    }
+  },
+  {
+    "label": "Multimodal Parent-Child Structure",
+    "name": "multimodal_parent_child_structure",
+    "schema": {
+      "$id": "https://dify.ai/schemas/v1/multimodal_parent_child_structure.json",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "Schema for multimodal parent-child structure (v1)",
+      "properties": {
+        "parent_child_chunks": {
+          "description": "List of parent-child chunk pairs",
+          "items": {
+            "properties": {
+              "child_contents": {
+                "description": "List of child contents",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "files": {
+                "description": "List of files",
+                "items": {
+                  "properties": {
+                    "extension": {
+                      "description": "file extension",
+                      "type": "string"
+                    },
+                    "mime_type": {
+                      "description": "file mime type",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "file name",
+                      "type": "string"
+                    },
+                    "related_id": {
+                      "description": "file related id",
+                      "type": "string"
+                    },
+                    "size": {
+                      "description": "file size",
+                      "type": "number"
+                    },
+                    "transfer_method": {
+                      "description": "file transfer method",
+                      "type": "string"
+                    },
+                    "type": {
+                      "description": "file type",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "file url",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "size",
+                    "extension",
+                    "type",
+                    "mime_type",
+                    "transfer_method",
+                    "url",
+                    "related_id"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "parent_content": {
+                "description": "The parent content",
+                "type": "string"
+              }
+            },
+            "required": [
+              "parent_content",
+              "child_contents"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "parent_mode": {
+          "description": "The mode of parent-child relationship",
+          "type": "string"
+        }
+      },
+      "required": [
+        "parent_mode",
+        "parent_child_chunks"
+      ],
+      "title": "Multimodal Parent-Child Structure",
+      "type": "object",
+      "version": "1.0.0"
+    }
+  },
+  {
+    "label": "Multimodal General Structure",
+    "name": "multimodal_general_structure",
+    "schema": {
+      "$id": "https://dify.ai/schemas/v1/multimodal_general_structure.json",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "Schema for multimodal general structure (v1) - array of objects",
+      "properties": {
+        "general_chunks": {
+          "description": "List of content and files",
+          "items": {
+            "properties": {
+              "content": {
+                "description": "The content",
+                "type": "string"
+              },
+              "files": {
+                "items": {
+                  "description": "List of files",
+                  "properties": {
+                    "extension": {
+                      "description": "file extension",
+                      "type": "string"
+                    },
+                    "mime_type": {
+                      "description": "file mime type",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "file name",
+                      "type": "string"
+                    },
+                    "related_id": {
+                      "description": "file related id",
+                      "type": "string"
+                    },
+                    "size": {
+                      "description": "file size",
+                      "type": "number"
+                    },
+                    "transfer_method": {
+                      "description": "file transfer method",
+                      "type": "string"
+                    },
+                    "type": {
+                      "description": "file type",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "file url",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "content"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "title": "Multimodal General Structure",
+      "type": "array",
+      "version": "1.0.0"
+    }
+  },
+  {
+    "label": "Parent-Child Structure",
+    "name": "parent_child_structure",
+    "schema": {
+      "$id": "https://dify.ai/schemas/v1/parent_child_structure.json",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "Schema for parent-child structure (v1)",
+      "properties": {
+        "parent_child_chunks": {
+          "description": "List of parent-child chunk pairs",
+          "items": {
+            "properties": {
+              "child_contents": {
+                "description": "List of child contents",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "parent_content": {
+                "description": "The parent content",
+                "type": "string"
+              }
+            },
+            "required": [
+              "parent_content",
+              "child_contents"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "parent_mode": {
+          "description": "The mode of parent-child relationship",
+          "type": "string"
+        }
+      },
+      "required": [
+        "parent_mode",
+        "parent_child_chunks"
+      ],
+      "title": "Parent-Child Structure",
+      "type": "object",
+      "version": "1.0.0"
+    }
+  },
+  {
+    "label": "General Structure",
+    "name": "general_structure",
+    "schema": {
+      "$id": "https://dify.ai/schemas/v1/general_structure.json",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "Schema for general structure (v1) - array of strings",
+      "items": {
+        "type": "string"
+      },
+      "title": "General Structure",
+      "type": "array",
+      "version": "1.0.0"
+    }
+  },
+  {
+    "label": "Q&A Structure",
+    "name": "qa_structure",
+    "schema": {
+      "$id": "https://dify.ai/schemas/v1/qa_structure.json",
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "description": "Schema for question-answer structure (v1)",
+      "properties": {
+        "qa_chunks": {
+          "description": "List of question-answer pairs",
+          "items": {
+            "properties": {
+              "answer": {
+                "description": "The answer",
+                "type": "string"
+              },
+              "question": {
+                "description": "The question",
+                "type": "string"
+              }
+            },
+            "required": [
+              "question",
+              "answer"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "qa_chunks"
+      ],
+      "title": "Q&A Structure",
+      "type": "object",
+      "version": "1.0.0"
+    }
+  }
+]

@@ -1,0 +1,2 @@
+Your email address was changed
+The email address of your account is now {{ email }}.

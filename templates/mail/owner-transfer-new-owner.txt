@@ -1,0 +1,2 @@
+You are now the owner of {{ workspace }}
+{{ old_owner }} transferred ownership of {{ workspace }} to you.

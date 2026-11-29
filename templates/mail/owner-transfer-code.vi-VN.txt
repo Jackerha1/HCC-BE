@@ -1,0 +1,2 @@
+Xác nhận chuyển quyền sở hữu
+Mã xác nhận chuyển quyền sở hữu {{ workspace }} là {{ code }}, có hiệu lực trong {{ minutes }} phút.

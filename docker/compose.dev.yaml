@@ -1,0 +1,103 @@
+# Development services for HCC-BE. Django itself runs on the host (uv run ...).
+#
+#   docker compose -f docker/compose.dev.yaml up -d                  postgres, redis, minio
+#   docker compose -f docker/compose.dev.yaml --profile full up -d   + weaviate, sandbox, plugin daemon, ssrf proxy
+#
+# Ports are fixed per service (see .env.example). On the 16 GB development machine this stack and
+# Dify's docker stack run one at a time, never together.
+name: hcc-dev
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hcc-dev-postgres}
+      POSTGRES_DB: ${DB_DATABASE:-hcc}
+    ports: ["127.0.0.1:${DB_PORT:-5442}:5432"]
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres}"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:6-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-hcc-dev-redis}"]
+    ports: ["127.0.0.1:${REDIS_PORT:-6389}:6379"]
+    volumes: [redis:/data]
+
+  # MinIO's own images are no longer published on Docker Hub or Quay; this is MinIO packaged by
+  # Bitnami (legacy repository), pinned. It creates the bucket on first start.
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-hcc-dev-minio}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-hcc-dev-minio-secret}
+      MINIO_DEFAULT_BUCKETS: ${S3_BUCKET_NAME:-hcc}
+    ports: ["127.0.0.1:9100:9000", "127.0.0.1:9101:9001"]
+    volumes: [minio:/bitnami/minio/data]
+
+  weaviate:
+    profiles: [full]
+    image: cr.weaviate.io/semitechnologies/weaviate:1.39.13
+    environment:
+      PERSISTENCE_DATA_PATH: /var/lib/weaviate
+      QUERY_DEFAULTS_LIMIT: "25"
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "false"
+      AUTHENTICATION_APIKEY_ENABLED: "true"
+      AUTHENTICATION_APIKEY_ALLOWED_KEYS: ${WEAVIATE_API_KEY:-hcc-dev-weaviate}
+      AUTHENTICATION_APIKEY_USERS: hcc
+      DEFAULT_VECTORIZER_MODULE: none
+      CLUSTER_HOSTNAME: node1
+      DISK_USE_READONLY_PERCENTAGE: "99"
+    ports: ["127.0.0.1:8089:8080"]
+    volumes: [weaviate:/var/lib/weaviate]
+
+  sandbox:
+    profiles: [full]
+    image: langgenius/dify-sandbox:0.2.15
+    environment:
+      API_KEY: ${CODE_EXECUTION_API_KEY:-hcc-dev-sandbox}
+      GIN_MODE: release
+      WORKER_TIMEOUT: "15"
+      ENABLE_NETWORK: "true"
+      HTTP_PROXY: http://ssrf_proxy:3128
+      HTTPS_PROXY: http://ssrf_proxy:3128
+      SANDBOX_PORT: "8194"
+    ports: ["127.0.0.1:8194:8194"]
+
+  plugin_daemon:
+    profiles: [full]
+    image: langgenius/dify-plugin-daemon:0.6.15-local
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-hcc-dev-postgres}
+      DB_DATABASE: dify_plugin
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-hcc-dev-redis}
+      SERVER_PORT: "5002"
+      SERVER_KEY: ${PLUGIN_DAEMON_KEY:-hcc-dev-plugin-daemon}
+      DIFY_INNER_API_URL: http://host.docker.internal:${HCC_BE_PORT:-8000}
+      DIFY_INNER_API_KEY: ${PLUGIN_DIFY_INNER_API_KEY:-hcc-dev-inner-api}
+      PLUGIN_WORKING_PATH: /app/storage/cwd
+      PLUGIN_STORAGE_TYPE: local
+      PLUGIN_STORAGE_LOCAL_ROOT: /app/storage
+    ports: ["127.0.0.1:5013:5002"]
+    volumes: [plugin_daemon:/app/storage]
+    depends_on: [postgres, redis]
+
+  ssrf_proxy:
+    profiles: [full]
+    image: ubuntu/squid:latest
+    ports: ["127.0.0.1:3138:3128"]
+
+volumes:
+  postgres:
+  redis:
+  minio:
+  weaviate:
+  plugin_daemon:

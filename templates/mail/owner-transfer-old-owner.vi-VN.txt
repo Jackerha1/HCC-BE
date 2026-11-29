@@ -1,0 +1,2 @@
+Bạn không còn là chủ sở hữu {{ workspace }}
+Quyền sở hữu {{ workspace }} đã được chuyển cho {{ new_owner }}.

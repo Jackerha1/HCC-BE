@@ -1,0 +1,2 @@
+Confirm the workspace ownership transfer
+Your code to transfer ownership of {{ workspace }} is {{ code }}. It expires in {{ minutes }} minutes.

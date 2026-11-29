@@ -1,0 +1,2 @@
+Bạn là chủ sở hữu mới của {{ workspace }}
+{{ old_owner }} đã chuyển quyền sở hữu {{ workspace }} cho bạn.

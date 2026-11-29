@@ -1,0 +1,2 @@
+You already have an account
+Someone tried to sign up with this address, which already has an account. Sign in instead, or reset your password.

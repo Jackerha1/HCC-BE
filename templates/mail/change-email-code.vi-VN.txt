@@ -1,0 +1,2 @@
+Xác nhận đổi email
+Mã xác nhận của bạn là {{ code }}, có hiệu lực trong {{ minutes }} phút.
