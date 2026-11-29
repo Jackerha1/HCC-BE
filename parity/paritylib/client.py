@@ -38,6 +38,10 @@ class FlowClient:
     def end(self) -> dict:
         return self.http.post("/__parity__/end").json()
 
+    def action(self, name: str, args: dict) -> dict:
+        """Record a harness step (see ACTIONS in the flow driver); the replay runs it at the same point."""
+        return self.http.post("/__parity__/action", json={"name": name, "args": args, "step": self.step_name}).json()
+
     # ------------------------------------------------------------ requests
     def step(self, name: str):
         self.step_name = name

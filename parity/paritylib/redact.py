@@ -66,7 +66,7 @@ class Redactor:
         if lower == "authorization":
             scheme, _, token = value.partition(" ")
             return f"{scheme} {self.placeholder(self.text(token))}" if token else self.placeholder(value)
-        if lower in ("x-csrf-token", "x-api-key", "api-key"):
+        if lower in ("x-csrf-token", "x-api-key", "api-key", "x-inner-api-key"):
             return self.placeholder(value)
         return self.text(value)
 

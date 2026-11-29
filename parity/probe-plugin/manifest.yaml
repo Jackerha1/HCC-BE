@@ -1,0 +1,48 @@
+# Probe plugin of the parity harness (own code, not a Dify plugin). It runs on the host through
+# the daemon's remote debugging port and turns plain HTTP calls on its endpoint into backwards
+# invocations, so the plugin daemon calls the backend's inner API (/inner/api/...) exactly as it
+# does for any plugin. See parity/README.md ("Plugin daemon side traffic").
+version: 0.0.1
+type: plugin
+author: parity
+name: probe
+label:
+  en_US: Parity probe
+description:
+  en_US: Calls every backwards invocation of the plugin daemon on request (parity harness).
+created_at: "2026-11-29T00:00:00Z"
+icon: icon.svg
+resource:
+  memory: 268435456
+  permission:
+    tool:
+      enabled: true
+    model:
+      enabled: true
+      llm: true
+      text_embedding: true
+      rerank: true
+      tts: true
+      speech2text: true
+      moderation: true
+    node:
+      enabled: true
+    endpoint:
+      enabled: true
+    app:
+      enabled: true
+    storage:
+      enabled: true
+      size: 1048576
+plugins:
+  tools:
+    - provider/probe.yaml
+  endpoints:
+    - group/probe.yaml
+meta:
+  version: 0.0.1
+  arch: [amd64, arm64]
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main

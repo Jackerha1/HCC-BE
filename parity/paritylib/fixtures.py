@@ -13,6 +13,15 @@ Body encoding (request and response):
   {"kind": "sse", "events": [{"event", "data", "id"}]}     (response only; data parsed as JSON when possible)
   {"kind": "binary", "blob", "size", "content_type"}
   {"kind": "zip", "blob", "size", "entries": [{"name", "text" | "blob", "size"}]}   (response only, e.g. .ifpkg)
+  {"kind": "lp", "events": [...]}   (response only) length-prefixed frames, the stream format of the
+      inner API answering the plugin daemon: per frame 0x0f, 0x00, header length 0x000a (LE),
+      data length (4 bytes LE), 6 reserved bytes, then the JSON data
+
+Side records (traffic between the backend and the plugin daemon, see recorder/addon.py):
+  {"type": "side", "parent": <seq of the client exchange in flight> | null, "side_seq", "attempt",
+   "direction": "api->daemon" | "daemon->api", "request": {...}, "response": {...}}
+Action records (a harness step between two requests, e.g. starting the probe plugin):
+  {"type": "action", "seq", "step", "name", "args"}
 """
 
 import gzip
@@ -58,10 +67,18 @@ def write_lines(path: Path, records):
 
 
 def read_fixture(path: Path):
+    meta, steps, _sides = read_records(path)
+    return meta, [r for r in steps if r.get("type") == "exchange"]
+
+
+def read_records(path: Path):
+    """meta, client exchanges and actions in seq order, side exchanges in side_seq order."""
     with gzip.open(path, "rt", encoding="utf-8") as fh:
         records = [json.loads(line) for line in fh if line.strip()]
     meta = records[0] if records and records[0].get("type") == "meta" else {}
-    return meta, [r for r in records if r.get("type") == "exchange"]
+    steps = sorted((r for r in records if r.get("type") in ("exchange", "action")), key=lambda r: r["seq"])
+    sides = sorted((r for r in records if r.get("type") == "side"), key=lambda r: r["side_seq"])
+    return meta, steps, sides
 
 
 def list_recordings(flow: str):
@@ -105,10 +122,44 @@ def parse_sse(text: str):
     return events
 
 
+LP_MAGIC = 0x0F
+
+
+def parse_length_prefixed(data: bytes):
+    """Frames of the length-prefixed stream (see module docstring), or None if data is not one."""
+    frames, pos = [], 0
+    while pos < len(data):
+        if len(data) - pos < 14 or data[pos] != LP_MAGIC or int.from_bytes(data[pos + 2:pos + 4], "little") != 0x0A:
+            return None
+        length = int.from_bytes(data[pos + 4:pos + 8], "little")
+        start = pos + 14
+        if start + length > len(data):
+            return None
+        frames.append(data[start:start + length])
+        pos = start + length
+    return frames
+
+
+def encode_length_prefixed(payloads) -> bytes:
+    out = bytearray()
+    for payload in payloads:
+        out += bytes([LP_MAGIC, 0]) + (0x0A).to_bytes(2, "little") + len(payload).to_bytes(4, "little") + bytes(6) + payload
+    return bytes(out)
+
+
 def encode_body(data: bytes, headers, redactor=None, response=False) -> dict:
     ctype = _content_type(headers).lower()
     if not data:
         return {"kind": "empty"}
+    if response and data[0] == LP_MAGIC and (frames := parse_length_prefixed(data)) is not None:
+        events = []
+        for frame in frames:
+            try:
+                event = json.loads(frame)
+            except ValueError:
+                event = frame.decode("utf-8", "replace")
+            events.append(redactor.json(event) if redactor else event)
+        return {"kind": "lp", "events": events}
     if response and ctype.startswith("text/event-stream"):
         events = parse_sse(data.decode("utf-8", "replace"))
         if redactor:
@@ -133,9 +184,15 @@ def encode_body(data: bytes, headers, redactor=None, response=False) -> dict:
     if "json" in ctype:
         try:
             value = json.loads(data)
-            return {"kind": "json", "value": redactor.json(value) if redactor else value}
         except ValueError:
             pass
+        else:
+            value = redactor.json(value) if redactor else value
+            if response or not isinstance(value, dict):
+                return {"kind": "json", "value": value}
+            # Fixtures are written with sorted keys; keep the client's key order for the replay, since
+            # validation errors list unexpected fields in the order the client sent them.
+            return {"kind": "json", "value": value, "order": json.dumps(value, ensure_ascii=False)}
     if ctype.startswith("application/x-www-form-urlencoded"):
         pairs = parse_qsl(data.decode("utf-8", "replace"), keep_blank_values=True)
         if redactor:

@@ -1,0 +1,13 @@
+identity:
+  author: parity
+  name: probe
+  label:
+    en_US: Parity probe
+  description:
+    en_US: Echo tool used as the target of a backwards tool invocation.
+  icon: icon.svg
+tools:
+  - tools/echo.yaml
+extra:
+  python:
+    source: provider/probe.py

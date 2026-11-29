@@ -34,12 +34,15 @@ Mọi lệnh đều chạy qua `bin/parity <lệnh>`.
 | `import-state` | Khi HCC-BE đang chạy: nạp dữ liệu đó vào database của HCC-BE (copy bảng sang bảng), đặt mật khẩu cho 2 tài khoản phát lại bằng lệnh của HCC-BE, chép file đã upload sang kho lưu trữ của HCC-BE |
 | `schema-diff` | So schema database của HCC-BE với `schema/dify-1.20.0.sql`, từng bảng HCC-BE đang có. Mọi chỗ lệch phải có lý do trong `schema-deviations.yaml`, nếu không thì trả mã lỗi 1 |
 | `record <flow>\|all [--recording rec-1]` | Chạy driver của luồng qua recorder, lưu `fixtures/<flow>/<recording>.jsonl.gz` |
-| `replay <flow>[,<flow>…]\|all [--target URL] [--recording rec-1] [--pause 70] [--mark-phase N]` | Phát lại vào đích, so sánh, ghi báo cáo `HCC/plans/reports/parity-<ngày>-<flow>.md`. Trả mã lỗi 1 nếu có chỗ lệch. `--pause` chờ giữa hai lần ghi của cùng luồng (route gửi mail chỉ cho 1 lần/phút). `--mark-phase` cập nhật cột `status` trong `matrix.csv` cho các route HTTP của phase đó |
+| `replay <flow>[,<flow>…]\|all [--target URL] [--recording rec-1] [--pause 70] [--mark-phase N] [--host localhost] [--route PREFIX=URL]` | Phát lại vào đích, so sánh, ghi báo cáo `HCC/plans/reports/parity-<ngày>-<flow>.md`. Trả mã lỗi 1 nếu có chỗ lệch. `--pause` chờ giữa hai lần ghi của cùng luồng (route gửi mail chỉ cho 1 lần/phút). `--mark-phase` cập nhật cột `status` trong `matrix.csv` cho các route HTTP của phase đó. `--host localhost`: header Host đích nhận được, như Dify sau nginx. `--route /e/=http://localhost:5013`: gửi các đường dẫn có tiền tố đó tới nơi khác (endpoint plugin do daemon phục vụ) |
 | `offline-check` | Hỏi 8 câu nghiệm thu khi `model-proxy` ở chế độ `replay`. Đạt khi không có lần nào hụt cache và không gọi ra upstream |
+| `sides up\|down` | `up`: chạy container `parity-bridge` (mở `plugin_daemon:5002` và `api:5001` của Dify ra `127.0.0.1:15002/15001`) và tạo lại `api`, `worker`, `plugin_daemon` với `PLUGIN_DAEMON_URL` / `PLUGIN_DIFY_INNER_API_URL` trỏ vào cổng phụ của recorder (chỉ đặt biến cho lần `docker compose up` đó, không sửa file của Dify). `down`: tạo lại 3 container với cấu hình gốc và xóa bridge |
+| `reset-plugins [--target URL]` | Đưa workspace B về trạng thái đầu của luồng h, i, j: xóa model mặc định, model, credentials, endpoint, plugin, task |
+| `seed-daemon [--target URL]` | Daemon mới (của HCC-BE): cài OpenAI-API-compatible và OpenRouter cho workspace A như daemon của Dify đang có |
 | `inventory` | Sinh lại `inventory/routes.csv`, `inventory/features.csv`, `matrix.csv` (giữ nguyên `status` đã có, trừ các dòng `out-of-scope`) |
 | `schema [--check]` | Xuất hoặc kiểm tra `schema/dify-1.20.0.sql` (`pg_dump --schema-only`, không có dữ liệu) |
 
-Các luồng: `a-auth-workspace`, `b-knowledge-gplx`, `c-chatflow`, `d-dsl-export-import`, `e-foundation` (mọi route Phase 2 cùng nhánh lỗi), `f-isolation` (tách dữ liệu giữa hai workspace). Kịch bản từng luồng ở `flows/*.md`. Ngoài `all` còn có `g-root-endpoints` (`/health`, `/threads`, `/db-pool-stat`, ghi qua proxy riêng, xem `flows/g-root-endpoints.md`) và `z-smoke-public` (chỉ dùng route công khai, để kiểm tra chính bộ đối chiếu).
+Các luồng: `a-auth-workspace`, `b-knowledge-gplx`, `c-chatflow`, `d-dsl-export-import`, `e-foundation` (mọi route Phase 2 cùng nhánh lỗi), `f-isolation` (tách dữ liệu giữa hai workspace), `h-plugins`, `i-model-providers`, `j-plugin-invoke` (Phase 3, có lưu lượng phía daemon). Kịch bản từng luồng ở `flows/*.md`. Ngoài `all` còn có `g-root-endpoints` (`/health`, `/threads`, `/db-pool-stat`, ghi qua proxy riêng, xem `flows/g-root-endpoints.md`) và `z-smoke-public` (chỉ dùng route công khai, để kiểm tra chính bộ đối chiếu).
 
 ## Quy trình
 
@@ -83,6 +86,31 @@ Luồng có model (`b`, `c`, `d`) phát lại với `model-proxy` ở chế đ�
   Ở chế độ `record`, proxy dùng cache trước, chỉ gọi OpenRouter khi chưa có. Ở chế độ `replay`, proxy chỉ đọc cache; hụt cache thì trả HTTP 599 và không mở kết nối ra ngoài. Proxy không giữ API key nào, nó chỉ chuyển tiếp header `Authorization` mà Dify gửi.
 - **paritylib/replay.py:** dựng lại request bằng các giá trị đã học được: ID, token và hash mà đích trả về ở các response trước, mã lần chạy mới, và secrets. Mỗi "actor" có phiên cookie riêng. Header CSRF lấy từ cookie `csrf_token`. Nhóm poll được phát lại bằng cách hỏi lặp tới khi đích đạt đúng trạng thái cuối đã ghi.
 - **normalize-rules.yaml:** các trường bỏ qua khi so (`*_at`, `elapsed_time`…). ID, hash và token được thay bằng `<loại:N>`, đánh số theo lần xuất hiện đầu tiên, nên tham chiếu chéo giữa các response vẫn được so. Còn có danh sách mảng so như tập hợp, và các sự kiện SSE bỏ qua (`ping`). Mỗi luật phải ghi lý do. Chỉ thêm luật khi replay Dify vào chính nó cho thấy trường đó thay đổi giữa các lần chạy.
+
+## Lưu lượng giữa backend và plugin daemon (Phase 3)
+
+`bin/parity up recorder` chạy một tiến trình mitmproxy với 4 cổng: `8090` (client → nginx hoặc HCC-BE), `5012` (backend gọi daemon), `5011` (daemon gọi inner API của backend), `5016` (plugin gửi file lên `/files`). `--profile hcc` đổi đích sang HCC-BE (`localhost:8000`) và daemon của `docker/compose.dev.yaml` (`localhost:5013`).
+
+- **Ghi (Dify):** `bin/parity sides up`, rồi `record` như thường. Mỗi lệnh phía daemon thành một bản ghi `side` gắn `seq` của request client đang chạy; khi ghi xong, chạy `sides down`.
+- **Replay:** recorder phải chạy. Trước mỗi request, replayer báo `seq` qua `/__parity__/inflight`; sau đó nhận lại các side của request đó và so với bản ghi: phương thức, đường dẫn, query, thân, mã và thân trả lời. Thứ tự các side trong một request được sắp theo hướng, phương thức, đường dẫn. Luật `side_optional` trong `normalize-rules.yaml` cho phép bỏ những lệnh phụ thuộc cache (danh sách provider, model schema).
+- **Action:** driver ghi một bước của bộ đối chiếu (`c.action(...)`), replay chạy lại hàm cùng tên trong `ACTIONS` của driver, với giá trị đã học (ví dụ khóa debug mà đích trả về).
+- **Probe plugin** (`probe-plugin/`, code của bộ đối chiếu, dùng SDK `dify-plugin` 0.11.1 Apache-2.0): chạy trên máy qua cổng debug từ xa của daemon; endpoint `/invoke/<loại>` của nó gọi từng backwards invocation, nên daemon gọi inner API đúng như với plugin thật. Xem `flows/j-plugin-invoke.md`.
+
+Quy trình Phase 3:
+
+```sh
+# Dify đang chạy
+bin/parity up recorder && bin/parity up model-proxy && bin/parity sides up
+bin/parity record h-plugins --recording rec-1   # tương tự i-model-providers, j-plugin-invoke; mỗi luồng 2 lần
+bin/parity replay h-plugins,i-model-providers,j-plugin-invoke
+bin/parity export-state && bin/parity sides down && bin/parity down
+# tắt Dify, bật HCC-BE: docker compose -f docker/compose.dev.yaml --profile full up -d postgres redis minio plugin_daemon
+# chép plugin_packages/ của Dify vào volume daemon, migrate, import-state, chạy server, rồi:
+bin/parity up recorder --profile hcc && bin/parity up model-proxy --mode replay
+bin/parity seed-daemon && bin/parity reset-plugins --target http://localhost:8000
+bin/parity replay h-plugins,i-model-providers,j-plugin-invoke --target http://localhost:8000 --host localhost \
+    --route /e/=http://localhost:5013 --mark-phase 3
+```
 
 ## Kiểm kê (ma trận đối chiếu)
 

@@ -33,6 +33,10 @@ variables:
     pattern: '\b(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{16}\b'  # random site/web app code (may have no digit)
   - name: batch
     pattern: '\b20\d{18}\b'                 # dataset indexing batch: YYYYMMDDHHMMSS + 6 random digits
+  - name: fileref
+    # File reference handed to plugins: "dify-file-ref:" + base64 of {"record_id": <new uuid>}, so the
+    # uuid is hidden from the uuid pattern (report parity-261129-1928-j-plugin-invoke).
+    pattern: 'dify-file-ref:[A-Za-z0-9+/]+=*'
 
 # Values replaced by a fixed marker and never compared.
 volatile:
@@ -47,6 +51,12 @@ volatile:
     # Dify behind its docker nginx sees the bridge gateway (172.23.0.1), a target on the host sees
     # 127.0.0.1 (profile last_login_ip, report parity-261129-1741). The value must still be present.
     pattern: '\b(?:\d{1,3}\.){3}\d{1,3}\b'
+
+  - name: reqid
+    # Random request id Dify writes into plugin daemon errors ("req_id: 63576e9091
+    # PluginDaemonBadRequestError: ..."): recorded 63576e9091 / replayed 08c50c2c51 for the same bad
+    # bundle upload (report parity-261129-1914-h-plugins). The id must still be there.
+    pattern: '(?<=req_id: )[0-9a-f]{10}'
 
 # Arrays compared as multisets (order not guaranteed by Dify).
 set_compare: []
@@ -92,6 +102,28 @@ flows:
     ignore_keys: ["hit_count", "segment_hit_count"]
     # GET /v1/conversations is ordered by updated_at, which the background renaming touches.
     set_compare: ["data"]
+
+  i-model-providers:
+    side_optional:
+      # Dify caches a workspace's provider list in Redis per "generation" (bumped by every plugin
+      # install and uninstall). The flow's first list call reaches the daemon only when the cache
+      # of the current generation is cold, which depends on how the previous run ended: rec-1 was
+      # recorded after a reset (cold, daemon called), its self-replay ran after rec-2 had warmed
+      # the cache (no call; report parity-261129-1916-i-model-providers). Later list calls follow
+      # installs and are compared.
+      - step: empty-providers
+        request: "GET /plugin/*/management/models"
+      # Model schemas are cached in Redis for PLUGIN_MODEL_SCHEMA_CACHE_TTL (1 h) per model and
+      # credentials, so whether a parameter-rules or validation step asks the daemon for the schema
+      # depends on earlier runs within the hour (none of the Dify recordings did; a fresh target does).
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+  j-plugin-invoke:
+    variables:
+      # Endpoint hook ids: 16 random lowercase letters and digits, part of the /e/<hook_id>/ URL
+      # (recorded 1tc4357nobmm92zw). Replay must learn the target's id to call the endpoint.
+      - name: hook
+        pattern: '\b(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{16}\b'
 
 # model-proxy: request normalisation before hashing. Without it a prompt that embeds the current
 # time (sys.timestamp, {{#sys.timestamp#}}) or a request id never matches the cache.

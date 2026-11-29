@@ -1,0 +1,30 @@
+identity:
+  name: echo
+  author: parity
+  label:
+    en_US: Echo
+description:
+  human:
+    en_US: Returns the text it is given.
+  llm: Returns the text it is given.
+parameters:
+  - name: text
+    type: string
+    required: true
+    label:
+      en_US: Text
+    human_description:
+      en_US: Text to return
+    llm_description: Text to return
+    form: llm
+  - name: color
+    type: dynamic-select
+    required: false
+    label:
+      en_US: Color
+    human_description:
+      en_US: Options come from the plugin (dynamic select)
+    form: form
+extra:
+  python:
+    source: tools/echo.py

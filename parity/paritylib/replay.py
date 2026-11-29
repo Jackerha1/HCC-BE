@@ -8,14 +8,16 @@ replayed as one wait: the request is repeated until the target reaches the recor
 """
 
 import copy
+import fnmatch
 import json
 import re
+import runpy
 import secrets
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import unquote, urlencode
 
 import httpx
 
@@ -42,6 +44,7 @@ class ExchangeResult:
     diffs: list = field(default_factory=list)
     attempts: int = 1
     error: str = ""
+    sides: list = field(default_factory=list)  # (direction, method, path, ok) of each compared side exchange
 
 
 class Bindings:
@@ -154,7 +157,8 @@ def _form_dict(pairs) -> dict:
 def _body_payload(body: dict, bindings: Bindings):
     kind = body.get("kind")
     if kind == "json":
-        return {"content": json.dumps(bindings.apply(body["value"]), ensure_ascii=False).encode()}
+        value = json.loads(body["order"]) if "order" in body else body["value"]
+        return {"content": json.dumps(bindings.apply(value), ensure_ascii=False).encode()}
     if kind == "text":
         return {"content": bindings.apply(body["value"]).encode()}
     if kind == "form":
@@ -198,10 +202,42 @@ def _unbound(value) -> list:
     return sorted(set(PLACEHOLDER.findall(text)))
 
 
+UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def _side_key(side) -> tuple:
+    """Order of side exchanges within one client exchange: the backend may make independent
+    daemon calls in any order, so sort by direction, method and path (ids masked), keeping the
+    recorded order among equal keys."""
+    req = side["request"]
+    return side["direction"], req["method"], UUID_RE.sub("<id>", req["path"])
+
+
+def normalize_side(side: dict, canon, rules) -> dict:
+    req = side["request"]
+    # The query is compared as one URL query string, so the rules written for URLs (signature,
+    # timestamp and nonce of a signed URL) apply to it as they do inside response bodies.
+    query = "?" + urlencode([tuple(pair) for pair in req.get("query", [])]) if req.get("query") else ""
+    request = {"method": req["method"], "path": canon.text(req["path"]), "query": canon.text(query),
+               "body": normalize.normalize_body(req["body"], canon, rules)}
+    return {"direction": side["direction"], "request": request, "response": normalize.normalize_response(side["response"], canon, rules)}
+
+
 class Replayer:
-    def __init__(self, target: str, fixture: Path, poll_timeout: float = 600):
-        self.meta, self.exchanges = fixtures.read_fixture(fixture)
+    def __init__(self, target: str, fixture: Path, poll_timeout: float = 600, recorder: str | None = None,
+                 routes: dict | None = None, context=None, host: str | None = None):
+        self.meta, steps, self.sides = fixtures.read_records(fixture)
+        self.exchanges = steps
         self.fixture = fixture
+        # Side traffic (backend <-> plugin daemon) is compared when the fixture has it; the
+        # recorder must then sit between the target and its daemon (`parity up recorder`).
+        self.recorder = recorder.rstrip("/") if recorder and self.sides else None
+        self.routes = dict(routes or {})  # path prefix -> base URL (Dify's nginx sends /e/ to the daemon)
+        self.context = context
+        self.actions = None
+        # Host header the target sees. Dify answers behind its nginx as "localhost"; a target on another
+        # port would otherwise build links from "localhost:8000" (account integrates, icons).
+        self.host = host
         self.flow = self.meta.get("flow", fixture.parent.name)
         self.rules = normalize.load_rules(self.flow)
         self.redactor = Redactor()
@@ -222,15 +258,60 @@ class Replayer:
         # (a deliberately wrong token) is sent as recorded.
         self.recorded_csrf: dict[str, str] = {}
 
+    def _control(self, action: str, body: dict) -> dict:
+        return httpx.post(f"{self.recorder}/__parity__/{action}", json=body, timeout=30).json()
+
+    def _run_action(self, record) -> "ExchangeResult":
+        result = ExchangeResult(record["seq"], record.get("step", ""), "ACTION", record["name"], 0, 0, False)
+        if self.actions is None:
+            from . import config as _config
+
+            self.actions = runpy.run_path(str(_config.ROOT / "drivers" / f"{self.flow}.py")).get("ACTIONS", {})
+        try:
+            self.actions[record["name"]](self.bindings.apply(record.get("args") or {}), self)
+            result.ok = True
+        except Exception as exc:  # noqa: BLE001 - reported like an exchange
+            result.error = f"{type(exc).__name__}: {exc}"
+        return result
+
+    def _optional_side(self, step: str, side) -> bool:
+        line = f"{side['request']['method']} {side['request']['path']}"
+        return any(rule.get("step") in ("", step) and fnmatch.fnmatchcase(line, rule["request"]) for rule in self.rules["side_optional"])
+
+    def _compare_sides(self, seq: int, step: str, actual: list) -> list:
+        recorded = sorted((s for s in self.sides if s["parent"] == seq and s.get("attempt", 1) == 1
+                           and not self._optional_side(step, s)), key=_side_key)
+        actual = sorted((s for s in actual if not self._optional_side(step, s)), key=_side_key)
+        diffs = []
+        if len(recorded) != len(actual):
+            diffs.append(("sides.count", [" ".join(_side_key(s)) for s in recorded], [" ".join(_side_key(s)) for s in actual]))
+        self._side_checks = []
+        for index, (rec, act) in enumerate(zip(recorded, actual, strict=False)):
+            found = normalize.diff(normalize_side(rec, self.canon_rec, self.rules), normalize_side(act, self.canon_act, self.rules))
+            diffs += [(f"side[{index}] {rec['direction']} {rec['request']['method']} {rec['request']['path']}{where[1:]}", r, a)
+                      for where, r, a in found]
+            self._side_checks.append((rec["direction"], rec["request"]["method"], rec["request"]["path"], not found))
+        for rec in recorded[len(actual):]:
+            self._side_checks.append((rec["direction"], rec["request"]["method"], rec["request"]["path"], False))
+        return diffs
+
     def _client(self, actor: str) -> httpx.Client:
         """One cookie jar per actor, as in the recording."""
         if actor not in self.clients:
-            self.clients[actor] = httpx.Client(base_url=self.target, timeout=httpx.Timeout(600, connect=10), follow_redirects=False)
+            headers = {"Host": self.host} if self.host else None
+            self.clients[actor] = httpx.Client(base_url=self.target, timeout=httpx.Timeout(600, connect=10), follow_redirects=False,
+                                               headers=headers)
         return self.clients[actor]
 
     def _groups(self):
         group = []
         for exchange in self.exchanges:
+            if exchange.get("type") == "action":
+                if group:
+                    yield group
+                yield [exchange]
+                group = []
+                continue
             if (group and exchange.get("poll") and group[-1].get("poll") and exchange.get("step") == group[-1].get("step")
                     and exchange["request"]["path"] == group[-1]["request"]["path"]):
                 group.append(exchange)
@@ -264,6 +345,10 @@ class Replayer:
         leftovers = _unbound([path, params, headers, sent])
         if leftovers:
             raise RuntimeError(f"unbound placeholders in request: {leftovers}")
+        for prefix, base in self.routes.items():
+            if path.startswith(prefix):
+                path = base.rstrip("/") + path
+                break
         return client.request(req["method"], path, params=params, headers=headers, **payload)
 
     @staticmethod
@@ -304,8 +389,15 @@ class Replayer:
 
     def run(self):
         results = []
+        if self.recorder:
+            self._control("capture", {"on": True})
         for group in self._groups():
             final = group[-1]
+            if final.get("type") == "action":
+                results.append(self._run_action(final))
+                if results[-1].error:
+                    break
+                continue
             req = final["request"]
             result = ExchangeResult(final["seq"], final.get("step", ""), req["method"], req["path"], final["response"]["status"], None, False)
             try:
@@ -313,8 +405,15 @@ class Replayer:
                 # conversation arrive within the same second (the new turn leaks into the history).
                 time.sleep(min(group[0].get("gap_ms", 0) / 1000, MAX_GAP))
                 started = time.time()
+                sides: list = []
                 while True:
-                    resp = self._send(final)
+                    if self.recorder:
+                        self._control("inflight", {"seq": final["seq"], "attempt": result.attempts})
+                    try:
+                        resp = self._send(final)
+                    finally:
+                        if self.recorder:
+                            sides = self._control("inflight", {"seq": None})["sides"]
                     raw_body, redacted = _capture(resp, self.redactor)
                     result.actual_status = resp.status_code
                     if len(group) == 1 and not final.get("poll"):
@@ -336,6 +435,9 @@ class Replayer:
                     self._learn_cookies(final, resp)
                 self._track_csrf(final)
                 result.diffs = self._compare(final, redacted)
+                if self.recorder:
+                    result.diffs += self._compare_sides(final["seq"], final.get("step", ""), sides)
+                    result.sides = list(self._side_checks)
                 result.ok = not result.diffs
             except Exception as exc:  # noqa: BLE001 - reported per exchange
                 result.error = f"{type(exc).__name__}: {exc}"
@@ -344,11 +446,17 @@ class Replayer:
                 # A request that could not be built or sent means the learned values are broken;
                 # later requests could hit the wrong resources, so stop here.
                 for rest in self.exchanges[self.exchanges.index(final) + 1:]:
+                    if rest.get("type") == "action":
+                        results.append(ExchangeResult(rest["seq"], rest.get("step", ""), "ACTION", rest["name"], 0, None, False,
+                                                      error=f"skipped: replay stopped after #{final['seq']}"))
+                        continue
                     results.append(ExchangeResult(rest["seq"], rest.get("step", ""), rest["request"]["method"], rest["request"]["path"],
                                                   rest["response"]["status"], None, False, error=f"skipped: replay stopped after #{final['seq']}"))
                 break
         for client in self.clients.values():
             client.close()
+        if self.recorder:
+            self._control("capture", {"on": False})
         return results
 
 

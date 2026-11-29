@@ -1,11 +1,23 @@
 """mitmproxy addon that records Dify traffic into parity fixtures.
 
-Run (reverse proxy in front of Dify's nginx):
-    uv run mitmdump --mode reverse:http://localhost:80 -p 8090 -s recorder/addon.py
+Run (reverse proxy in front of Dify's nginx; `parity up recorder` builds this command):
+    uv run mitmdump --mode reverse:http://localhost:80@8090 -s recorder/addon.py
 
-Control endpoints answered by the addon itself (never forwarded):
+With side ports (PARITY_SIDES="5012=api->daemon,5011=daemon->api", one extra --mode per port) the
+same process also records the traffic between the backend and the plugin daemon, both ways:
+  api->daemon   the backend (api and worker) calling PLUGIN_DAEMON_URL
+  daemon->api   the plugin daemon calling the backend's inner API (DIFY_INNER_API_URL)
+Each side exchange is tied to the client exchange in flight when it started (`parent` = its seq),
+so a replay can compare what the target sent to the daemon, and answered it, for the same client
+request. Side traffic while no client request is in flight is kept with parent null (background).
+
+Control endpoints answered by the addon itself on the client port (never forwarded):
     POST /__parity__/begin  {"flow": "...", "recording": "rec-1", "run_nonce": "..."}
     POST /__parity__/end    -> writes fixtures/<flow>/<recording>.jsonl.gz
+    POST /__parity__/action {"name": "...", "args": {...}}  a harness step the replay repeats
+    POST /__parity__/capture {"on": true|false}  replay: collect side traffic instead of recording
+    POST /__parity__/inflight {"seq": N, "attempt": K} | {"seq": null}
+         replay: the client exchange now in flight; clearing it returns its side exchanges
 Per-request headers (stripped before forwarding):
     X-Parity-Step: <name>   groups requests into named steps of the flow
     X-Parity-Poll: 1        marks a status poll; replay repeats it until the final state matches
@@ -13,9 +25,10 @@ Per-request headers (stripped before forwarding):
 Without an active recording, set PARITY_FLOW (and optionally PARITY_RECORDING) to record a manual
 browser session; otherwise traffic passes through unrecorded.
 
-Server-sent events are streamed through to the client while every event is kept in order.
+Server-sent events (and every side response) are streamed through while every chunk is kept.
 """
 
+import asyncio
 import json
 import os
 import sys
@@ -31,11 +44,13 @@ from paritylib.redact import Redactor  # noqa: E402
 DROP_REQUEST_HEADERS = {
     "host", "content-length", "connection", "cookie", "user-agent", "accept-encoding", "origin", "referer",
     "cache-control", "pragma", "dnt", "if-none-match", "if-modified-since", "priority", "upgrade-insecure-requests",
+    "traceparent", "tracestate", "baggage",
 }
 DROP_RESPONSE_HEADERS = {
     "date", "server", "content-length", "connection", "transfer-encoding", "keep-alive", "vary", "etag",
     "last-modified", "x-accel-buffering", "strict-transport-security",
 }
+SIDE_WAIT = 10.0  # seconds a cleared in-flight exchange waits for its unfinished side exchanges
 
 
 def _headers(items, drop, redactor):
@@ -54,19 +69,28 @@ def _headers(items, drop, redactor):
     return out
 
 
+def _side_ports() -> dict[int, str]:
+    out = {}
+    for item in filter(None, os.environ.get("PARITY_SIDES", "").split(",")):
+        port, _, direction = item.partition("=")
+        out[int(port)] = direction
+    return out
+
+
 class Recording:
     def __init__(self, flow_name, recording, nonce, target):
         self.flow, self.recording = flow_name, recording
         self.meta = {"type": "meta", "flow": flow_name, "recording": recording, "run_nonce": nonce,
                      "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "target": target, "dify_tag": config.DIFY_TAG}
         self.exchanges = []
+        self.sides = []
         self.next_seq = 1
         self.last_end = None  # when the previous response finished, to record client think time
 
     def write(self):
         path = fixtures.fixture_path(self.flow, self.recording)
         rows = sorted(self.exchanges, key=lambda e: e["seq"])
-        fixtures.write_lines(path, [self.meta, *rows])
+        fixtures.write_lines(path, [self.meta, *rows, *self.sides])
         return path, len(rows)
 
 
@@ -74,31 +98,81 @@ class ParityRecorder:
     def __init__(self):
         self.redactor = Redactor(keep_vault=True)
         self.active = None
+        self.side_ports = _side_ports()
+        self.capture = None  # replay: list of side exchanges not yet handed back
+        self.inflight = None  # {"seq", "attempt"} of the client exchange in flight
+        self.pending: dict[tuple, int] = {}  # (seq, attempt) -> side exchanges started, not finished
+        self.next_side = 1
         if os.environ.get("PARITY_FLOW"):
             self.active = Recording(os.environ["PARITY_FLOW"], os.environ.get("PARITY_RECORDING", "manual"), "", "manual")
 
+    def _side(self, flow: http.HTTPFlow) -> str | None:
+        return self.side_ports.get(flow.client_conn.sockname[1]) if flow.client_conn.sockname else None
+
     # -------------------------------------------------------------- control
-    def _control(self, flow: http.HTTPFlow):
+    async def _control(self, flow: http.HTTPFlow):
         action = flow.request.path.split("?")[0].rsplit("/", 1)[-1]
+        body = json.loads(flow.request.get_text() or "{}") if flow.request.method == "POST" else {}
         if action == "begin":
-            body = json.loads(flow.request.get_text() or "{}")
             target = f"{flow.request.scheme}://{flow.request.host}:{flow.request.port}"
             self.active = Recording(body["flow"], body.get("recording", "rec-1"), body.get("run_nonce", ""), target)
+            self.next_side = 1
             payload = {"result": "recording", "flow": body["flow"], "recording": self.active.recording}
         elif action == "end" and self.active:
+            await self._settle(None)
             path, count = self.active.write()
-            payload = {"result": "saved", "path": str(path), "exchanges": count}
-            ctx.log.info(f"parity: saved {count} exchanges to {path}")
+            payload = {"result": "saved", "path": str(path), "exchanges": count, "sides": len(self.active.sides)}
+            ctx.log.info(f"parity: saved {count} exchanges and {len(self.active.sides)} side exchanges to {path}")
             self.active = None
+        elif action == "action" and self.active:
+            record = {"type": "action", "seq": self.active.next_seq, "step": body.get("step", ""),
+                      "name": body["name"], "args": self.redactor.json(body.get("args") or {})}
+            self.active.next_seq += 1
+            self.active.exchanges.append(record)
+            payload = {"result": "action", "seq": record["seq"]}
+        elif action == "capture":
+            self.capture = [] if body.get("on") else None
+            self.inflight = None
+            self.next_side = 1
+            payload = {"result": "capture", "on": self.capture is not None}
+        elif action == "inflight":
+            if body.get("seq") is None:
+                done = self.inflight
+                self.inflight = None
+                sides = []
+                if done and self.capture is not None:
+                    key = (done["seq"], done.get("attempt", 1))
+                    await self._settle(key)
+                    sides = [s for s in self.capture if (s["parent"], s["attempt"]) == key]
+                    self.capture = [s for s in self.capture if (s["parent"], s["attempt"]) != key]
+                payload = {"result": "cleared", "sides": sides}
+            else:
+                self.inflight = {"seq": body["seq"], "attempt": body.get("attempt", 1)}
+                payload = {"result": "inflight", **self.inflight}
         else:
             payload = {"result": "idle"}
-        flow.response = http.Response.make(200, json.dumps(payload), {"Content-Type": "application/json"})
+        flow.response = http.Response.make(200, json.dumps(payload, ensure_ascii=False), {"Content-Type": "application/json"})
+
+    async def _settle(self, key):
+        """Wait until the side exchanges of `key` (all when None) have finished."""
+        deadline = time.time() + SIDE_WAIT
+        while time.time() < deadline and any(n > 0 and (key is None or k == key) for k, n in self.pending.items()):
+            await asyncio.sleep(0.05)
 
     # -------------------------------------------------------------- hooks
-    def request(self, flow: http.HTTPFlow):
+    async def request(self, flow: http.HTTPFlow):
+        side = self._side(flow)
+        if side:
+            if not self.active and self.capture is None:
+                return
+            parent = self.inflight
+            key = (parent["seq"], parent.get("attempt", 1)) if parent else (None, 1)
+            self.pending[key] = self.pending.get(key, 0) + 1
+            flow.metadata["parity_side"] = {"direction": side, "key": key, "started": time.time(), "chunks": []}
+            return
         if flow.request.path.startswith("/__parity__/"):
             flow.metadata["parity_control"] = True
-            self._control(flow)
+            await self._control(flow)
             return
         if not self.active:
             return
@@ -112,15 +186,16 @@ class ParityRecorder:
             "started": time.time(),
             "gap_ms": round((time.time() - self.active.last_end) * 1000) if self.active.last_end else 0,
         }
+        self.inflight = {"seq": self.active.next_seq, "attempt": 1}
         self.active.next_seq += 1
         for name in [n for n in headers.keys() if n.lower().startswith("x-parity-")]:
             del headers[name]
 
     def responseheaders(self, flow: http.HTTPFlow):
-        info = flow.metadata.get("parity")
+        info = flow.metadata.get("parity") or flow.metadata.get("parity_side")
         if not info or not flow.response:
             return
-        if flow.response.headers.get("content-type", "").startswith("text/event-stream"):
+        if "direction" in info or flow.response.headers.get("content-type", "").startswith("text/event-stream"):
             chunks = info["chunks"] = []
 
             def tee(data: bytes) -> bytes:
@@ -129,21 +204,9 @@ class ParityRecorder:
 
             flow.response.stream = tee
 
-    def response(self, flow: http.HTTPFlow):
-        info = flow.metadata.get("parity")
-        if not info or flow.metadata.get("parity_control"):
-            return
-        req, resp = flow.request, flow.response
-        body = b"".join(info["chunks"]) if "chunks" in info else (resp.raw_content and resp.get_content(strict=False)) or b""
+    def _message(self, req, resp, body: bytes) -> dict:
         path, _, _ = req.path.partition("?")
-        exchange = {
-            "type": "exchange",
-            "seq": info["seq"],
-            "step": info["step"],
-            "poll": info["poll"],
-            "actor": info["actor"],
-            "elapsed_ms": round((time.time() - info["started"]) * 1000),
-            "gap_ms": info["gap_ms"],
+        return {
             "request": {
                 "method": req.method,
                 "path": self.redactor.text(path),
@@ -152,13 +215,64 @@ class ParityRecorder:
                 "body": fixtures.encode_body(req.get_content(strict=False) or b"", req.headers, self.redactor),
             },
             "response": {
-                "status": resp.status_code,
-                "headers": _headers(resp.headers.items(multi=True), DROP_RESPONSE_HEADERS, self.redactor),
-                "body": fixtures.encode_body(body, resp.headers, self.redactor, response=True),
+                "status": resp.status_code if resp else 0,
+                "headers": _headers(resp.headers.items(multi=True), DROP_RESPONSE_HEADERS, self.redactor) if resp else {},
+                "body": fixtures.encode_body(body, resp.headers, self.redactor, response=True) if resp else {"kind": "empty"},
             },
+        }
+
+    def _finish_side(self, flow: http.HTTPFlow, error: str = ""):
+        info = flow.metadata.pop("parity_side", None)
+        if not info:
+            return
+        key = info["key"]
+        self.pending[key] = max(0, self.pending.get(key, 1) - 1)
+        resp = flow.response
+        if info["chunks"]:
+            body = b"".join(info["chunks"])
+        else:
+            body = (resp.raw_content and resp.get_content(strict=False)) or b"" if resp else b""
+        record = {"type": "side", "parent": key[0], "attempt": key[1], "side_seq": self.next_side, "direction": info["direction"],
+                  "elapsed_ms": round((time.time() - info["started"]) * 1000), **self._message(flow.request, resp, body)}
+        if error:
+            record["error"] = error
+        self.next_side += 1
+        if self.capture is not None:
+            self.capture.append(record)
+        elif self.active:
+            self.active.sides.append(record)
+
+    def response(self, flow: http.HTTPFlow):
+        if "parity_side" in flow.metadata:
+            self._finish_side(flow)
+            return
+        info = flow.metadata.get("parity")
+        if not info or flow.metadata.get("parity_control"):
+            return
+        resp = flow.response
+        body = b"".join(info["chunks"]) if "chunks" in info else (resp.raw_content and resp.get_content(strict=False)) or b""
+        exchange = {
+            "type": "exchange",
+            "seq": info["seq"],
+            "step": info["step"],
+            "poll": info["poll"],
+            "actor": info["actor"],
+            "elapsed_ms": round((time.time() - info["started"]) * 1000),
+            "gap_ms": info["gap_ms"],
+            **self._message(flow.request, resp, body),
         }
         info["recording"].exchanges.append(exchange)
         info["recording"].last_end = time.time()
+        if self.inflight and self.inflight["seq"] == info["seq"]:
+            self.inflight = None
+
+    def error(self, flow: http.HTTPFlow):
+        if "parity_side" in flow.metadata:
+            self._finish_side(flow, error=str(flow.error))
+            return
+        info = flow.metadata.get("parity")
+        if info and self.inflight and self.inflight["seq"] == info["seq"]:
+            self.inflight = None
 
     def done(self):
         if self.active and self.active.exchanges:

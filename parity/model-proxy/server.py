@@ -94,11 +94,13 @@ async def _forward(request: Request, path: str, body: bytes, normalized: dict, k
     await resp.aclose()
     await client.aclose()
     text = data.decode("utf-8", "replace")
-    if key and resp.status_code == 200:
+    # Client errors of the upstream (an unknown model id) are as repeatable as answers, so they are
+    # cached too; server errors (5xx) are not.
+    if key and resp.status_code < 500:
         stored = text
         if order is not None:  # store rerank indexes in sorted-document space
             stored = modelcache.remap_rerank_indexes(text, {req_pos: sorted_pos for sorted_pos, req_pos in enumerate(order)})
-        modelcache.store(key, {"request": normalized, "status": 200, "content_type": content_type, "body": stored})
+        modelcache.store(key, {"request": normalized, "status": resp.status_code, "content_type": content_type, "body": stored})
         STATE.stats["stored"] += 1
     elif resp.status_code != 200:
         STATE.stats["errors"] += 1

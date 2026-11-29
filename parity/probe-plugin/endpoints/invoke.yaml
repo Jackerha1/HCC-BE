@@ -1,0 +1,5 @@
+path: "/invoke/<kind>"
+method: "POST"
+extra:
+  python:
+    source: endpoints/invoke.py

@@ -10,6 +10,8 @@ Rules come from normalize-rules.yaml:
   set_compare      path globs whose arrays are compared as multisets
   sse_drop_events  SSE event names dropped before comparing (keep-alive pings)
   compare_headers  response headers that take part in the comparison
+  side_optional    side exchanges (backend <-> plugin daemon) that may be missing on either side:
+                   {"step": <step>, "request": "<METHOD> <path glob>"}, each with its reason
   flows.<flow>     per-flow additions to the lists above
 """
 
@@ -22,7 +24,7 @@ import yaml
 
 from . import config
 
-LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers")
+LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers", "side_optional")
 
 
 def load_rules(flow: str | None = None) -> dict:
@@ -98,8 +100,12 @@ def normalize_body(body: dict, canon: Canon, rules) -> dict:
         events = [e for e in body["events"] if e.get("event") not in rules["sse_drop_events"]
                   and not (isinstance(e.get("data"), dict) and e["data"].get("event") in rules["sse_drop_events"])]
         return {"kind": "sse", "events": [_walk(e, canon, rules) for e in events]}
+    if kind == "lp":
+        return {"kind": "lp", "events": [_walk(e, canon, rules) for e in body["events"]]}
     if kind in ("json", "form"):
         return {"kind": kind, "value": _walk(body["value"], canon, rules)}
+    if kind == "multipart":
+        return {"kind": "multipart", "parts": [_walk(p, canon, rules) for p in body["parts"]]}
     if kind == "text":
         return {"kind": "text", "value": canon.text(body["value"])}
     if kind == "zip":

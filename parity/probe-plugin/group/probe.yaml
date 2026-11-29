@@ -1,0 +1,13 @@
+settings:
+  - name: label
+    type: text-input
+    required: false
+    label:
+      en_US: Label
+  - name: secret
+    type: secret-input
+    required: false
+    label:
+      en_US: Secret
+endpoints:
+  - endpoints/invoke.yaml

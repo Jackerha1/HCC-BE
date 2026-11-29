@@ -91,6 +91,14 @@ assign:
   - {file: '^controllers/files/', module: files, phase: 2}
 
   # ---- inner API (called by plugin daemon, dify-agent, enterprise services)
+  # Plugin inner routes whose work belongs to a later phase (decision 2026-11-29 after Phase 3 cook):
+  # agent config and skills are read by the agent runtime and the datasource route by RAG pipelines
+  # (Phase 8; dify-plugin-daemon 0.6.15 never calls them); structured output and the two node
+  # routes run graphon nodes (Phase 5); app info and app invocation need the app runtime (Phase 6).
+  - {surface: inner, path: '^/inner/api/(agent-config/|skills/)', module: agent-apps, phase: 8}
+  - {surface: inner, path: '^/inner/api/invoke/datasource$', module: datasource, phase: 8}
+  - {surface: inner, path: '^/inner/api/invoke/(llm/structured-output|parameter-extractor|question-classifier)$', module: plugin-inner-api, phase: 5}
+  - {surface: inner, path: '^/inner/api/(fetch/app/info|invoke/app)$', module: plugin-inner-api, phase: 6}
   - {file: '^controllers/inner_api/(plugin/|runtime_credentials\.py)', module: plugin-inner-api, phase: 3}
   - {file: '^controllers/inner_api/(agent/|knowledge/)', module: agent-apps, phase: 8}
   - {file: '^controllers/inner_api/knowledge_fs/', module: knowledge-fs, phase: 8}

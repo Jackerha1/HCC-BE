@@ -20,13 +20,41 @@ from .replay import Replayer, new_nonce, write_report
 
 ROOT = config.ROOT
 DRIVERS = ROOT / "drivers"
-FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-import", "e-foundation", "f-isolation"]
+FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-import", "e-foundation", "f-isolation",
+         "h-plugins", "i-model-providers", "j-plugin-invoke"]
 EXTRA_FLOWS = ["z-smoke-public", "g-root-endpoints"]  # not part of `all`: checks the harness itself without credentials
 RECORDER_PORT, PROXY_PORT = 8090, 8091
+# Side ports of the recorder: the backend calls the plugin daemon through 5012, the daemon calls the
+# backend's inner API through 5011, and a plugin sends files to the backend's /files URL through 5016
+# (see recorder/addon.py and `parity sides`).
+SIDE_PORTS = {"api->daemon": 5012, "daemon->api": 5011, "plugin->api": 5016}
+# Where each recorder port forwards to. Dify's api and plugin_daemon ports are not published, so
+# for Dify a bridge container (parity-bridge, `parity sides up`) exposes them on 15002 and 15001.
+PROFILES = {
+    "dify": {"client": "http://localhost:80", "api->daemon": "http://localhost:15002", "daemon->api": "http://localhost:15001",
+             "plugin->api": "http://localhost:80"},
+    "hcc": {"client": "http://localhost:8000", "api->daemon": "http://localhost:5013", "daemon->api": "http://localhost:8000",
+            "plugin->api": "http://localhost:8000"},
+}
+BRIDGE = {"name": "parity-bridge", "image": "alpine/socat:1.8.0.3", "network": "docker_default",
+          "ports": {15002: "plugin_daemon:5002", 15001: "api:5001"}}
+DIFY_DOCKER = ROOT.parents[1] / "dify" / "docker"
+DIFY_ROUTED = ["api", "worker", "plugin_daemon"]  # containers whose daemon/inner API address `sides up` changes
+
+
+def _recorder_cmd(args):
+    upstream = PROFILES[getattr(args, "profile", "dify")]
+    cmd = [str(Path(sys.executable).with_name("mitmdump")), "--mode", f"reverse:{upstream['client']}@{RECORDER_PORT}"]
+    if getattr(args, "sides", True):
+        for direction, port in SIDE_PORTS.items():
+            cmd += ["--mode", f"reverse:{upstream[direction]}@{port}"]
+    return cmd + ["-q", "-s", str(ROOT / "recorder" / "addon.py")]
+
+
 SERVICES = {
-    "model-proxy": lambda mode, upstream: [sys.executable, str(ROOT / "model-proxy" / "server.py"), "--mode", mode, "--port", str(PROXY_PORT), "--upstream", upstream],
-    "recorder": lambda *_: [str(Path(sys.executable).with_name("mitmdump")), "--mode", "reverse:http://localhost:80", "-p", str(RECORDER_PORT),
-                            "-q", "-s", str(ROOT / "recorder" / "addon.py")],
+    "model-proxy": lambda args: [sys.executable, str(ROOT / "model-proxy" / "server.py"), "--mode", args.mode, "--port", str(PROXY_PORT),
+                                 "--upstream", args.upstream],
+    "recorder": _recorder_cmd,
 }
 PORTS = {"model-proxy": PROXY_PORT, "recorder": RECORDER_PORT}
 
@@ -77,7 +105,8 @@ def cmd_up(args):
         if _port_open(PORTS[name]):
             raise SystemExit(f"{name}: port {PORTS[name]} is in use by another process; stop it first (lsof -i :{PORTS[name]})")
         log = open(config.STATE / f"{name}.log", "ab")
-        proc = subprocess.Popen(SERVICES[name](args.mode, args.upstream), cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        env = dict(os.environ, PARITY_SIDES=",".join(f"{port}={d}" for d, port in SIDE_PORTS.items()))
+        proc = subprocess.Popen(SERVICES[name](args), cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env)
         pidfile.write_text(str(proc.pid))
         for _ in range(40):
             if _port_open(PORTS[name]):
@@ -108,6 +137,40 @@ def cmd_down(args):
                 time.sleep(0.25)
             print(f"{name}: stopped pid {pid}")
         pidfile.unlink()
+
+
+def cmd_sides(args):
+    """Route Dify's backend <-> plugin daemon traffic through the recorder side ports, or back.
+
+    Only the two addresses change, through the variables Dify's compose files read
+    (PLUGIN_DAEMON_URL for api and worker, PLUGIN_DIFY_INNER_API_URL for the daemon); they are
+    set for this one `docker compose up`, no Dify file is edited. `down` recreates the same
+    containers without them, which restores Dify's own configuration."""
+    env = {k: v for k, v in os.environ.items() if k not in ("PLUGIN_DAEMON_URL", "PLUGIN_DIFY_INNER_API_URL")}
+    if args.action == "up":
+        if subprocess.run(["docker", "inspect", BRIDGE["name"]], capture_output=True).returncode != 0:
+            listeners = " & ".join(f"socat TCP-LISTEN:{port},fork,reuseaddr TCP:{dest}" for port, dest in BRIDGE["ports"].items())
+            publish = [x for port in BRIDGE["ports"] for x in ("-p", f"127.0.0.1:{port}:{port}")]
+            subprocess.run(["docker", "run", "-d", "--name", BRIDGE["name"], "--network", BRIDGE["network"], *publish,
+                            "--entrypoint", "sh", BRIDGE["image"], "-c", f"{listeners} & wait"], check=True, stdout=subprocess.DEVNULL)
+            print(f"bridge {BRIDGE['name']}: " + ", ".join(f"127.0.0.1:{p} -> {d}" for p, d in BRIDGE["ports"].items()))
+        env["PLUGIN_DAEMON_URL"] = f"http://host.docker.internal:{SIDE_PORTS['api->daemon']}"
+        env["PLUGIN_DIFY_INNER_API_URL"] = f"http://host.docker.internal:{SIDE_PORTS['daemon->api']}"
+    subprocess.run(["docker", "compose", "up", "-d", "--no-deps", *DIFY_ROUTED], cwd=DIFY_DOCKER, env=env, check=True)
+    for _ in range(120):  # the worker has no healthcheck, so `--wait` cannot be used; wait for the api
+        state = subprocess.run(["docker", "inspect", "-f", "{{.State.Health.Status}}", "docker-api-1"],
+                               capture_output=True, text=True).stdout.strip()
+        if state == "healthy":
+            break
+        time.sleep(2)
+    else:
+        raise SystemExit("docker-api-1 did not become healthy")
+    if args.action == "down":
+        subprocess.run(["docker", "rm", "-f", BRIDGE["name"]], capture_output=True)
+        print("Dify's api, worker and plugin_daemon use their own addresses again; bridge removed")
+    else:
+        print(f"Dify's api and worker call the daemon via :{SIDE_PORTS['api->daemon']}, the daemon calls the inner API via "
+              f":{SIDE_PORTS['daemon->api']}; start the recorder (`parity up recorder`) before using Dify")
 
 
 def cmd_proxy_mode(args):
@@ -180,6 +243,11 @@ def mark_matrix(phase: str, collected):
             key = index.match(result.method, result.path)
             if key:
                 verdicts.setdefault(key, []).append(result.ok)
+            # Routes only the plugin daemon or a plugin calls (inner API, plugin uploads) are judged by
+            # their side exchanges: each recorded call must have come back the same.
+            for direction, method, side_path, ok in getattr(result, "sides", []):
+                if direction in ("daemon->api", "plugin->api") and (side_key := index.match(method, side_path)):
+                    verdicts.setdefault(side_key, []).append(ok)
     changed, untouched = 0, []
     for row in rows:
         if row["phase"] != phase or row["surface"] != "http":
@@ -220,7 +288,9 @@ def _replay(args, flows):
                 # back to back would hit that limit (flow e-foundation needs --pause 65).
                 print(f"  waiting {args.pause:.0f} s before {fixture.name}", flush=True)
                 time.sleep(args.pause)
-            results = Replayer(args.target, fixture, poll_timeout=args.poll_timeout).run()
+            routes = dict(item.split("=", 1) for item in args.route)
+            results = Replayer(args.target, fixture, poll_timeout=args.poll_timeout, recorder=args.recorder, routes=routes,
+                               host=args.host).run()
             ok = sum(r.ok for r in results)
             print(f"{flow}/{fixture.name}: {ok}/{len(results)} exchanges pass")
             failed |= ok != len(results)
@@ -295,7 +365,14 @@ STATE_TABLES = [
     "personal_access_token_resources", "personal_access_token_workspaces", "resource_access_tokens",
     "resource_access_tokens_relation", "invitation_codes", "whitelists", "operation_logs",
     "account_step_by_step_tour_states", "apps", "datasets",
+    # Phase 3: plugin settings and model provider configuration of each workspace
+    "account_plugin_permissions", "tenant_plugin_auto_upgrade_strategies", "providers", "provider_models", "provider_credentials",
+    "provider_model_credentials", "provider_model_settings", "load_balancing_model_configs", "tenant_default_models",
+    "tenant_preferred_model_providers", "provider_orders", "tenant_credit_pools",
 ]
+# Stored files the replay target needs: uploads, and each workspace's private key (credentials are
+# encrypted with the workspace key pair, whose public half is a column of `tenants`).
+STATE_FILE_PREFIXES = ["upload_files", "privkeys"]
 STATE_DUMP = config.STATE / "seed" / "dify-data.sql"
 
 
@@ -359,7 +436,9 @@ def cmd_import_state(args):
         command = args.set_password_cmd.format(email=secrets_[email_key])
         subprocess.run(command, shell=True, input=secrets_[password_key] + "\n", text=True, check=True, cwd=args.target_dir)
     if args.files_from:
-        subprocess.run(args.import_files_cmd.format(directory=args.files_from), shell=True, check=True, cwd=args.target_dir)
+        for prefix in STATE_FILE_PREFIXES:
+            subprocess.run(args.import_files_cmd.format(directory=args.files_from) + f" --prefix {prefix}", shell=True, check=True,
+                           cwd=args.target_dir)
     return 0
 
 
@@ -372,6 +451,11 @@ def main(argv=None):
     p.add_argument("--mode", default="record", choices=["record", "replay", "passthrough"])
     p.add_argument("--upstream", default="https://openrouter.ai/api/v1")
     p.set_defaults(func=cmd_up)
+    p.add_argument("--profile", default="dify", choices=list(PROFILES), help="recorder: forward to Dify (default) or HCC-BE")
+    p.add_argument("--no-sides", dest="sides", action="store_false", help="recorder: client port only")
+    p = sub.add_parser("sides", help="route Dify's backend <-> plugin daemon traffic through the recorder (up) or back (down)")
+    p.add_argument("action", choices=["up", "down"])
+    p.set_defaults(func=cmd_sides)
     p = sub.add_parser("down", help="stop background services started by `parity up`")
     p.add_argument("services", nargs="*")
     p.set_defaults(func=cmd_down)
@@ -385,6 +469,12 @@ def main(argv=None):
     p = sub.add_parser("setup-isolation", help="create workspace B (owner, app, dataset) in Dify for the isolation flow (idempotent)")
     p.add_argument("--target", default="http://localhost")
     p.set_defaults(func=cmd_setup, script="setup-isolation")
+    p = sub.add_parser("reset-plugins", help="remove plugins, models and credentials from workspace B (start state of flows h, i, j)")
+    p.add_argument("--target", default="http://localhost")
+    p.set_defaults(func=cmd_setup, script="reset-plugins")
+    p = sub.add_parser("seed-daemon", help="install workspace A's plugins on a fresh plugin daemon (as Dify's daemon has them)")
+    p.add_argument("--target", default="http://localhost:8000")
+    p.set_defaults(func=cmd_setup, script="seed-daemon")
     p = sub.add_parser("record", help="run a flow through the recorder and save a fixture")
     p.add_argument("flow", choices=[*FLOWS, *EXTRA_FLOWS, "all"])
     p.add_argument("--recording", default="rec-1")
@@ -397,6 +487,11 @@ def main(argv=None):
     p.add_argument("--mark-phase", default="", help="after replaying, set matrix.csv status for this phase's http rows")
     p.add_argument("--poll-timeout", type=float, default=600, help="seconds a poll step may wait for the recorded final state")
     p.add_argument("--pause", type=float, default=0, help="seconds to wait between two recordings of one flow (mail rate limits)")
+    p.add_argument("--recorder", default=f"http://localhost:{RECORDER_PORT}",
+                   help="recorder whose side ports sit between the target and its plugin daemon (fixtures with side traffic)")
+    p.add_argument("--host", default=None, help="Host header for the target (localhost: as Dify behind its nginx)")
+    p.add_argument("--route", action="append", default=[], metavar="PREFIX=URL",
+                   help="send paths starting with PREFIX to URL instead of the target (/e/=http://localhost:5013: plugin endpoints)")
     p.set_defaults(func=cmd_replay)
     p = sub.add_parser("offline-check", help="8 acceptance questions with model-proxy in replay mode")
     p.add_argument("--target", default="http://localhost")

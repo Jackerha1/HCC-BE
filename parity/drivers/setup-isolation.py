@@ -46,6 +46,29 @@ def _password() -> str:
     return data["tenant_b_password"]
 
 
+KEY_PAIR = """
+from libs import rsa
+from models.account import Tenant
+from extensions.ext_database import db
+t = db.session.get(Tenant, "{tenant_id}")
+t.encrypt_public_key = t.encrypt_public_key or rsa.generate_key_pair(t.id)
+
+db.session.commit()
+print("key", bool(t.encrypt_public_key))
+"""
+
+
+def _ensure_key_pair(tenant_id: str, ctx):
+    """A workspace made from SQL rows has no RSA key pair, which credentials of model providers and
+    plugin settings need. Dify's own function makes one for this workspace only (`flask
+    reset-encrypt-key-pair` would also purge the credentials of every other workspace)."""
+    proc = subprocess.run(["docker", "exec", "-i", CONTAINER, "sh", "-c", "cd /app/api && flask shell"],
+                          input=KEY_PAIR.format(tenant_id=tenant_id), capture_output=True, text=True)
+    if "key True" not in proc.stdout:
+        raise RuntimeError(f"could not give workspace B a key pair: {proc.stdout[-300:]} {proc.stderr[-300:]}")
+    ctx.log("workspace B has an encryption key pair")
+
+
 def run(c, ctx):
     password = _password()
     c.step("tenant-b")
@@ -66,6 +89,7 @@ def run(c, ctx):
         _flask("reset-password", f"--email {EMAIL}", f"--new-password {password}", f"--password-confirm {password}")
         c.console_login(EMAIL, password)
     workspace = next(w for w in c.get("/console/api/workspaces").json()["workspaces"] if w.get("current"))
+    _ensure_key_pair(workspace["id"], ctx)
     apps = c.get("/console/api/apps", params={"page": 1, "limit": 100}).json()["data"]
     app = next((a for a in apps if a["name"] == APP_NAME), None) or c.post(
         "/console/api/apps", json={"name": APP_NAME, "mode": "chat", "icon_type": "emoji", "icon": "🤖", "icon_background": "#FFEAD5"}).json()
