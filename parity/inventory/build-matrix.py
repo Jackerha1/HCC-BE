@@ -94,6 +94,9 @@ def main():
         else:
             row["module"], row["phase"] = rule["module"], str(rule["phase"])
         row["remove_later"] = "yes" if any(_match(r, row, module_is_condition=True) for r in rules["remove_later"]) else "no"
+        row["out_of_scope"] = any(_match(r, row, module_is_condition=True) for r in rules.get("out_of_scope", []))
+        if row["out_of_scope"]:
+            row["phase"], row["remove_later"] = "", "no"
 
     matrix_path = ROOT / "matrix.csv"
     previous = {}
@@ -111,7 +114,8 @@ def main():
         out.append({
             "id": row["id"], "surface": row["surface"], "method": row["method"], "path": row["path"],
             "module": row["module"], "phase": row["phase"], "flows": " ".join(sorted(coverage.get(row["id"], ()))),
-            "status": previous.get(row["id"], {}).get("status") or "not-started", "remove_later": row["remove_later"],
+            "status": "out-of-scope" if row["out_of_scope"] else (previous.get(row["id"], {}).get("status") or "not-started"),
+            "remove_later": row["remove_later"],
         })
     with open(matrix_path, "w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=FIELDS)

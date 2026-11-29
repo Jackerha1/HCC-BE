@@ -9,6 +9,8 @@
 # `remove_later` rules: any match marks the row for removal in Phase 13. Each rule names the
 # Phase 13 cut it implements: marketplace+plugins, other vector DBs, speech<->text, annotation,
 # other app types (chat, completion, agent-chat, agent, channel).
+# `out_of_scope` rules: any match (module is a condition) marks the row `status=out-of-scope`, with no
+# phase and no removal: the plan does not build it. Status from an earlier matrix is not kept for these rows.
 # Phase numbers follow plans/261129-0328-dify-parity-django-migration/plan.md.
 
 assign:
@@ -41,7 +43,7 @@ assign:
   - {file: '^controllers/console/(human_input_form\.py|human_input_v2/)', module: human-input, phase: 7}
   - {file: '^controllers/console/app/mcp_server\.py$', module: mcp, phase: 7}
   - {file: '^controllers/console/app/agent\.py$', module: agent-chat, phase: 7}
-  # ---- console: agent apps, RAG pipeline, KnowledgeFS (phase 8)
+  # ---- console: agent apps, RAG pipeline (phase 8); KnowledgeFS (out of scope)
   - {file: '^controllers/console/workspace/skills\.py$', module: agent-apps, phase: 8}
   - {file: '^controllers/console/app/(agent_app_[a-z_]+|agent_config_inspector)\.py$', module: agent-apps, phase: 8}
   - {file: '^controllers/console/agent/', module: agent-apps, phase: 8}
@@ -142,7 +144,8 @@ assign:
   - {surface: config, detail: 'class=(AppExecutionConfig|ModerationConfig|TenantIsolatedTaskQueueConfig|SandboxExpiredRecordsCleanConfig)$', module: apps, phase: 6}
   - {surface: config, detail: 'class=(ToolConfig|TriggerConfig)$', module: tools, phase: 7}
   - {surface: config, detail: 'class=(AgentBackendConfig|SkillConfig)$', module: agent-apps, phase: 8}
-  - {surface: config, detail: 'class=(KnowledgeFSConfig|NotionConfig)$', module: knowledge-fs, phase: 8}
+  - {surface: config, detail: 'class=KnowledgeFSConfig$', module: knowledge-fs, phase: 8}
+  - {surface: config, detail: 'class=NotionConfig$', module: datasource, phase: 8}
   - {surface: config, detail: 'class=(OpsTraceConfig|OTelConfig|EnterpriseTelemetryConfig|CommunityTelemetryConfig)$', module: tracing, phase: 9}
   - {surface: config, detail: 'class=(EnterpriseFeatureConfig|EvaluationConfig|FileScanConfig|ArchiveStorageConfig|CollaborationConfig|CeleryScheduleTasksConfig|CreatorsPlatformConfig|LogStoreConfig)$', module: platform-extras, phase: 9}
   - {surface: config, module: foundation-config, phase: 2}
@@ -151,8 +154,6 @@ remove_later:
   # marketplace and the plugin system
   - {module: '^(plugins|plugin-inner-api)$', reason: marketplace+plugins}
   - {path: 'marketplace', reason: marketplace+plugins}
-  # other vector databases (keep Weaviate)
-  - {module: '^vdb$', reason: other-vector-dbs}
   # speech <-> text
   - {file: '/audio\.py$', reason: speech-text}
   - {path: '(audio-to-text|text-to-audio|^TTS_|^STT_)', reason: speech-text}
@@ -164,3 +165,9 @@ remove_later:
   - {path: '/model-config$', reason: other-app-types}
   - {path: '/(chat|completion):run$', reason: other-app-types}
   - {module: '^(agent-chat|agent-apps|agent-backend|agent-sandbox)$', reason: other-app-types}
+
+out_of_scope:
+  # only Weaviate is built; the other vector databases are not
+  - {module: '^vdb$', reason: other-vector-dbs}
+  # KnowledgeFS is Cloud/Enterprise-only in Dify (Community needs a dev flag); not built
+  - {module: '^knowledge-fs$', reason: knowledge-fs}
