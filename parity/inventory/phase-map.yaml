@@ -117,6 +117,9 @@ assign:
   - {surface: job, kind: beat, module: schedule, phase: 9}
 
   # ---- Celery task declarations (matched on the declaring file)
+  # mail jobs owned by a later feature: human input (phase 7), workflow comment mentions (phase 9)
+  - {surface: job, file: '^tasks/mail_human_input_', module: mail, phase: 7}
+  - {surface: job, file: '^tasks/mail_workflow_comment_', module: mail, phase: 9}
   - {surface: job, file: '^tasks/mail_', module: mail, phase: 2}
   - {surface: job, file: '^tasks/annotation/', module: annotations, phase: 6}
   - {surface: job, file: '(knowledge_fs|knowledgefs)', module: knowledge-fs, phase: 8}
@@ -171,3 +174,5 @@ out_of_scope:
   - {module: '^vdb$', reason: other-vector-dbs}
   # KnowledgeFS is Cloud/Enterprise-only in Dify (Community needs a dev flag); not built
   - {module: '^knowledge-fs$', reason: knowledge-fs}
+  # marketplace routes need marketplace.dify.ai (internet); plugins are installed from .difypkg only; not built
+  - {path: 'marketplace', reason: marketplace}

@@ -92,7 +92,7 @@ Luồng có model (`b`, `c`, `d`) phát lại với `model-proxy` ở chế đ�
   - Đối chiếu với phần quét AST các decorator route trong source ở tag `1.20.0`. Báo cáo đối chiếu: `inventory/routes-crosscheck.md`.
   - Chỉ xuất metadata: method, path, file:dòng, tên handler. Không xuất thân hàm.
 - `inventory/extract-features.py`: kiểm kê task Celery, lịch beat kèm cờ bật, biến cấu hình (tên, kiểu, mặc định khai báo; không lấy giá trị đang chạy), và sự kiện socket.io (nhận và phát).
-- `inventory/build-matrix.py` cùng `inventory/phase-map.yaml`: gán module, phase và `remove_later` cho mọi dòng. Cột `flows` được điền từ các fixture đã ghi. Dòng khớp luật `out_of_scope` (vector DB khác Weaviate, KnowledgeFS) mang `status=out-of-scope` và không có phase: plan không làm phần này.
+- `inventory/build-matrix.py` cùng `inventory/phase-map.yaml`: gán module, phase và `remove_later` cho mọi dòng. Cột `flows` được điền từ các fixture đã ghi. Dòng khớp luật `out_of_scope` (vector DB khác Weaviate, KnowledgeFS, các route marketplace) mang `status=out-of-scope` và không có phase: plan không làm phần này.
 
 ## Test
 

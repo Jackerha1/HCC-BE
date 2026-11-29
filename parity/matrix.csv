@@ -896,32 +896,32 @@ http-4f74178081,http,GET,/console/api/<string:evaluate_target_type>/<uuid:evalua
 http-2565f6d80c,http,POST,/console/api/<string:evaluate_target_type>/<uuid:evaluate_target_id>/evaluation/runs/<uuid:run_id>/cancel,evaluation,9,,not-started,no
 http-2b4f639cc4,http,POST,/console/api/<string:evaluate_target_type>/<uuid:evaluate_target_id>/evaluation/runs/<uuid:run_id>/retry,evaluation,9,,not-started,no
 http-6300a12059,http,POST,/console/api/<string:evaluate_target_type>/<uuid:evaluate_target_id>/evaluation/template-columns,evaluation,9,,not-started,no
-http-d3c60f94f7,http,GET,/console/api/account/avatar,workspace,2,,parity-pass,no
-http-a1195090d4,http,POST,/console/api/account/change-email,workspace,2,,parity-pass,no
-http-d51635d7f8,http,POST,/console/api/account/change-email/check-email-unique,workspace,2,,parity-pass,no
-http-92e3908faa,http,POST,/console/api/account/change-email/reset,workspace,2,,parity-pass,no
-http-84e5ba81a1,http,POST,/console/api/account/change-email/validity,workspace,2,,parity-pass,no
-http-8481807cee,http,POST,/console/api/account/delete,workspace,2,,parity-pass,no
-http-f0fdeb8efc,http,POST,/console/api/account/delete/feedback,workspace,2,,parity-pass,no
-http-eb1bd4f43b,http,GET,/console/api/account/delete/verify,workspace,2,,parity-pass,no
-http-b95e7e5442,http,GET,/console/api/account/education,workspace,2,,parity-pass,no
-http-012ca328e4,http,POST,/console/api/account/education,workspace,2,,parity-pass,no
-http-813d5d669e,http,GET,/console/api/account/education/autocomplete,workspace,2,,parity-pass,no
-http-15a4ac08ac,http,GET,/console/api/account/education/verify,workspace,2,,parity-pass,no
-http-e552c7a5e0,http,POST,/console/api/account/init,workspace,2,,parity-pass,no
-http-eb6c1fb3e0,http,GET,/console/api/account/integrates,workspace,2,,parity-pass,no
-http-cc17b57d69,http,POST,/console/api/account/password,workspace,2,,parity-pass,no
-http-8a5c637052,http,GET,/console/api/account/personal-access-token-resources,access-tokens,2,,parity-pass,no
-http-25d2c21b7d,http,GET,/console/api/account/personal-access-token-workspaces,access-tokens,2,,parity-pass,no
-http-8625e3437d,http,GET,/console/api/account/personal-access-tokens,access-tokens,2,,parity-pass,no
-http-7c7a9c02d0,http,POST,/console/api/account/personal-access-tokens,access-tokens,2,,parity-pass,no
-http-63b760d386,http,DELETE,/console/api/account/personal-access-tokens/<uuid:token_id>,access-tokens,2,,parity-pass,no
-http-c993e05d34,http,GET,/console/api/account/personal-access-tokens/<uuid:token_id>,access-tokens,2,,parity-pass,no
-http-efa0dd7950,http,PATCH,/console/api/account/personal-access-tokens/<uuid:token_id>,access-tokens,2,,parity-pass,no
-http-b427ffdd48,http,GET,/console/api/account/profile,workspace,2,a-auth-workspace z-smoke-public,parity-pass,no
-http-98ea8e0280,http,PATCH,/console/api/account/profile,workspace,2,,parity-pass,no
-http-617fdaed73,http,POST,/console/api/activate,auth,2,a-auth-workspace,parity-pass,no
-http-947baa36f4,http,GET,/console/api/activate/check,auth,2,a-auth-workspace,parity-pass,no
+http-d3c60f94f7,http,GET,/console/api/account/avatar,workspace,2,e-foundation f-isolation,parity-pass,no
+http-a1195090d4,http,POST,/console/api/account/change-email,workspace,2,e-foundation,parity-pass,no
+http-d51635d7f8,http,POST,/console/api/account/change-email/check-email-unique,workspace,2,e-foundation,parity-pass,no
+http-92e3908faa,http,POST,/console/api/account/change-email/reset,workspace,2,e-foundation,parity-pass,no
+http-84e5ba81a1,http,POST,/console/api/account/change-email/validity,workspace,2,e-foundation,parity-pass,no
+http-8481807cee,http,POST,/console/api/account/delete,workspace,2,e-foundation,parity-pass,no
+http-f0fdeb8efc,http,POST,/console/api/account/delete/feedback,workspace,2,e-foundation,parity-pass,no
+http-eb1bd4f43b,http,GET,/console/api/account/delete/verify,workspace,2,e-foundation,parity-pass,no
+http-b95e7e5442,http,GET,/console/api/account/education,workspace,2,e-foundation,parity-pass,no
+http-012ca328e4,http,POST,/console/api/account/education,workspace,2,e-foundation,parity-pass,no
+http-813d5d669e,http,GET,/console/api/account/education/autocomplete,workspace,2,e-foundation,parity-pass,no
+http-15a4ac08ac,http,GET,/console/api/account/education/verify,workspace,2,e-foundation,parity-pass,no
+http-e552c7a5e0,http,POST,/console/api/account/init,workspace,2,e-foundation,parity-pass,no
+http-eb6c1fb3e0,http,GET,/console/api/account/integrates,workspace,2,e-foundation,parity-pass,no
+http-cc17b57d69,http,POST,/console/api/account/password,workspace,2,e-foundation,parity-pass,no
+http-8a5c637052,http,GET,/console/api/account/personal-access-token-resources,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-25d2c21b7d,http,GET,/console/api/account/personal-access-token-workspaces,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-8625e3437d,http,GET,/console/api/account/personal-access-tokens,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-7c7a9c02d0,http,POST,/console/api/account/personal-access-tokens,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-63b760d386,http,DELETE,/console/api/account/personal-access-tokens/<uuid:token_id>,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-c993e05d34,http,GET,/console/api/account/personal-access-tokens/<uuid:token_id>,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-efa0dd7950,http,PATCH,/console/api/account/personal-access-tokens/<uuid:token_id>,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-b427ffdd48,http,GET,/console/api/account/profile,workspace,2,a-auth-workspace e-foundation f-isolation z-smoke-public,parity-pass,no
+http-98ea8e0280,http,PATCH,/console/api/account/profile,workspace,2,e-foundation,parity-pass,no
+http-617fdaed73,http,POST,/console/api/activate,auth,2,a-auth-workspace e-foundation,parity-pass,no
+http-947baa36f4,http,GET,/console/api/activate/check,auth,2,a-auth-workspace e-foundation,parity-pass,no
 http-9078832664,http,GET,/console/api/agent,agent-apps,8,,not-started,yes
 http-0b07728e85,http,POST,/console/api/agent,agent-apps,8,,not-started,yes
 http-d6227c545e,http,DELETE,/console/api/agent/<uuid:agent_id>,agent-apps,8,,not-started,yes
@@ -992,7 +992,7 @@ http-02848e5498,http,GET,/console/api/agent/<uuid:agent_id>/versions,agent-apps,
 http-731c642fb0,http,GET,/console/api/agent/<uuid:agent_id>/versions/<uuid:version_id>,agent-apps,8,,not-started,yes
 http-9670c04984,http,POST,/console/api/agent/<uuid:agent_id>/versions/<uuid:version_id>/restore,agent-apps,8,,not-started,yes
 http-216832cc68,http,GET,/console/api/agent/invite-options,agent-apps,8,,not-started,yes
-http-c41a489501,http,GET,/console/api/all-workspaces,workspace,2,,parity-pass,no
+http-c41a489501,http,GET,/console/api/all-workspaces,workspace,2,e-foundation,parity-pass,no
 http-8b67204cdc,http,GET,/console/api/api-based-extension,extensions,9,,not-started,no
 http-0f34770c9b,http,POST,/console/api/api-based-extension,extensions,9,,not-started,no
 http-f135828510,http,DELETE,/console/api/api-based-extension/<uuid:id>,extensions,9,,not-started,no
@@ -1001,7 +1001,7 @@ http-4443ef63fa,http,POST,/console/api/api-based-extension/<uuid:id>,extensions,
 http-2e8da1ac81,http,GET,/console/api/api-key-auth/data-source,datasource,8,,not-started,no
 http-87afaa2672,http,DELETE,/console/api/api-key-auth/data-source/<uuid:binding_id>,datasource,8,,not-started,no
 http-186f6dfe1b,http,POST,/console/api/api-key-auth/data-source/binding,datasource,8,,not-started,no
-http-db59bc5173,http,GET,/console/api/app-dsl-version,system,2,,parity-pass,no
+http-db59bc5173,http,GET,/console/api/app-dsl-version,system,2,e-foundation,parity-pass,no
 http-688c7e74fe,http,GET,/console/api/app/prompt-templates,apps,6,,not-started,no
 http-ca5cfd4824,http,GET,/console/api/apps,apps,6,,not-started,no
 http-b68cbf5d53,http,POST,/console/api/apps,apps,6,,not-started,no
@@ -1182,9 +1182,9 @@ http-52f6260852,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/run
 http-49f4b9213c,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/<string:node_id>/<string:output_name>/preview,workflows,5,,not-started,no
 http-3bec02d943,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/events,workflows,5,,not-started,no
 http-535fd74e43,http,GET,/console/api/apps/<uuid:app_id>/workflows/triggers/webhook,triggers,7,,not-started,no
-http-200c978cfe,http,GET,/console/api/apps/<uuid:resource_id>/api-keys,access-tokens,2,,parity-pass,no
-http-a0f2041200,http,POST,/console/api/apps/<uuid:resource_id>/api-keys,access-tokens,2,c-chatflow,parity-pass,no
-http-489e57e4cd,http,DELETE,/console/api/apps/<uuid:resource_id>/api-keys/<uuid:api_key_id>,access-tokens,2,c-chatflow,parity-pass,no
+http-200c978cfe,http,GET,/console/api/apps/<uuid:resource_id>/api-keys,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-a0f2041200,http,POST,/console/api/apps/<uuid:resource_id>/api-keys,access-tokens,2,c-chatflow e-foundation f-isolation,parity-pass,no
+http-489e57e4cd,http,DELETE,/console/api/apps/<uuid:resource_id>/api-keys/<uuid:api_key_id>,access-tokens,2,c-chatflow e-foundation f-isolation,parity-pass,no
 http-fd20ee9bcf,http,POST,/console/api/apps/imports,apps,6,c-chatflow d-dsl-export-import,not-started,no
 http-6f4866dbf9,http,GET,/console/api/apps/imports/<string:app_id>/check-dependencies,apps,6,d-dsl-export-import,not-started,no
 http-1917168875,http,POST,/console/api/apps/imports/<string:import_id>/confirm,apps,6,,not-started,no
@@ -1280,9 +1280,9 @@ http-14b8afcfcf,http,GET,/console/api/datasets/<uuid:dataset_id>/queries,dataset
 http-e263c8b22c,http,GET,/console/api/datasets/<uuid:dataset_id>/related-apps,datasets,4,,not-started,no
 http-0abaccc0c4,http,POST,/console/api/datasets/<uuid:dataset_id>/retry,datasets,4,,not-started,no
 http-f624fb75e3,http,GET,/console/api/datasets/<uuid:dataset_id>/use-check,datasets,4,,not-started,no
-http-99707971c7,http,GET,/console/api/datasets/<uuid:resource_id>/api-keys,access-tokens,2,,parity-pass,no
-http-52e763620d,http,POST,/console/api/datasets/<uuid:resource_id>/api-keys,access-tokens,2,,parity-pass,no
-http-225f05eeec,http,DELETE,/console/api/datasets/<uuid:resource_id>/api-keys/<uuid:api_key_id>,access-tokens,2,,parity-pass,no
+http-99707971c7,http,GET,/console/api/datasets/<uuid:resource_id>/api-keys,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-52e763620d,http,POST,/console/api/datasets/<uuid:resource_id>/api-keys,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-225f05eeec,http,DELETE,/console/api/datasets/<uuid:resource_id>/api-keys/<uuid:api_key_id>,access-tokens,2,e-foundation f-isolation,parity-pass,no
 http-bee8f7ed07,http,GET,/console/api/datasets/api-base-info,datasets,4,,not-started,no
 http-aa9d945cfd,http,GET,/console/api/datasets/api-keys,datasets,4,,not-started,no
 http-fb5f463575,http,POST,/console/api/datasets/api-keys,datasets,4,,not-started,no
@@ -1303,37 +1303,37 @@ http-67e0616ad9,http,POST,/console/api/datasets/notion-indexing-estimate,datasou
 http-9ba977bd34,http,GET,/console/api/datasets/process-rule,datasets,4,b-knowledge-gplx,not-started,no
 http-26ee2783f9,http,GET,/console/api/datasets/retrieval-setting,datasets,4,,not-started,no
 http-decc4538ee,http,GET,/console/api/datasets/retrieval-setting/<string:vector_type>,datasets,4,,not-started,no
-http-9a2cc75137,http,POST,/console/api/email-code-login,auth,2,,parity-pass,no
-http-f1fb51a56c,http,POST,/console/api/email-code-login/validity,auth,2,,parity-pass,no
-http-b224a7260a,http,POST,/console/api/email-register,auth,2,,parity-pass,no
-http-08fae58822,http,POST,/console/api/email-register/send-email,auth,2,,parity-pass,no
-http-30e16836da,http,POST,/console/api/email-register/validity,auth,2,,parity-pass,no
+http-9a2cc75137,http,POST,/console/api/email-code-login,auth,2,e-foundation,parity-pass,no
+http-f1fb51a56c,http,POST,/console/api/email-code-login/validity,auth,2,e-foundation,parity-pass,no
+http-b224a7260a,http,POST,/console/api/email-register,auth,2,e-foundation,parity-pass,no
+http-08fae58822,http,POST,/console/api/email-register/send-email,auth,2,e-foundation,parity-pass,no
+http-30e16836da,http,POST,/console/api/email-register/validity,auth,2,e-foundation,parity-pass,no
 http-73b354b55b,http,GET,/console/api/evaluation/available-metrics,evaluation,9,,not-started,no
 http-b9b939f918,http,GET,/console/api/explore/apps,explore,9,,not-started,no
 http-2fc255073d,http,GET,/console/api/explore/apps/<uuid:app_id>,explore,9,,not-started,no
 http-a378f3af44,http,GET,/console/api/explore/apps/learn-dify,explore,9,,not-started,no
 http-6c3e901777,http,GET,/console/api/explore/banners,explore,9,,not-started,no
-http-6a3a0e58bb,http,GET,/console/api/features,system,2,a-auth-workspace,parity-pass,no
-http-8c6b7cc065,http,GET,/console/api/features/vector-space,system,2,,parity-pass,no
+http-6a3a0e58bb,http,GET,/console/api/features,system,2,a-auth-workspace e-foundation,parity-pass,no
+http-8c6b7cc065,http,GET,/console/api/features/vector-space,system,2,e-foundation,parity-pass,no
 http-7af2f1c18c,http,GET,/console/api/file-scan/provider-types,file-scan,9,,not-started,no
 http-91459572fa,http,GET,/console/api/file-scan/providers,file-scan,9,,not-started,no
 http-2d2bc776c9,http,POST,/console/api/file-scan/providers,file-scan,9,,not-started,no
 http-bac3bbb5e8,http,DELETE,/console/api/file-scan/providers/<uuid:provider_id>,file-scan,9,,not-started,no
 http-dd749df915,http,PATCH,/console/api/file-scan/providers/<uuid:provider_id>,file-scan,9,,not-started,no
 http-70c1f04eaf,http,POST,/console/api/file-scan/providers/<uuid:provider_id>/test,file-scan,9,,not-started,no
-http-8132855ce9,http,GET,/console/api/files/<uuid:file_id>/preview,files,2,,parity-pass,no
-http-ba82ed8151,http,GET,/console/api/files/support-type,files,2,,parity-pass,no
-http-c923212e97,http,GET,/console/api/files/upload,files,2,,parity-pass,no
-http-2862d5f2ba,http,POST,/console/api/files/upload,files,2,b-knowledge-gplx,parity-pass,no
-http-77b22aea3a,http,POST,/console/api/forgot-password,auth,2,,parity-pass,no
-http-d0f6abde17,http,POST,/console/api/forgot-password/resets,auth,2,,parity-pass,no
-http-453c74c9f7,http,POST,/console/api/forgot-password/validity,auth,2,,parity-pass,no
+http-8132855ce9,http,GET,/console/api/files/<uuid:file_id>/preview,files,2,e-foundation f-isolation,parity-pass,no
+http-ba82ed8151,http,GET,/console/api/files/support-type,files,2,e-foundation,parity-pass,no
+http-c923212e97,http,GET,/console/api/files/upload,files,2,e-foundation,parity-pass,no
+http-2862d5f2ba,http,POST,/console/api/files/upload,files,2,b-knowledge-gplx e-foundation f-isolation,parity-pass,no
+http-77b22aea3a,http,POST,/console/api/forgot-password,auth,2,e-foundation,parity-pass,no
+http-d0f6abde17,http,POST,/console/api/forgot-password/resets,auth,2,e-foundation,parity-pass,no
+http-453c74c9f7,http,POST,/console/api/forgot-password/validity,auth,2,e-foundation,parity-pass,no
 http-0d1085027a,http,GET,/console/api/form/human-input/v2/<string:form_token>,human-input,7,,not-started,no
 http-364eb9586b,http,POST,/console/api/form/human-input/v2/<string:form_token>,human-input,7,,not-started,no
 http-df716d6d77,http,GET,/console/api/form/human_input/<string:form_token>,human-input,7,,not-started,no
 http-1cbd7c2c17,http,POST,/console/api/form/human_input/<string:form_token>,human-input,7,,not-started,no
-http-0180856bb9,http,GET,/console/api/init,system,2,z-smoke-public,parity-pass,no
-http-a7b1bd1705,http,POST,/console/api/init,system,2,,parity-pass,no
+http-0180856bb9,http,GET,/console/api/init,system,2,e-foundation z-smoke-public,parity-pass,no
+http-a7b1bd1705,http,POST,/console/api/init,system,2,e-foundation,parity-pass,no
 http-06e6997867,http,GET,/console/api/installed-apps,explore,9,,not-started,no
 http-8af8312619,http,GET,/console/api/installed-apps/<uuid:installed_app_id>,explore,9,,not-started,no
 http-7fb9a8c489,http,PATCH,/console/api/installed-apps/<uuid:installed_app_id>,explore,9,,not-started,no
@@ -1489,19 +1489,19 @@ http-06cb043a80,http,POST,/console/api/knowledge-fs/spaces/<string:control_space
 http-be526f7ecf,http,POST,/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability,knowledge-fs,,,out-of-scope,no
 http-a3a945acd6,http,POST,/console/api/knowledge-fs/uploads,knowledge-fs,,,out-of-scope,no
 http-c4bd501fb5,http,DELETE,/console/api/knowledge-fs/uploads/<string:upload_id>,knowledge-fs,,,out-of-scope,no
-http-d547c5c409,http,POST,/console/api/login,auth,2,a-auth-workspace b-knowledge-gplx c-chatflow d-dsl-export-import z-smoke-public,parity-pass,no
-http-9e748c6c2b,http,POST,/console/api/logout,auth,2,a-auth-workspace,parity-pass,no
+http-d547c5c409,http,POST,/console/api/login,auth,2,a-auth-workspace b-knowledge-gplx c-chatflow d-dsl-export-import e-foundation f-isolation z-smoke-public,parity-pass,no
+http-9e748c6c2b,http,POST,/console/api/logout,auth,2,a-auth-workspace e-foundation f-isolation,parity-pass,no
 http-566a104b71,http,GET,/console/api/mcp/oauth/callback,tools,7,,not-started,no
 http-27c64f41e5,http,GET,/console/api/notification,admin-notices,9,,not-started,no
 http-5eb9cdde5a,http,POST,/console/api/notification/dismiss,admin-notices,9,,not-started,no
 http-c803ae585c,http,GET,/console/api/notion/pages/<uuid:page_id>/<string:page_type>/preview,datasource,8,,not-started,no
 http-d737cf1c6d,http,GET,/console/api/notion/pre-import/pages,datasource,8,,not-started,no
-http-468822520d,http,GET,/console/api/oauth/authorize/<provider>,auth,2,,parity-pass,no
+http-468822520d,http,GET,/console/api/oauth/authorize/<provider>,auth,2,e-foundation,parity-pass,no
 http-2bfd5c96f3,http,GET,/console/api/oauth/data-source/<string:provider>,datasource,8,,not-started,no
 http-699c6447b9,http,GET,/console/api/oauth/data-source/<string:provider>/<uuid:binding_id>/sync,datasource,8,,not-started,no
 http-1826605c3a,http,GET,/console/api/oauth/data-source/binding/<string:provider>,datasource,8,,not-started,no
 http-528f13f6ed,http,GET,/console/api/oauth/data-source/callback/<string:provider>,datasource,8,,not-started,no
-http-2f334f88b2,http,GET,/console/api/oauth/login/<provider>,auth,2,,parity-pass,no
+http-2f334f88b2,http,GET,/console/api/oauth/login/<provider>,auth,2,e-foundation,parity-pass,no
 http-5fa6463480,http,GET,/console/api/oauth/plugin/<path:provider>/tool/authorization-url,tools,7,,not-started,no
 http-4ed0fbb6df,http,GET,/console/api/oauth/plugin/<path:provider>/tool/callback,tools,7,,not-started,no
 http-a9cb14f52b,http,GET,/console/api/oauth/plugin/<path:provider>/trigger/callback,triggers,7,,not-started,no
@@ -1514,7 +1514,7 @@ http-1f3463fea0,http,POST,/console/api/oauth/provider/token,oauth-provider,9,,no
 http-d72a31910d,http,GET,/console/api/onboarding/step-by-step-tour/state,admin-notices,9,,not-started,no
 http-f745d7cd46,http,PATCH,/console/api/onboarding/step-by-step-tour/state,admin-notices,9,,not-started,no
 http-d71de10c9b,http,GET,/console/api/openapi.json,api-docs,9,,not-started,no
-http-d1e7ee1384,http,GET,/console/api/ping,system,2,z-smoke-public,parity-pass,no
+http-d1e7ee1384,http,GET,/console/api/ping,system,2,e-foundation z-smoke-public,parity-pass,no
 http-ed82723e19,http,DELETE,/console/api/rag/pipeline/customized/templates/<string:template_id>,rag-pipeline,8,,not-started,no
 http-c0ace814a6,http,PATCH,/console/api/rag/pipeline/customized/templates/<string:template_id>,rag-pipeline,8,,not-started,no
 http-4d8be2b92c,http,POST,/console/api/rag/pipeline/customized/templates/<string:template_id>,rag-pipeline,8,,not-started,no
@@ -1568,19 +1568,19 @@ http-c27c43b914,http,POST,/console/api/rag/pipelines/imports/<string:import_id>/
 http-9242bcd622,http,GET,/console/api/rag/pipelines/imports/<string:pipeline_id>/check-dependencies,rag-pipeline,8,,not-started,no
 http-ac15e12fe8,http,GET,/console/api/rag/pipelines/recommended-plugins,rag-pipeline,8,,not-started,no
 http-4f33ef3502,http,POST,/console/api/rag/pipelines/transform/datasets/<uuid:dataset_id>,rag-pipeline,8,,not-started,no
-http-b7f3fe8d29,http,POST,/console/api/refresh-token,auth,2,,parity-pass,no
-http-ebc988cdab,http,GET,/console/api/remote-files/<path:url>,files,2,,parity-pass,no
-http-2fec90ee36,http,POST,/console/api/remote-files/upload,files,2,,parity-pass,no
-http-2c8d24912b,http,POST,/console/api/reset-password,auth,2,,parity-pass,no
-http-f38938a89b,http,GET,/console/api/resource-access-tokens,access-tokens,2,,parity-pass,no
-http-6b25c63747,http,POST,/console/api/resource-access-tokens,access-tokens,2,,parity-pass,no
-http-fbef9151a5,http,PATCH,/console/api/resource-access-tokens/<uuid:token_id>,access-tokens,2,,parity-pass,no
-http-c457ea894c,http,DELETE,/console/api/resource-access-tokens/<uuid:token_id>/relations/<uuid:relation_id>,access-tokens,2,,parity-pass,no
+http-b7f3fe8d29,http,POST,/console/api/refresh-token,auth,2,e-foundation,parity-pass,no
+http-ebc988cdab,http,GET,/console/api/remote-files/<path:url>,files,2,e-foundation,parity-pass,no
+http-2fec90ee36,http,POST,/console/api/remote-files/upload,files,2,e-foundation,parity-pass,no
+http-2c8d24912b,http,POST,/console/api/reset-password,auth,2,e-foundation,parity-pass,no
+http-f38938a89b,http,GET,/console/api/resource-access-tokens,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-6b25c63747,http,POST,/console/api/resource-access-tokens,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-fbef9151a5,http,PATCH,/console/api/resource-access-tokens/<uuid:token_id>,access-tokens,2,e-foundation f-isolation,parity-pass,no
+http-c457ea894c,http,DELETE,/console/api/resource-access-tokens/<uuid:token_id>/relations/<uuid:relation_id>,access-tokens,2,e-foundation f-isolation,parity-pass,no
 http-2601a5ecc5,http,POST,/console/api/rule-code-generate,apps,6,,not-started,no
 http-6bc68295fc,http,POST,/console/api/rule-generate,apps,6,,not-started,no
 http-492c3dcd35,http,POST,/console/api/rule-structured-output-generate,apps,6,,not-started,no
-http-101a0f226b,http,GET,/console/api/setup,system,2,a-auth-workspace z-smoke-public,parity-pass,no
-http-541312abd8,http,POST,/console/api/setup,system,2,,parity-pass,no
+http-101a0f226b,http,GET,/console/api/setup,system,2,a-auth-workspace e-foundation z-smoke-public,parity-pass,no
+http-541312abd8,http,POST,/console/api/setup,system,2,e-foundation,parity-pass,no
 http-ef630a9ea0,http,GET,/console/api/snippets/<uuid:snippet_id>/workflow-runs,snippets,9,,not-started,no
 http-21a5d78d34,http,GET,/console/api/snippets/<uuid:snippet_id>/workflow-runs/<uuid:run_id>,snippets,9,,not-started,no
 http-f1dd8d6b90,http,GET,/console/api/snippets/<uuid:snippet_id>/workflow-runs/<uuid:run_id>/node-executions,snippets,9,,not-started,no
@@ -1618,16 +1618,16 @@ http-2d38401bc5,http,PATCH,/console/api/snippets/<uuid:snippet_id>/workflows/dra
 http-a9eaae10e1,http,PUT,/console/api/snippets/<uuid:snippet_id>/workflows/draft/variables/<uuid:variable_id>/reset,snippets,9,,not-started,no
 http-d8676b8652,http,GET,/console/api/snippets/<uuid:snippet_id>/workflows/publish,snippets,9,,not-started,no
 http-62b460304b,http,POST,/console/api/snippets/<uuid:snippet_id>/workflows/publish,snippets,9,,not-started,no
-http-d2895ece6a,http,GET,/console/api/spec/schema-definitions,system,2,,parity-pass,no
+http-d2895ece6a,http,GET,/console/api/spec/schema-definitions,system,2,e-foundation,parity-pass,no
 http-2c40212571,http,GET,/console/api/swagger-ui.html,api-docs,9,,not-started,no
-http-84e4b5bb44,http,GET,/console/api/system-features,system,2,a-auth-workspace z-smoke-public,parity-pass,no
-http-74a678d9fe,http,GET,/console/api/system-features/license,system,2,,parity-pass,no
-http-f92ac97bc0,http,POST,/console/api/tag-bindings,tags,2,,parity-pass,no
-http-668c2d6ecc,http,POST,/console/api/tag-bindings/remove,tags,2,,parity-pass,no
-http-cc093a6a01,http,GET,/console/api/tags,tags,2,,parity-pass,no
-http-c5ea0e0238,http,POST,/console/api/tags,tags,2,,parity-pass,no
-http-3a5e0ef120,http,DELETE,/console/api/tags/<uuid:tag_id>,tags,2,,parity-pass,no
-http-a629e35608,http,PATCH,/console/api/tags/<uuid:tag_id>,tags,2,,parity-pass,no
+http-84e4b5bb44,http,GET,/console/api/system-features,system,2,a-auth-workspace e-foundation z-smoke-public,parity-pass,no
+http-74a678d9fe,http,GET,/console/api/system-features/license,system,2,e-foundation,parity-pass,no
+http-f92ac97bc0,http,POST,/console/api/tag-bindings,tags,2,e-foundation f-isolation,parity-pass,no
+http-668c2d6ecc,http,POST,/console/api/tag-bindings/remove,tags,2,e-foundation f-isolation,parity-pass,no
+http-cc093a6a01,http,GET,/console/api/tags,tags,2,e-foundation f-isolation,parity-pass,no
+http-c5ea0e0238,http,POST,/console/api/tags,tags,2,e-foundation f-isolation,parity-pass,no
+http-3a5e0ef120,http,DELETE,/console/api/tags/<uuid:tag_id>,tags,2,e-foundation f-isolation,parity-pass,no
+http-a629e35608,http,PATCH,/console/api/tags/<uuid:tag_id>,tags,2,e-foundation f-isolation,parity-pass,no
 http-0efd46fc2f,http,GET,/console/api/trial-apps/<uuid:app_id>,explore,9,,not-started,no
 http-47cdd467b2,http,GET,/console/api/trial-apps/<uuid:app_id>/agent-composer,explore,9,,not-started,no
 http-b7a84db3b9,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/files,agent-apps,8,,not-started,yes
@@ -1654,8 +1654,8 @@ http-f8735efec2,http,POST,/console/api/trial-apps/<uuid:app_id>/text-to-audio,ex
 http-223cd92c64,http,GET,/console/api/trial-apps/<uuid:app_id>/workflows,explore,9,,not-started,no
 http-c9a7bd0f4f,http,POST,/console/api/trial-apps/<uuid:app_id>/workflows/run,explore,9,,not-started,no
 http-a7d5af0a25,http,POST,/console/api/trial-apps/<uuid:app_id>/workflows/tasks/<string:task_id>/stop,explore,9,,not-started,no
-http-9963d7b91f,http,GET,/console/api/trial-models,system,2,,parity-pass,no
-http-f436ea31df,http,GET,/console/api/version,system,2,,parity-pass,no
+http-9963d7b91f,http,GET,/console/api/trial-models,system,2,e-foundation,parity-pass,no
+http-f436ea31df,http,GET,/console/api/version,system,2,e-foundation,parity-pass,no
 http-4f949b53d7,http,POST,/console/api/website/crawl,datasource,8,,not-started,no
 http-82c449affe,http,GET,/console/api/website/crawl/status/<string:job_id>,datasource,8,,not-started,no
 http-b575d77499,http,POST,/console/api/workflow-generate,apps,6,,not-started,no
@@ -1668,7 +1668,7 @@ http-35d22ea47d,http,GET,/console/api/workflow-run-archives/downloads/<string:do
 http-50a1635e9a,http,GET,/console/api/workflow-run-archives/downloads/<string:download_id>/file,workflow-run-archive,9,,not-started,no
 http-ccc1bbb199,http,GET,/console/api/workflow/<string:workflow_run_id>/events,human-input,7,,not-started,no
 http-e0ef2226eb,http,GET,/console/api/workflow/<string:workflow_run_id>/pause-details,workflows,5,,not-started,no
-http-0d6bdd3c62,http,GET,/console/api/workspaces,workspace,2,a-auth-workspace,parity-pass,no
+http-0d6bdd3c62,http,GET,/console/api/workspaces,workspace,2,a-auth-workspace e-foundation f-isolation,parity-pass,no
 http-43ccfcea73,http,GET,/console/api/workspaces/<string:tenant_id>/model-providers/<path:provider>/<string:icon_type>/<string:lang>,models,3,,not-started,no
 http-5ed9328a02,http,GET,/console/api/workspaces/current/agent-provider/<path:provider_name>,agent-strategies,7,,not-started,no
 http-ee47c77bf1,http,GET,/console/api/workspaces/current/agent-providers,agent-strategies,7,,not-started,no
@@ -1685,7 +1685,7 @@ http-1133d153d7,http,GET,/console/api/workspaces/current/customized-snippets/<uu
 http-0da9329f7b,http,POST,/console/api/workspaces/current/customized-snippets/<uuid:snippet_id>/use-count/increment,snippets,9,,not-started,no
 http-1d558e385c,http,POST,/console/api/workspaces/current/customized-snippets/imports,snippets,9,,not-started,no
 http-5ecd54c0da,http,POST,/console/api/workspaces/current/customized-snippets/imports/<string:import_id>/confirm,snippets,9,,not-started,no
-http-29023fcd54,http,GET,/console/api/workspaces/current/dataset-operators,workspace,2,,parity-pass,no
+http-29023fcd54,http,GET,/console/api/workspaces/current/dataset-operators,workspace,2,e-foundation,parity-pass,no
 http-e5ee0c32b1,http,GET,/console/api/workspaces/current/default-model,models,3,,not-started,no
 http-b171d436cb,http,POST,/console/api/workspaces/current/default-model,models,3,,not-started,no
 http-cb29105a82,http,POST,/console/api/workspaces/current/endpoints,plugins,3,,not-started,yes
@@ -1734,13 +1734,13 @@ http-eca9c9e6ae,http,GET,/console/api/workspaces/current/human-input/v2/im-sync-
 http-58d349a81c,http,POST,/console/api/workspaces/current/human-input/v2/node-data-migration,human-input,7,,not-started,no
 http-0c3c75bcfb,http,GET,/console/api/workspaces/current/human-input/v2/organization-candidates,human-input,7,,not-started,no
 http-2a49233adc,http,GET,/console/api/workspaces/current/human-input/v2/test-channels,human-input,7,,not-started,no
-http-790f7cde41,http,GET,/console/api/workspaces/current/members,workspace,2,a-auth-workspace,parity-pass,no
-http-b9dc373c59,http,DELETE,/console/api/workspaces/current/members/<uuid:member_id>,workspace,2,a-auth-workspace,parity-pass,no
-http-d15b24fada,http,POST,/console/api/workspaces/current/members/<uuid:member_id>/owner-transfer,workspace,2,,parity-pass,no
-http-f81064bdcf,http,PUT,/console/api/workspaces/current/members/<uuid:member_id>/update-role,workspace,2,a-auth-workspace,parity-pass,no
-http-22be0e9af6,http,POST,/console/api/workspaces/current/members/invite-email,workspace,2,a-auth-workspace,parity-pass,no
-http-56ff10aba3,http,POST,/console/api/workspaces/current/members/owner-transfer-check,workspace,2,,parity-pass,no
-http-b43692be2e,http,POST,/console/api/workspaces/current/members/send-owner-transfer-confirm-email,workspace,2,,parity-pass,no
+http-790f7cde41,http,GET,/console/api/workspaces/current/members,workspace,2,a-auth-workspace e-foundation f-isolation,parity-pass,no
+http-b9dc373c59,http,DELETE,/console/api/workspaces/current/members/<uuid:member_id>,workspace,2,a-auth-workspace e-foundation f-isolation,parity-pass,no
+http-d15b24fada,http,POST,/console/api/workspaces/current/members/<uuid:member_id>/owner-transfer,workspace,2,e-foundation f-isolation,parity-pass,no
+http-f81064bdcf,http,PUT,/console/api/workspaces/current/members/<uuid:member_id>/update-role,workspace,2,a-auth-workspace e-foundation f-isolation,parity-pass,no
+http-22be0e9af6,http,POST,/console/api/workspaces/current/members/invite-email,workspace,2,a-auth-workspace e-foundation,parity-pass,no
+http-56ff10aba3,http,POST,/console/api/workspaces/current/members/owner-transfer-check,workspace,2,e-foundation,parity-pass,no
+http-b43692be2e,http,POST,/console/api/workspaces/current/members/send-owner-transfer-confirm-email,workspace,2,e-foundation,parity-pass,no
 http-26a6ee68a6,http,GET,/console/api/workspaces/current/model-providers,models,3,,not-started,no
 http-1434f80adf,http,GET,/console/api/workspaces/current/model-providers/<path:provider>/checkout-url,models,3,,not-started,no
 http-c43de42c7e,http,DELETE,/console/api/workspaces/current/model-providers/<path:provider>/credentials,models,3,,not-started,no
@@ -1774,7 +1774,7 @@ http-cf90731144,http,GET,/console/api/workspaces/current/network-access-groups/<
 http-1a9e3c0eaf,http,PUT,/console/api/workspaces/current/network-access-groups/<uuid:group_id>,network-access,9,,not-started,no
 http-e92cbe5b34,http,GET,/console/api/workspaces/current/network-access-groups/<uuid:group_id>/check-current-ip,network-access,9,,not-started,no
 http-1cdda3c3af,http,GET,/console/api/workspaces/current/network-access-groups/current-ip,network-access,9,,not-started,no
-http-4f57772e80,http,GET,/console/api/workspaces/current/permission,workspace,2,a-auth-workspace,parity-pass,no
+http-4f57772e80,http,GET,/console/api/workspaces/current/permission,workspace,2,a-auth-workspace e-foundation,parity-pass,no
 http-e809b2b0f6,http,GET,/console/api/workspaces/current/plugin/<string:category>/list,plugins,3,,not-started,yes
 http-8bb4c01aea,http,GET,/console/api/workspaces/current/plugin/asset,plugins,3,,not-started,yes
 http-1b72115038,http,POST,/console/api/workspaces/current/plugin/auto-upgrade/change,plugins,3,,not-started,yes
@@ -1784,13 +1784,13 @@ http-c069ff5cf8,http,GET,/console/api/workspaces/current/plugin/debugging-key,pl
 http-8fd566a2b4,http,GET,/console/api/workspaces/current/plugin/fetch-manifest,plugins,3,,not-started,yes
 http-61690db389,http,GET,/console/api/workspaces/current/plugin/icon,plugins,3,,not-started,yes
 http-77ddf723dc,http,POST,/console/api/workspaces/current/plugin/install/github,plugins,3,,not-started,yes
-http-0d56b4ee16,http,POST,/console/api/workspaces/current/plugin/install/marketplace,plugins,3,,not-started,yes
+http-0d56b4ee16,http,POST,/console/api/workspaces/current/plugin/install/marketplace,plugins,,,out-of-scope,no
 http-a6cfef7fd2,http,POST,/console/api/workspaces/current/plugin/install/pkg,plugins,3,,not-started,yes
 http-f476d20a86,http,GET,/console/api/workspaces/current/plugin/installed-ids,plugins,3,,not-started,yes
 http-43a1bf7899,http,GET,/console/api/workspaces/current/plugin/list,plugins,3,,not-started,yes
 http-c9b3e1838b,http,POST,/console/api/workspaces/current/plugin/list/installations/ids,plugins,3,,not-started,yes
 http-fcf7db9c78,http,POST,/console/api/workspaces/current/plugin/list/latest-versions,plugins,3,,not-started,yes
-http-52a80783ab,http,GET,/console/api/workspaces/current/plugin/marketplace/pkg,plugins,3,,not-started,yes
+http-52a80783ab,http,GET,/console/api/workspaces/current/plugin/marketplace/pkg,plugins,,,out-of-scope,no
 http-ea209033fe,http,GET,/console/api/workspaces/current/plugin/parameters/dynamic-options,plugins,3,,not-started,yes
 http-7ecbf3fe28,http,POST,/console/api/workspaces/current/plugin/parameters/dynamic-options-with-credentials,plugins,3,,not-started,yes
 http-7bdca493e6,http,POST,/console/api/workspaces/current/plugin/permission/change,plugins,3,,not-started,yes
@@ -1803,7 +1803,7 @@ http-7531078540,http,POST,/console/api/workspaces/current/plugin/tasks/<task_id>
 http-69aefdae26,http,POST,/console/api/workspaces/current/plugin/tasks/delete_all,plugins,3,,not-started,yes
 http-65b343549b,http,POST,/console/api/workspaces/current/plugin/uninstall,plugins,3,,not-started,yes
 http-cd6d1cfb89,http,POST,/console/api/workspaces/current/plugin/upgrade/github,plugins,3,,not-started,yes
-http-33f9b2c9b3,http,POST,/console/api/workspaces/current/plugin/upgrade/marketplace,plugins,3,,not-started,yes
+http-33f9b2c9b3,http,POST,/console/api/workspaces/current/plugin/upgrade/marketplace,plugins,,,out-of-scope,no
 http-6885419942,http,POST,/console/api/workspaces/current/plugin/upload/bundle,plugins,3,,not-started,yes
 http-c3332ebe52,http,POST,/console/api/workspaces/current/plugin/upload/github,plugins,3,,not-started,yes
 http-9159fc9d82,http,POST,/console/api/workspaces/current/plugin/upload/pkg,plugins,3,,not-started,yes
@@ -1891,7 +1891,7 @@ http-00bd1a7814,http,PATCH,/console/api/workspaces/current/skills/<string:skill_
 http-192e56fc8d,http,POST,/console/api/workspaces/current/skills/files/upload,agent-apps,8,,not-started,yes
 http-88e69f3cf0,http,POST,/console/api/workspaces/current/skills/import,agent-apps,8,,not-started,yes
 http-2554e780f1,http,GET,/console/api/workspaces/current/skills/tags,agent-apps,8,,not-started,yes
-http-e9212256f0,http,GET,/console/api/workspaces/current/summary,workspace,2,,parity-pass,no
+http-e9212256f0,http,GET,/console/api/workspaces/current/summary,workspace,2,e-foundation,parity-pass,no
 http-6e2730633e,http,GET,/console/api/workspaces/current/tool-labels,tools,7,,not-started,no
 http-0e34462dbe,http,POST,/console/api/workspaces/current/tool-provider/api/add,tools,7,,not-started,no
 http-82045fb1f4,http,POST,/console/api/workspaces/current/tool-provider/api/delete,tools,7,,not-started,no
@@ -1948,18 +1948,18 @@ http-265bf9c8fc,http,POST,/console/api/workspaces/current/trigger-provider/<path
 http-90cec98b66,http,POST,/console/api/workspaces/current/trigger-provider/<path:subscription_id>/subscriptions/delete,triggers,7,,not-started,no
 http-671c01268c,http,POST,/console/api/workspaces/current/trigger-provider/<path:subscription_id>/subscriptions/update,triggers,7,,not-started,no
 http-8a5239af86,http,GET,/console/api/workspaces/current/triggers,triggers,7,,not-started,no
-http-548bc87b3f,http,GET,/console/api/workspaces/custom-config,workspace,2,,parity-pass,no
-http-bfa1740a41,http,POST,/console/api/workspaces/custom-config,workspace,2,,parity-pass,no
-http-9df3ae8c3a,http,POST,/console/api/workspaces/custom-config/webapp-logo/upload,workspace,2,,parity-pass,no
-http-f39914532d,http,POST,/console/api/workspaces/info,workspace,2,a-auth-workspace,parity-pass,no
-http-775b3df2de,http,POST,/console/api/workspaces/switch,workspace,2,,parity-pass,no
-http-3c3b9bc3a2,http,GET,/db-pool-stat,system,2,,parity-pass,no
+http-548bc87b3f,http,GET,/console/api/workspaces/custom-config,workspace,2,e-foundation,parity-pass,no
+http-bfa1740a41,http,POST,/console/api/workspaces/custom-config,workspace,2,e-foundation,parity-pass,no
+http-9df3ae8c3a,http,POST,/console/api/workspaces/custom-config/webapp-logo/upload,workspace,2,e-foundation,parity-pass,no
+http-f39914532d,http,POST,/console/api/workspaces/info,workspace,2,a-auth-workspace e-foundation,parity-pass,no
+http-775b3df2de,http,POST,/console/api/workspaces/switch,workspace,2,e-foundation f-isolation,parity-pass,no
+http-3c3b9bc3a2,http,GET,/db-pool-stat,system,2,g-root-endpoints,parity-pass,no
 http-622a79c303,http,GET,/fastopenapi/docs,api-docs,9,,not-started,no
 http-f686219ee9,http,GET,/fastopenapi/openapi.json,api-docs,9,,not-started,no
 http-39ecccae86,http,GET,/fastopenapi/redoc,api-docs,9,,not-started,no
 http-0f9068a50b,http,GET,/files/,api-docs,9,,not-started,no
-http-dfd84fe69c,http,GET,/files/<uuid:file_id>/file-preview,files,2,,parity-pass,no
-http-0915ede5b7,http,GET,/files/<uuid:file_id>/image-preview,files,2,,parity-pass,no
+http-dfd84fe69c,http,GET,/files/<uuid:file_id>/file-preview,files,2,e-foundation,parity-pass,no
+http-0915ede5b7,http,GET,/files/<uuid:file_id>/image-preview,files,2,e-foundation,parity-pass,no
 http-582e4d3e10,http,GET,/files/appdeploy/<uuid:file_id>/content,agent-apps,8,,not-started,yes
 http-40233d0a14,http,POST,/files/appdeploy/produced,agent-apps,8,,not-started,yes
 http-80f14b3956,http,POST,/files/appdeploy/remote-upload,agent-apps,8,,not-started,yes
@@ -1969,8 +1969,8 @@ http-f773088ea2,http,GET,/files/openapi.json,api-docs,9,,not-started,no
 http-0e3d1a8f68,http,GET,/files/swagger-ui.html,api-docs,9,,not-started,no
 http-823beb8ef1,http,GET,/files/tools/<uuid:file_id>.<string:extension>,tools,7,,not-started,no
 http-2666605b4f,http,POST,/files/upload/for-plugin,plugins,3,,not-started,yes
-http-90b0398a09,http,GET,/files/workspaces/<uuid:workspace_id>/webapp-logo,files,2,,parity-pass,no
-http-b6351677f0,http,GET,/health,system,2,,parity-pass,no
+http-90b0398a09,http,GET,/files/workspaces/<uuid:workspace_id>/webapp-logo,files,2,e-foundation,parity-pass,no
+http-b6351677f0,http,GET,/health,system,2,g-root-endpoints,parity-pass,no
 http-c7bb6630df,http,GET,/inner/api/,api-docs,9,,not-started,no
 http-8c45f856c7,http,POST,/inner/api/agent-config/<string:agent_id>/download-request,plugin-inner-api,3,,not-started,yes
 http-3fd71f45fa,http,PATCH,/inner/api/agent-config/<string:agent_id>/env,plugin-inner-api,3,,not-started,yes
@@ -2141,7 +2141,7 @@ http-4c2ed84388,http,GET,/openapi/v1/workspaces/<string:workspace_id>/knowledge-
 http-820cc2de7b,http,GET,/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:ls,openapi,9,,not-started,no
 http-96bf087a0b,http,GET,/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:stat,openapi,9,,not-started,no
 http-38d9325cf7,http,GET,/openapi/v1/workspaces/<string:workspace_id>/knowledge-fs/knowledge-spaces/<string:knowledge_space_id>/fs:tree,openapi,9,,not-started,no
-http-3d9c66094c,http,GET,/openapi/v1/workspaces/<string:workspace_id>/marketplace/plugins,openapi,9,,not-started,yes
+http-3d9c66094c,http,GET,/openapi/v1/workspaces/<string:workspace_id>/marketplace/plugins,openapi,,,out-of-scope,no
 http-ab96ecf5c3,http,GET,/openapi/v1/workspaces/<string:workspace_id>/members,openapi,9,,not-started,no
 http-8e9c004822,http,POST,/openapi/v1/workspaces/<string:workspace_id>/members,openapi,9,,not-started,no
 http-a06e531505,http,DELETE,/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>,openapi,9,,not-started,no
@@ -2169,7 +2169,7 @@ http-74f7a3fa59,http,GET,/openapi/v1/workspaces/<string:workspace_id>/tools,open
 http-f47c759ed6,http,POST,/openapi/v1/workspaces/<string:workspace_id>:switch,openapi,9,,not-started,no
 http-c73804fa21,http,GET,/static/<path:filename>,api-docs,9,,not-started,no
 http-d5c68a54eb,http,GET,/swaggerui/<path:filename>,api-docs,9,,not-started,no
-http-f81a787c5b,http,GET,/threads,system,2,,parity-pass,no
+http-f81a787c5b,http,GET,/threads,system,2,g-root-endpoints,parity-pass,no
 http-fc5149cdf5,http,DELETE,/triggers/plugin/<string:endpoint_id>,triggers,7,,not-started,no
 http-d1b2420016,http,GET,/triggers/plugin/<string:endpoint_id>,triggers,7,,not-started,no
 http-61cda8e695,http,PATCH,/triggers/plugin/<string:endpoint_id>,triggers,7,,not-started,no
@@ -2495,8 +2495,8 @@ job-43d0ed1395,job,task,tasks.mail_account_deletion_task.send_deletion_success_t
 job-ee800a649a,job,task,tasks.mail_change_mail_task.send_change_mail_completed_notification_task,mail,2,,in-progress,no
 job-2f9855c800,job,task,tasks.mail_change_mail_task.send_change_mail_task,mail,2,,in-progress,no
 job-d02c45bcb9,job,task,tasks.mail_email_code_login.send_email_code_login_mail_task,mail,2,,in-progress,no
-job-27ab2a5938,job,task,tasks.mail_human_input_delivery_task.dispatch_human_input_email_task,mail,2,,not-started,no
-job-a40f5798a8,job,task,tasks.mail_human_input_delivery_task.dispatch_human_input_form_delivery_task,mail,2,,not-started,no
+job-27ab2a5938,job,task,tasks.mail_human_input_delivery_task.dispatch_human_input_email_task,mail,7,,not-started,no
+job-a40f5798a8,job,task,tasks.mail_human_input_delivery_task.dispatch_human_input_form_delivery_task,mail,7,,not-started,no
 job-c9a32be0d8,job,task,tasks.mail_inner_task.send_inner_email_task,mail,2,,in-progress,no
 job-c673ae094c,job,task,tasks.mail_invite_member_task.send_invite_member_mail_task,mail,2,,in-progress,no
 job-f399a3ea15,job,task,tasks.mail_owner_transfer_task.send_new_owner_transfer_notify_email_task,mail,2,,in-progress,no
@@ -2506,7 +2506,7 @@ job-628fe14fed,job,task,tasks.mail_register_task.send_email_register_mail_task,m
 job-da1b1e79bf,job,task,tasks.mail_register_task.send_email_register_mail_task_when_account_exist,mail,2,,in-progress,no
 job-cad99ce20c,job,task,tasks.mail_reset_password_task.send_reset_password_mail_task,mail,2,,in-progress,no
 job-780773962d,job,task,tasks.mail_reset_password_task.send_reset_password_mail_task_when_account_not_exist,mail,2,,in-progress,no
-job-dba88f400c,job,task,tasks.mail_workflow_comment_task.send_workflow_comment_mention_email_task,mail,2,,not-started,no
+job-dba88f400c,job,task,tasks.mail_workflow_comment_task.send_workflow_comment_mention_email_task,mail,9,,not-started,no
 job-ef13c39f55,job,task,tasks.ops_trace_task.process_trace_tasks,tracing,9,,not-started,no
 job-bba1208de3,job,task,tasks.process_tenant_plugin_autoupgrade_check_task.process_tenant_plugin_autoupgrade_check_task,plugins,3,,not-started,yes
 job-f8829c6cc6,job,task,tasks.rag_pipeline.priority_rag_pipeline_run_task.priority_rag_pipeline_run_task,rag-pipeline,8,,not-started,no
