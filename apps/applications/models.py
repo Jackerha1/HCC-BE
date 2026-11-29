@@ -36,3 +36,24 @@ class App(models.Model):
     class Meta:
         db_table = "apps"
         indexes = [index("app_tenant_id_idx", "tenant_id"), index("app_tenant_maintainer_idx", "tenant_id", "maintainer")]
+
+
+class EndUser(models.Model):
+    """A user of an app or of the workspace that is not a console account (web app visitors, Service
+    API users, and the default user plugin calls run as when they bring none)."""
+
+    id = uuid_pk()
+    tenant_id = models.UUIDField()
+    app_id = models.UUIDField(null=True)
+    type = varchar()
+    external_user_id = varchar(null=True)
+    name = varchar(null=True)
+    is_anonymous = flag(True)
+    session_id = varchar()
+    created_at = stamp()
+    updated_at = stamp()
+
+    class Meta:
+        db_table = "end_users"
+        indexes = [index("end_user_session_id_idx", "session_id", "type"),
+                   index("end_user_tenant_session_id_idx", "tenant_id", "session_id", "type")]

@@ -1,0 +1,363 @@
+"""Inner API the plugin daemon calls back (backwards invocations of plugins) [Hợp đồng].
+
+The daemon (dify-plugin-daemon 0.6.15, internal/core/dify_invocation/calldify) sends JSON with the
+shared key in X-Inner-Api-Key and reads either one JSON answer {"data": ..., "error": ""} or, for
+streaming calls, length-prefixed frames of the same shape (core of the contract: see
+parity/paritylib/fixtures.py, "lp"). Routes reject bad input the way Dify does: some with
+400 {"code": "invalid_param", ...}, the others with 200 {"data": null, "error": "..."}.
+"""
+
+import json
+from urllib.parse import quote
+
+from django.conf import settings
+from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
+
+from apps.models import providers as P
+from apps.models import runtime
+from core import encryption, filesign
+from core.errors import ApiError
+from core.payload import json_body
+
+from . import daemon
+from .daemon import DaemonError
+
+
+def _lp(payloads) -> bytes:
+    out = bytearray()
+    for payload in payloads:
+        data = json.dumps(payload, ensure_ascii=False).encode()
+        out += bytes([0x0F, 0]) + (0x0A).to_bytes(2, "little") + len(data).to_bytes(4, "little") + bytes(6) + data
+    return bytes(out)
+
+
+def _stream(chunks):
+    def frames():
+        try:
+            for chunk in chunks:
+                yield _lp([{"data": chunk, "error": ""}])
+        except (DaemonError, ApiError) as exc:
+            yield _lp([{"data": None, "error": getattr(exc, "message", str(exc))}])
+
+    return StreamingHttpResponse(frames(), content_type="text/event-stream; charset=utf-8")
+
+
+def _answer(data):
+    return JsonResponse({"data": data, "error": ""}, json_dumps_params={"ensure_ascii": False})
+
+
+def _failed(message: str, model_call: bool = False):
+    body: dict = {"data": None, "error": message}
+    if model_call:
+        body.update({"error_code": "invocation_failed", "retryable": False})
+    return JsonResponse(body, json_dumps_params={"ensure_ascii": False})
+
+
+def flask_error(exc: ApiError) -> HttpResponse:
+    """An error body byte-for-byte as Dify's Flask app writes it: the daemon puts the raw body into the
+    message the plugin sees (compact JSON, ASCII escapes, "/" escaped, trailing newline)."""
+    text = json.dumps({"code": exc.code, "message": exc.message, "status": exc.status}, separators=(",", ":")).replace("/", "\\/")
+    return HttpResponse(text + "\n", status=exc.status, content_type="application/json")
+
+
+def inner(handler):
+    """Require the plugin inner API key; the view receives the parsed JSON body."""
+
+    def wrapped(request, **kwargs):
+        if request.headers.get("X-Inner-Api-Key") != settings.INNER_API_KEY_FOR_PLUGIN:
+            return flask_error(ApiError(401, "unauthorized", "Unauthorized"))
+        try:
+            return handler(request, json_body(request) or {}, **kwargs)
+        except ApiError as exc:
+            return flask_error(exc)
+
+    wrapped.__name__ = handler.__name__
+    return wrapped
+
+
+def plugin_user(tenant_id: str, user_id: str | None) -> str:
+    """The user a plugin call runs as: the given one, else the workspace's default end user."""
+    if user_id:
+        return user_id
+    from apps.applications.models import EndUser
+
+    user = EndUser.objects.filter(tenant_id=tenant_id, app_id=None, type="service_api", session_id="DEFAULT-USER").first()
+    if user is None:
+        user = EndUser.objects.create(
+            tenant_id=tenant_id, type="service_api", session_id="DEFAULT-USER", name="DEFAULT-USER", is_anonymous=True
+        )
+    return str(user.id)
+
+
+# ============================================================================ encryption
+
+
+@inner
+def invoke_encrypt(request, body):
+    """Encrypt or decrypt the secret fields of plugin settings (endpoint settings, tool credentials)."""
+    tenant_id, data = body.get("tenant_id"), dict(body.get("data") or {})
+    secret_names = {c.get("name") for c in body.get("config") or [] if c.get("type") == "secret-input"}
+    opt = body.get("opt")
+    if opt == "encrypt":
+        data = {k: (encryption.encrypt(tenant_id, v) if k in secret_names and isinstance(v, str) and v else v) for k, v in data.items()}
+    elif opt == "decrypt":
+        data = {k: (_decrypted(tenant_id, v) if k in secret_names and isinstance(v, str) else v) for k, v in data.items()}
+    elif opt == "clear":
+        data = {}
+    return _answer({"data": data})
+
+
+def _decrypted(tenant_id, value: str) -> str:
+    try:
+        return encryption.decrypt(tenant_id, value)
+    except (ValueError, ApiError):
+        return value
+
+
+# ============================================================================ models
+
+
+def _model(body, model_type: str, disabled_message: bool):
+    tenant_id = body.get("tenant_id")
+    entry = P.find(tenant_id, body.get("provider") or "")
+    model = body.get("model") or ""
+    if entry is None:
+        raise ApiError(400, "invalid_param", f"Provider {body.get('provider')} does not exist.")
+    credentials = runtime.credentials_for(tenant_id, entry, model, model_type)
+    if credentials is None:
+        message = f"Model {model} is disabled." if disabled_message else f"Model {model} credentials is not initialized."
+        raise ApiError(400, "invalid_param", message)
+    return tenant_id, entry, credentials
+
+
+def _dispatch_stream(tenant_id, entry, path, user_id, data):
+    return daemon.stream(
+        tenant_id,
+        f"dispatch/{path}",
+        {"user_id": plugin_user(tenant_id, user_id), "data": data},
+        plugin_id=entry.plugin_id,
+        plugin_unique_identifier=entry.plugin_unique_identifier,
+    )
+
+
+def _dispatch_one(tenant_id, entry, path, user_id, data):
+    chunks = list(_dispatch_stream(tenant_id, entry, path, user_id, data))
+    return chunks[-1] if chunks else None
+
+
+def llm_chunk(chunk: dict) -> dict:
+    delta = dict(chunk.get("delta") or {})
+    message = {k: v for k, v in (delta.get("message") or {}).items() if k not in ("opaque_body", "tool_call_id")}
+    delta["message"] = message
+    return {"delta": delta, "model": chunk.get("model"), "prompt_messages": [], "system_fingerprint": chunk.get("system_fingerprint", "")}
+
+
+@inner
+def invoke_llm(request, body):
+    tenant_id, entry, credentials = _model(body, "llm", disabled_message=True)
+    data = {
+        "provider": entry.short,
+        "model_type": "llm",
+        "model": body.get("model"),
+        "credentials": credentials,
+        "prompt_messages": [
+            {k: v for k, v in m.items() if k in ("role", "content", "name") or v} for m in body.get("prompt_messages") or []
+        ],
+        "model_parameters": body.get("completion_params") or {},
+        "stop": body.get("stop"),
+        "tools": body.get("tools"),
+        "stream": bool(body.get("stream", True)),
+    }
+    chunks = _dispatch_stream(tenant_id, entry, "llm/invoke", body.get("user_id"), data)
+    if data["stream"]:
+        return _stream(llm_chunk(c) for c in chunks)
+    return _stream(llm_result_chunk(c) for c in chunks)
+
+
+USAGE_TIMINGS = {"time_to_first_token": None, "time_to_generate": None}
+
+
+def llm_result_chunk(chunk: dict) -> dict:
+    """A blocking result handed back as one chunk (finish reason "", unnamed message, full usage)."""
+    out = llm_chunk(chunk)
+    delta = out["delta"]
+    delta["finish_reason"] = delta.get("finish_reason") or ""
+    delta["message"]["name"] = delta["message"].get("name") or None
+    if isinstance(delta.get("usage"), dict):
+        delta["usage"] = {**delta["usage"], **{k: v for k, v in USAGE_TIMINGS.items() if k not in delta["usage"]}}
+    out["system_fingerprint"] = chunk.get("system_fingerprint") or None
+    return out
+
+
+# Only the embedding routes tag their failures with an error code (as Dify 1.20.0 answers them).
+CODED_ERRORS = ("text-embedding",)
+
+
+def _plain_model_call(body, model_type: str, path: str, extra: dict, status_errors: bool = False):
+    try:
+        tenant_id, entry, credentials = _model(body, model_type, disabled_message=False)
+        data = {"provider": entry.short, "model_type": model_type, "model": body.get("model"), "credentials": credentials, **extra}
+        return _answer(_dispatch_one(tenant_id, entry, path, body.get("user_id"), data))
+    except ApiError as exc:
+        if status_errors:
+            raise
+        return _failed(exc.message, model_call=model_type in CODED_ERRORS)
+    except DaemonError as exc:
+        return _failed(P.plugin_error_text(exc), model_call=model_type in CODED_ERRORS)
+
+
+@inner
+def invoke_text_embedding(request, body):
+    return _plain_model_call(
+        body, "text-embedding", "text_embedding/invoke", {"texts": body.get("texts") or [], "input_type": body.get("input_type", "query")}
+    )
+
+
+@inner
+def invoke_multimodal_embedding(request, body):
+    return _plain_model_call(
+        body,
+        "text-embedding",
+        "multimodal_embedding/invoke",
+        {"documents": body.get("documents") or [], "input_type": body.get("input_type", "query")},
+    )
+
+
+@inner
+def invoke_rerank(request, body):
+    return _plain_model_call(
+        body,
+        "rerank",
+        "rerank/invoke",
+        {
+            "query": body.get("query"),
+            "docs": body.get("docs") or [],
+            "score_threshold": float(body.get("score_threshold") or 0.0),
+            "top_n": body.get("top_n"),
+        },
+    )
+
+
+@inner
+def invoke_tts(request, body):
+    tenant_id, entry, credentials = _model(body, "tts", disabled_message=False)
+    data = {
+        "provider": entry.short,
+        "model_type": "tts",
+        "model": body.get("model"),
+        "credentials": credentials,
+        "content_text": body.get("content_text"),
+        "voice": body.get("voice"),
+    }
+    return _stream(_dispatch_stream(tenant_id, entry, "tts/invoke", body.get("user_id"), data))
+
+
+@inner
+def invoke_speech2text(request, body):
+    return _plain_model_call(body, "speech2text", "speech2text/invoke", {"file": body.get("file")})
+
+
+@inner
+def invoke_moderation(request, body):
+    return _plain_model_call(body, "moderation", "moderation/invoke", {"text": body.get("text")})
+
+
+@inner
+def invoke_summary(request, body):
+    from apps.models.models import TenantDefaultModel
+
+    default = TenantDefaultModel.objects.filter(tenant_id=body.get("tenant_id"), model_type="llm").first()
+    if default is None:
+        return _failed("Default model not found for llm")
+    # Summarising with the default LLM needs the prompt and the LLM runtime of the app layer.
+    raise NotImplementedError("system summary with a default LLM arrives with the app runtime")
+
+
+# ============================================================================ tools, apps, files
+
+
+@inner
+def invoke_tool(request, body):
+    tenant_id, provider_id, tool = body.get("tenant_id"), body.get("provider") or "", body.get("tool")
+    plugin_id, _, short = provider_id.rpartition("/")
+    try:
+        found = daemon.request("GET", tenant_id, "management/tool", params={"provider": short, "plugin_id": plugin_id})
+    except DaemonError as exc:
+        raise ApiError(400, "invalid_param", f"plugin provider {provider_id} not found") from exc
+    tools = (found.get("declaration") or {}).get("tools") or []
+    declared = next((t for t in tools if (t.get("identity") or {}).get("name") == tool), None)
+    if declared is None:
+        raise ApiError(400, "invalid_param", f"Tool with name {tool} not found")
+    params = dict(body.get("tool_parameters") or {})
+    for param in declared.get("parameters") or []:
+        params.setdefault(param["name"], param.get("default") if param.get("default") is not None else "")
+    data = {"provider": short, "tool": tool, "tool_parameters": params, "credential_type": "api-key", "credentials": {}}
+    payload = {
+        "user_id": plugin_user(tenant_id, body.get("user_id")),
+        "app_id": None,
+        "conversation_id": None,
+        "message_id": None,
+        "data": data,
+    }
+    chunks = daemon.stream(
+        tenant_id, "dispatch/tool/invoke", payload, plugin_id=plugin_id, plugin_unique_identifier=found.get("plugin_unique_identifier")
+    )
+    return _stream(_tool_message(c) for c in chunks)
+
+
+def _tool_message(chunk: dict) -> dict:
+    if chunk.get("type") == "json" and isinstance(chunk.get("message"), dict):
+        chunk = {**chunk, "message": {"suppress_output": False, **chunk["message"]}}
+    return chunk
+
+
+@inner
+def fetch_app_info(request, body):
+    from apps.applications.models import App
+
+    app = App.objects.filter(id=_uuid(body.get("app_id")), tenant_id=body.get("tenant_id")).first()
+    if app is None:
+        raise ApiError(400, "invalid_param", "app not found")
+    # The parameters of an app come from its model config / workflow (app runtime).
+    raise NotImplementedError("app parameters arrive with the app runtime")
+
+
+@inner
+def invoke_app(request, body):
+    from apps.applications.models import App
+
+    app = App.objects.filter(id=_uuid(body.get("app_id")), tenant_id=body.get("tenant_id")).first()
+    if app is None:
+        raise ApiError(400, "invalid_param", "app not found")
+    raise NotImplementedError("invoking an app arrives with the app runtime")
+
+
+def _uuid(value):
+    import uuid
+
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None
+
+
+@inner
+def upload_file_request(request, body):
+    """A signed URL where the plugin sends one file (POST /files/upload/for-plugin)."""
+    tenant_id = body.get("tenant_id")
+    user_id = plugin_user(tenant_id, body.get("user_id"))
+    subject = f"{body.get('filename')}|{body.get('mimetype')}|{tenant_id}|{user_id}"
+    timestamp, nonce, sign = filesign.sign("upload-for-plugin", subject)
+    base = (settings.FILES_URL or "").rstrip("/")
+    url = (
+        f"{base}/files/upload/for-plugin?timestamp={timestamp}&nonce={nonce}&sign={quote(sign, safe='')}"
+        f"&user_id={user_id}&tenant_id={tenant_id}"
+    )
+    request_store(nonce, body.get("filename"), body.get("mimetype"))
+    return _answer({"url": url})
+
+
+def request_store(nonce: str, filename: str, mimetype: str):
+    from core import kv
+
+    kv.set_json(f"plugin_upload:{nonce}", {"filename": filename, "mimetype": mimetype}, settings.FILES_ACCESS_TIMEOUT)

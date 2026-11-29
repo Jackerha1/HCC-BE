@@ -5,6 +5,10 @@ from django.urls import path, re_path
 from apps.accounts import tokens as pat
 from apps.accounts import views as accounts
 from apps.files import views as files
+from apps.models import views as models_views
+from apps.plugins import endpoints as plugin_endpoints
+from apps.plugins import inner as plugin_inner
+from apps.plugins import views as plugins
 from apps.system import views as system
 from apps.workspaces import access_keys as keys
 from apps.workspaces import tags
@@ -105,7 +109,100 @@ console = [
     ("remote-files/<path:url>", m(GET=files.remote_info)),
 ]
 
+PLUGIN = "workspaces/current/plugin"
+console += [
+    (f"{PLUGIN}/list", m(GET=plugins.plugin_list)),
+    (f"{PLUGIN}/installed-ids", m(GET=plugins.installed_ids)),
+    (f"{PLUGIN}/list/installations/ids", m(POST=plugins.installations_by_ids)),
+    (f"{PLUGIN}/list/latest-versions", m(POST=plugins.latest_versions)),
+    (f"{PLUGIN}/fetch-manifest", m(GET=plugins.fetch_manifest)),
+    (f"{PLUGIN}/readme", m(GET=plugins.readme)),
+    (f"{PLUGIN}/icon", m(GET=plugins.icon)),
+    (f"{PLUGIN}/asset", m(GET=plugins.asset)),
+    (f"{PLUGIN}/permission/fetch", m(GET=plugins.permission_fetch)),
+    (f"{PLUGIN}/permission/change", m(POST=plugins.permission_change)),
+    (f"{PLUGIN}/debugging-key", m(GET=plugins.debugging_key)),
+    (f"{PLUGIN}/auto-upgrade/fetch", m(GET=plugins.auto_upgrade_fetch)),
+    (f"{PLUGIN}/auto-upgrade/change", m(POST=plugins.auto_upgrade_change)),
+    (f"{PLUGIN}/auto-upgrade/exclude", m(POST=plugins.auto_upgrade_exclude)),
+    (f"{PLUGIN}/upload/pkg", m(POST=plugins.upload_pkg)),
+    (f"{PLUGIN}/upload/bundle", m(POST=plugins.upload_bundle)),
+    (f"{PLUGIN}/upload/github", m(POST=plugins.upload_github)),
+    (f"{PLUGIN}/install/pkg", m(POST=plugins.install_pkg)),
+    (f"{PLUGIN}/install/github", m(POST=plugins.install_github)),
+    (f"{PLUGIN}/upgrade/github", m(POST=plugins.upgrade_github)),
+    (f"{PLUGIN}/uninstall", m(POST=plugins.uninstall)),
+    (f"{PLUGIN}/tasks", m(GET=plugins.task_list)),
+    (f"{PLUGIN}/tasks/delete_all", m(POST=plugins.task_delete_all)),
+    (f"{PLUGIN}/tasks/<str:task_id>", m(GET=plugins.task_detail)),
+    (f"{PLUGIN}/tasks/<str:task_id>/delete", m(POST=plugins.task_delete)),
+    (f"{PLUGIN}/tasks/<str:task_id>/delete/<path:identifier>", m(POST=plugins.task_delete_item)),
+    (f"{PLUGIN}/parameters/dynamic-options", m(GET=plugin_endpoints.dynamic_options)),
+    (f"{PLUGIN}/parameters/dynamic-options-with-credentials", m(POST=plugin_endpoints.dynamic_options_with_credentials)),
+    (f"{PLUGIN}/<str:category>/list", m(GET=plugins.category_list)),
+    ("workspaces/current/endpoints", m(POST=plugin_endpoints.endpoint_create)),
+    ("workspaces/current/endpoints/create", m(POST=plugin_endpoints.endpoint_create)),
+    ("workspaces/current/endpoints/list", m(GET=plugin_endpoints.endpoint_list)),
+    ("workspaces/current/endpoints/list/plugin", m(GET=plugin_endpoints.endpoint_list_plugin)),
+    ("workspaces/current/endpoints/update", m(POST=plugin_endpoints.endpoint_update)),
+    ("workspaces/current/endpoints/delete", m(POST=plugin_endpoints.endpoint_delete)),
+    ("workspaces/current/endpoints/enable", m(POST=plugin_endpoints.endpoint_enable)),
+    ("workspaces/current/endpoints/disable", m(POST=plugin_endpoints.endpoint_disable)),
+    ("workspaces/current/endpoints/<str:id>", m(PATCH=plugin_endpoints.endpoint_patch, DELETE=plugin_endpoints.endpoint_delete_rest)),
+]
+
+pi = plugin_inner
+INNER = [
+    ("invoke/encrypt", pi.invoke_encrypt),
+    ("invoke/llm", pi.invoke_llm),
+    ("invoke/text-embedding", pi.invoke_text_embedding),
+    ("invoke/multimodal-embedding", pi.invoke_multimodal_embedding),
+    ("invoke/rerank", pi.invoke_rerank),
+    ("invoke/tts", pi.invoke_tts),
+    ("invoke/speech2text", pi.invoke_speech2text),
+    ("invoke/moderation", pi.invoke_moderation),
+    ("invoke/summary", pi.invoke_summary),
+    ("invoke/tool", pi.invoke_tool),
+    ("invoke/app", pi.invoke_app),
+    ("fetch/app/info", pi.fetch_app_info),
+    ("upload/file/request", pi.upload_file_request),
+]
+
+MP = "workspaces/current/model-providers"
+PROV = f"{MP}/<path:provider>"
+mv = models_views
+console += [
+    (MP, m(GET=mv.provider_list)),
+    (f"{MP}/summary", m(GET=mv.provider_summary)),
+    (f"{MP}/credits", m(GET=mv.credits)),
+    # most specific suffixes first: <path:provider> would also swallow "x/models"
+    (f"{PROV}/models/load-balancing-configs/<str:config_id>/credentials-validate", m(POST=mv.lb_credentials_validate)),
+    (f"{PROV}/models/load-balancing-configs/credentials-validate", m(POST=mv.lb_credentials_validate)),
+    (f"{PROV}/models/credentials/switch", m(POST=mv.model_credentials_switch)),
+    (f"{PROV}/models/credentials/validate", m(POST=mv.model_credentials_validate)),
+    (f"{PROV}/models/credentials", m(GET=mv.model_credentials_get, POST=mv.model_credentials_create, PUT=mv.model_credentials_update,
+                                     DELETE=mv.model_credentials_delete)),
+    (f"{PROV}/models/enable", m(PATCH=mv.model_enable)),
+    (f"{PROV}/models/disable", m(PATCH=mv.model_disable)),
+    (f"{PROV}/models/parameter-rules", m(GET=mv.parameter_rules)),
+    (f"{PROV}/models", m(GET=mv.model_list, POST=mv.model_save, DELETE=mv.model_delete)),
+    (f"{PROV}/credentials/switch", m(POST=mv.provider_credentials_switch)),
+    (f"{PROV}/credentials/validate", m(POST=mv.provider_credentials_validate)),
+    (f"{PROV}/credentials", m(GET=mv.provider_credentials_get, POST=mv.provider_credentials_create, PUT=mv.provider_credentials_update,
+                              DELETE=mv.provider_credentials_delete)),
+    (f"{PROV}/preferred-provider-type", m(POST=mv.preferred_provider_type)),
+    (f"{PROV}/checkout-url", m(GET=mv.checkout_url)),
+    ("workspaces/<uuid:tenant_id>/model-providers/<path:provider>/<str:icon_type>/<str:lang>", m(GET=mv.provider_icon)),
+    ("workspaces/current/default-model", m(GET=mv.default_model_get, POST=mv.default_model_set)),
+    ("datasets/api-keys", m(GET=keys.workspace_dataset_keys, POST=keys.workspace_dataset_key_create)),
+    ("datasets/api-keys/<uuid:api_key_id>", m(DELETE=keys.workspace_dataset_key_delete)),
+    ("workspaces/current/models/model-types/<str:model_type>", m(GET=mv.model_types)),
+]
+
 urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [
+    path("v1/workspaces/current/models/model-types/<str:model_type>", m(GET=models_views.service_model_types)),
+    path("files/upload/for-plugin", m(POST=plugin_endpoints.upload_for_plugin)),
+    *[path(f"inner/api/{route}", m(POST=view)) for route, view in INNER],
     path("files/<uuid:file_id>/file-preview", m(GET=files.file_preview)),
     path("files/<uuid:file_id>/image-preview", m(GET=files.image_preview)),
     path("files/workspaces/<uuid:workspace_id>/webapp-logo", m(GET=files.webapp_logo)),

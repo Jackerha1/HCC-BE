@@ -36,3 +36,10 @@ def verify(file_id, kind: str, timestamp: str, nonce: str, sign: str) -> bool:
         return int(time.time()) - int(timestamp) <= settings.FILES_ACCESS_TIMEOUT
     except ValueError:
         return False
+
+
+def sign(kind: str, subject: str) -> tuple[str, str, str]:
+    """(timestamp, nonce, signature) for a signed URL of another shape (tool files, plugin uploads)."""
+    timestamp = str(int(time.time()))
+    nonce = os.urandom(16).hex()
+    return timestamp, nonce, _signature(kind, subject, timestamp, nonce)

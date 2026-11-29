@@ -274,3 +274,40 @@ def resource_token_relation_delete(request, ctx, token_id, relation_id):
 
 
 resource_tokens_view = methods(GET=resource_tokens, POST=resource_token_create)
+
+
+# ============================================================================ workspace knowledge API keys
+# /console/api/datasets/api-keys: Service API keys for the knowledge API of the whole workspace, not
+# bound to one dataset (Phase 4 rows of the matrix; flow i-model-providers needs one for the Service
+# API model list).
+
+
+def _workspace_dataset_keys(ctx):
+    bound = DatasetApiTokenBinding.objects.values_list("api_token_id", flat=True)
+    return ApiToken.objects.filter(tenant_id=ctx.tenant.id, type="dataset").exclude(id__in=list(bound)).order_by("created_at")
+
+
+@console
+def workspace_dataset_keys(request, ctx):
+    return ok({"data": [_key_dict(k, masked=True) for k in _workspace_dataset_keys(ctx)]})
+
+
+@console
+def workspace_dataset_key_create(request, ctx):
+    if not ctx.is_dataset_editor:
+        raise forbidden()
+    if _workspace_dataset_keys(ctx).count() >= MAX_KEYS_PER_RESOURCE:
+        raise ApiError(400, "max_keys_exceeded", f"Cannot create more than {MAX_KEYS_PER_RESOURCE} API keys for this resource type.")
+    key = ApiToken.objects.create(tenant_id=ctx.tenant.id, type="dataset", token=_random_key("dataset-"))
+    return ok(_key_dict(key))
+
+
+@console
+def workspace_dataset_key_delete(request, ctx, api_key_id):
+    if not ctx.is_dataset_editor:
+        raise forbidden()
+    key = _workspace_dataset_keys(ctx).filter(id=api_key_id).first()
+    if key is None:
+        raise not_found("API key not found")
+    key.delete()
+    return no_content()

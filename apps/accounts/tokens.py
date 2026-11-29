@@ -1,10 +1,7 @@
 """Personal access tokens of the signed-in account (/console/api/account/personal-access-token*)."""
 
 import hashlib
-import os
 import secrets
-import time
-import uuid
 from datetime import timedelta
 from typing import Literal
 
@@ -16,6 +13,7 @@ from apps.datasets.models import Dataset
 from apps.workspaces.models import Tenant, TenantAccountJoin
 from core.errors import ApiError, not_found
 from core.http import console, methods, no_content, ok
+from core.ids import uuid7
 from core.payload import body, query
 from core.timefmt import iso_z, utcnow
 
@@ -26,12 +24,6 @@ EXPIRATION_DAYS = {"30_days": 30, "90_days": 90, "180_days": 180, "365_days": 36
 NOT_FOUND = "Personal access token not found."
 
 
-def uuid7() -> uuid.UUID:
-    """Time-ordered id (RFC 9562 version 7): 48-bit Unix milliseconds, then random bits."""
-    value = (int(time.time() * 1000) & ((1 << 48) - 1)) << 80 | int.from_bytes(os.urandom(10), "big")
-    value = (value & ~(0xF << 76)) | (0x7 << 76)
-    value = (value & ~(0x3 << 62)) | (0x2 << 62)
-    return uuid.UUID(int=value)
 
 
 class ResourceRef(BaseModel):

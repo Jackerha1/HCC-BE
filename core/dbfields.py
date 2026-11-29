@@ -17,6 +17,13 @@ class UuidV4(Func):
     output_field = models.UUIDField()
 
 
+class UuidV7(Func):
+    """public.uuidv7(): time-ordered ids (function created by core migration 0002)."""
+
+    template = "uuidv7()"
+    output_field = models.UUIDField()
+
+
 class Now0(Func):
     """CURRENT_TIMESTAMP(0): whole seconds, the default of most Dify timestamp columns."""
 
@@ -69,6 +76,12 @@ class PlainJSONField(models.JSONField):
 
     def db_type(self, connection):
         return "json"
+
+    def from_db_value(self, value, expression, connection):
+        # psycopg already decodes `json` columns (it only leaves `jsonb` to Django as text).
+        if value is None or not isinstance(value, (str, bytes, bytearray)):
+            return value
+        return super().from_db_value(value, expression, connection)
 
 
 def uuid_pk(server_default: bool = True) -> models.UUIDField:

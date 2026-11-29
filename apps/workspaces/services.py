@@ -1,5 +1,7 @@
 """Workspace membership and the JSON shapes the console reads for workspaces and members."""
 
+from django.conf import settings
+
 from core.errors import ApiError, unauthorized
 from core.timefmt import epoch, utcnow
 
@@ -116,7 +118,19 @@ def add_member(tenant_id, account_id, role: str, invited_by=None) -> TenantAccou
 
 
 def create_workspace(name: str, owner_id) -> Tenant:
+    """A new workspace owned by the account: with its encryption key pair (credentials are stored
+    encrypted with it) and, once committed, the default plugins and models of new workspaces."""
+    from django.db import transaction
+
+    from core import encryption
+
     tenant = Tenant.objects.create(name=name)
+    tenant.encrypt_public_key = encryption.generate_key_pair(tenant.id)
+    tenant.save(update_fields=["encrypt_public_key"])
     TenantAccountJoin.objects.filter(account_id=owner_id).update(current=False)
     TenantAccountJoin.objects.create(tenant_id=tenant.id, account_id=owner_id, role=Role.OWNER, current=True)
+    if settings.NEW_USER_DEFAULT_PLUGIN_IDS:
+        from apps.plugins.tasks import install_default_plugins
+
+        transaction.on_commit(lambda: install_default_plugins.delay(str(tenant.id)))
     return tenant

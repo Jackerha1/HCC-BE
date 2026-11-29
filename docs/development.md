@@ -13,6 +13,9 @@ HCC-BE là bản viết lại backend của Dify 1.20.0 bằng Django 6.1.3. Đ�
 | `apps/workspaces/` | Workspace, thành viên, chuyển quyền sở hữu, cấu hình web app, API key, token tài nguyên, tag |
 | `apps/files/` | Upload, xem trước, link có chữ ký, file từ URL ngoài, logo web app |
 | `apps/applications/`, `apps/datasets/` | Bảng `apps` và `datasets`. Phase 2 chỉ cần bảng cho API key, tag và phạm vi token; phần chạy app và kho tri thức thuộc các phase sau |
+| `apps/plugins/` | Client gọi plugin daemon (`daemon.py`), định hình dữ liệu daemon theo hợp đồng console (`entities.py`), route plugin và endpoint, inner API cho daemon gọi ngược (`inner.py`), upload file của plugin |
+| `apps/models/` | Bảng provider của workspace, credentials (mã hóa), model tùy chỉnh, model mặc định, load balancing, model theo loại, model runtime qua daemon (`runtime.py`) |
+| `core/encryption.py` | Mã hóa credentials theo cặp khóa RSA của workspace (khóa công khai ở `tenants.encrypt_public_key`, khóa riêng ở `privkeys/<tenant>/private.pem` trong kho lưu trữ) |
 | `templates/mail/` | Nội dung mail (tiếng Anh, tiếng Việt), tự viết |
 | `docker/compose.dev.yaml` | Postgres 15, Redis 6, MinIO; profile `full` thêm Weaviate, sandbox, plugin daemon, squid |
 | `parity/` | Bộ đối chiếu với Dify, xem `parity/README.md` |
@@ -32,6 +35,17 @@ uv run celery -A config worker -l info      # task gửi mail, xóa tài khoản
 Lần đầu, mở `POST /console/api/setup` để tạo chủ workspace (hoặc nạp dữ liệu từ Dify bằng `parity/bin/parity import-state`).
 
 Trên máy 16 GB, stack này và stack Docker của Dify chạy lần lượt, không chạy cùng lúc.
+
+### Plugin daemon
+
+```sh
+docker compose -f docker/compose.dev.yaml --profile full up -d plugin_daemon   # cần database dify_plugin trong postgres
+```
+
+- Daemon dùng `langgenius/dify-plugin-daemon:0.6.15-local` (Apache-2.0), cổng `5013` (API) và `5003` (debug từ xa). Bước `plugin_daemon_permissions` cấp quyền ghi volume cho user 1001 của daemon.
+- HCC-BE gọi daemon tại `PLUGIN_DAEMON_URL` với khóa `PLUGIN_DAEMON_KEY`; daemon gọi lại inner API tại `DIFY_INNER_API_URL` với khóa `INNER_API_KEY_FOR_PLUGIN`. Mặc định của compose đi qua recorder của bộ đối chiếu (`5012`, `5011`); không chạy recorder thì đặt `PLUGIN_DAEMON_URL=http://localhost:5013` và `HCC_INNER_API_URL=http://host.docker.internal:8000`.
+- Plugin chỉ cài từ file `.difypkg` hoặc GitHub, không từ marketplace. Gói của các plugin đang dùng: `dify/docker/volumes/plugin_daemon/plugin_packages/` (chép vào `/app/storage/plugin_packages/` của daemon).
+- Credentials của provider được mã hóa bằng khóa của workspace. Workspace chép từ Dify mang theo khóa công khai; `parity import-state` chép cả khóa riêng (`privkeys/`).
 
 ## Kiểm tra
 

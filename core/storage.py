@@ -89,7 +89,12 @@ def backend():
 
 
 def save(key: str, data: bytes):
-    backend().save(key, ContentFile(data))
+    """Store data under exactly this key, replacing what is there (Django's local storage would
+    otherwise pick another name for an existing key)."""
+    store = backend()
+    if store.exists(key):
+        store.delete(key)
+    store.save(key, ContentFile(data))
 
 
 def load(key: str) -> bytes:

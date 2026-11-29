@@ -67,6 +67,13 @@ services:
       SANDBOX_PORT: "8194"
     ports: ["127.0.0.1:8194:8194"]
 
+  # The daemon runs as uid 1001 and needs its storage volume writable (as Dify's init step does).
+  plugin_daemon_permissions:
+    profiles: [full]
+    image: busybox:1.37
+    command: ["sh", "-c", "chown -R 1001:1001 /app/storage"]
+    volumes: [plugin_daemon:/app/storage]
+
   plugin_daemon:
     profiles: [full]
     image: langgenius/dify-plugin-daemon:0.6.15-local
@@ -81,14 +88,27 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-hcc-dev-redis}
       SERVER_PORT: "5002"
       SERVER_KEY: ${PLUGIN_DAEMON_KEY:-hcc-dev-plugin-daemon}
-      DIFY_INNER_API_URL: http://host.docker.internal:${HCC_BE_PORT:-8000}
+      # The daemon calls HCC-BE's inner API. For parity replays it goes through the recorder's side
+      # port 5011 (parity/README.md); set HCC_INNER_API_URL=http://host.docker.internal:8000 to skip it.
+      DIFY_INNER_API_URL: ${HCC_INNER_API_URL:-http://host.docker.internal:5011}
       DIFY_INNER_API_KEY: ${PLUGIN_DIFY_INNER_API_KEY:-hcc-dev-inner-api}
       PLUGIN_WORKING_PATH: /app/storage/cwd
       PLUGIN_STORAGE_TYPE: local
       PLUGIN_STORAGE_LOCAL_ROOT: /app/storage
-    ports: ["127.0.0.1:5013:5002"]
+      # Same daemon settings as Dify's docker deployment (plugin-daemon.defaults).
+      FORCE_VERIFYING_SIGNATURE: "true"
+      PLUGIN_REMOTE_INSTALLING_HOST: 0.0.0.0
+      PLUGIN_REMOTE_INSTALLING_PORT: "5003"
+      PYTHON_ENV_INIT_TIMEOUT: "120"
+      PLUGIN_MAX_EXECUTION_TIMEOUT: "600"
+      MAX_PLUGIN_PACKAGE_SIZE: "52428800"
+      PIP_MIRROR_URL: ""
+    ports: ["127.0.0.1:5013:5002", "127.0.0.1:5003:5003"]
     volumes: [plugin_daemon:/app/storage]
-    depends_on: [postgres, redis]
+    depends_on:
+      postgres: {condition: service_started}
+      redis: {condition: service_started}
+      plugin_daemon_permissions: {condition: service_completed_successfully}
 
   ssrf_proxy:
     profiles: [full]
