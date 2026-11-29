@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 
@@ -57,6 +58,9 @@ class Bindings:
         self.vault: dict[str, str] = dict(vault or {})
         parts = [PLACEHOLDER.pattern]
         parts += [v["pattern"] for v in rules["variables"]]
+        # Volatile values marked `learn` are not compared but must still be carried into later
+        # requests (the timestamp of a signed file URL is part of what the signature covers).
+        parts += [v["pattern"] for v in rules.get("volatile", []) if v.get("learn")]
         self.var_re = re.compile("|".join(f"(?:{p})" for p in parts))
 
     def add(self, recorded: str, actual: str):
@@ -130,6 +134,9 @@ class Bindings:
         if found:
             for raw, value in zip(variables, found.groups()):
                 self.add(raw, value)
+                if "%" in raw:
+                    # A value learned from a URL (sign=...%3D) comes back decoded as a query parameter.
+                    self.add(unquote(raw), unquote(value))
 
 
 def _form_dict(pairs) -> dict:
@@ -210,6 +217,10 @@ class Replayer:
         self.canon_rec = normalize.Canon(self.rules, {self.meta.get("run_nonce", ""): "<nonce>"})
         self.canon_act = normalize.Canon(self.rules, {self.nonce: "<nonce>"})
         self.clients: dict[str, httpx.Client] = {}
+        # Placeholder of the csrf_token cookie each actor held at record time. A recorded
+        # X-CSRF-Token equal to it is replaced by the target's cookie; any other recorded value
+        # (a deliberately wrong token) is sent as recorded.
+        self.recorded_csrf: dict[str, str] = {}
 
     def _client(self, actor: str) -> httpx.Client:
         """One cookie jar per actor, as in the recording."""
@@ -236,12 +247,15 @@ class Replayer:
         path = self.bindings.apply(req["path"])
         params = [tuple(self.bindings.apply(p)) for p in req.get("query", [])]
         headers = {}
+        actor = exchange.get("actor", "")
         for name, value in req.get("headers", {}).items():
             if name == "x-csrf-token":
-                token = _csrf(client)
-                if token:
-                    headers[name] = token
-                continue
+                recorded_cookie = self.recorded_csrf.get(actor)
+                if recorded_cookie is None or value == recorded_cookie:
+                    token = _csrf(client)
+                    if token:
+                        headers[name] = token
+                    continue
             if name == "content-type" and req["body"].get("kind") in ("multipart", "form"):
                 continue  # httpx writes its own boundary
             headers[name] = self.bindings.apply(value)
@@ -251,6 +265,30 @@ class Replayer:
         if leftovers:
             raise RuntimeError(f"unbound placeholders in request: {leftovers}")
         return client.request(req["method"], path, params=params, headers=headers, **payload)
+
+    @staticmethod
+    def _cookie_values(set_cookies):
+        out = {}
+        for item in set_cookies or []:
+            pair = item.split(";", 1)[0]
+            name, _, value = pair.partition("=")
+            if value:
+                out[name.strip()] = value.strip()
+        return out
+
+    def _learn_cookies(self, exchange, resp):
+        """Recorded cookie placeholder -> cookie value the target set (e.g. an access token the
+        flow later sends as a Bearer header)."""
+        recorded = self._cookie_values(exchange["response"]["headers"].get("set-cookie"))
+        actual = self._cookie_values(resp.headers.get_list("set-cookie"))
+        for name, value in recorded.items():
+            if name in actual and PLACEHOLDER.fullmatch(value):
+                self.bindings.map[value] = actual[name]
+
+    def _track_csrf(self, exchange):
+        for name, value in self._cookie_values(exchange["response"]["headers"].get("set-cookie")).items():
+            if name.endswith("csrf_token"):
+                self.recorded_csrf[exchange.get("actor", "")] = value
 
     def _compare(self, exchange, redacted):
         rec = normalize.normalize_response(exchange["response"], self.canon_rec, self.rules)
@@ -295,6 +333,8 @@ class Replayer:
                     for name in ("location",):
                         if name in final["response"]["headers"] and name in redacted["headers"]:
                             self.bindings.learn(final["response"]["headers"][name], redacted["headers"][name])
+                    self._learn_cookies(final, resp)
+                self._track_csrf(final)
                 result.diffs = self._compare(final, redacted)
                 result.ok = not result.diffs
             except Exception as exc:  # noqa: BLE001 - reported per exchange

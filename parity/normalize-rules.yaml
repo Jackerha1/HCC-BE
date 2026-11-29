@@ -40,6 +40,13 @@ volatile:
     pattern: '\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?'
   - name: epoch
     pattern: '(?<=[?&]timestamp=)\d{10,13}'
+    learn: true        # signed file URLs: the timestamp is part of the signature, so replay carries it
+
+  - name: ip
+    # The client address as the server sees it depends on the network path, not on behaviour:
+    # Dify behind its docker nginx sees the bridge gateway (172.23.0.1), a target on the host sees
+    # 127.0.0.1 (profile last_login_ip, report parity-261129-1741). The value must still be present.
+    pattern: '\b(?:\d{1,3}\.){3}\d{1,3}\b'
 
 # Arrays compared as multisets (order not guaranteed by Dify).
 set_compare: []
@@ -61,6 +68,24 @@ flows:
     # GET /workspaces/current/members has no stable order: rec-1 listed the invitee first, a
     # replay of the same state minutes later listed the owner first (report parity-261129-1458).
     set_compare: ["accounts"]
+  e-foundation:
+    # Same members list as flow a-auth-workspace: no stable order (self-replay of rec-1 listed the
+    # owner first where the recording listed the invitee first, report parity-261129-1709).
+    # "" is the top-level array of GET /tags: tags made within one second come back in either
+    # order (tag-b before tag-a recorded, tag-a first replayed, report parity-261129-1717).
+    # "data": GET /apps/<id>/api-keys has no stable order (the older key listed second in rec-2,
+    # first in its replay, report parity-261129-1717); the glob also covers the other "data" lists.
+    set_compare: ["accounts", "", "data"]
+    # The last four characters of a freshly generated random personal access token secret
+    # (recorded gYpc / replayed zdYQ, report parity-261129-1709). The secret itself is redacted.
+    ignore_keys: ["secret_last_four"]
+  f-isolation:
+    set_compare: ["accounts"]
+    ignore_keys: ["secret_last_four"]   # as in e-foundation (qxv4 / or-k, report parity-261129-1709)
+  g-root-endpoints:
+    # GET /health reports the operating-system process id of the process that answered (44 for the
+    # Dify worker in both recordings, 50720 for the replayed process, report parity-261129-1743).
+    ignore_keys: ["pid"]
   c-chatflow:
     # The cloned GPLX dataset is shared by every run, so retrieval counters keep growing
     # (hit_count 2 recorded vs 6 replayed, report parity-261129-1557).

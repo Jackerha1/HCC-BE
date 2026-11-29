@@ -49,13 +49,14 @@ class FlowClient:
                 return cookie.value
         return None
 
-    def request(self, method, path, *, poll=False, expect=(200, 201, 202, 204), headers=None, **kwargs) -> httpx.Response:
+    def request(self, method, path, *, poll=False, expect=(200, 201, 202, 204), headers=None, csrf=True, **kwargs) -> httpx.Response:
+        """csrf=False leaves out the X-CSRF-Token header (to record how the target rejects it)."""
         hdrs = {"X-Parity-Step": self.step_name}
         if self.actor:
             hdrs["X-Parity-Actor"] = self.actor
         if poll:
             hdrs["X-Parity-Poll"] = "1"
-        if path.startswith("/console/api") and (token := self._csrf()):
+        if csrf and path.startswith("/console/api") and (token := self._csrf()):
             hdrs["X-CSRF-Token"] = token
         hdrs.update(headers or {})
         resp = self.http.request(method, path, headers=hdrs, **kwargs)
@@ -91,9 +92,15 @@ class FlowClient:
             time.sleep(interval)
 
     # ------------------------------------------------------------ console helpers
-    def console_login(self, email: str, password: str):
+    def console_login(self, email: str, password: str, **kw):
         body = {"email": email, "password": base64.b64encode(password.encode()).decode(), "remember_me": True}
-        return self.post("/console/api/login", json=body)
+        return self.post("/console/api/login", json=body, **kw)
+
+    def cookie(self, name: str):
+        for cookie in self.http.cookies.jar:
+            if cookie.name == name:
+                return cookie.value
+        return None
 
     def close(self):
         self.http.close()

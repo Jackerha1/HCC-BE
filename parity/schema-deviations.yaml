@@ -1,0 +1,26 @@
+# Known differences between the HCC-BE schema and parity/schema/dify-1.20.0.sql, read by
+# `bin/parity schema-diff`. Every entry says why the difference is not a behaviour difference.
+# Patterns: "*" matches anything. Keep entries narrow; remove an entry once its cause is gone.
+
+deviations:
+  - table: "*"
+    kind: constraint-name
+    item: "*_pkey"
+    reason: >-
+      Django names every primary key constraint "<table>_pkey" and has no option to choose the name.
+      The definition (PRIMARY KEY (id)) is identical, so rows copy table to table unchanged.
+
+  - table: dataset_api_token_bindings
+    kind: constraint-name
+    item: "*_fkey"
+    reason: >-
+      Django generates foreign key constraint names. The definitions (columns, referenced table,
+      ON DELETE CASCADE) are identical.
+
+  - table: dataset_api_token_bindings
+    kind: constraint
+    item: dataset_api_token_binding_space_fkey
+    reason: >-
+      References knowledge_fs_control_spaces, a KnowledgeFS table that arrives in Phase 8. The
+      control_space_id column and its CHECK constraint already match; the foreign key is added with
+      the table.

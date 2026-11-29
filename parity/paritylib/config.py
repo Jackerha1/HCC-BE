@@ -17,6 +17,9 @@ FIXTURES = ROOT / "fixtures"
 BLOBS = FIXTURES / "blobs"
 STATE = ROOT / ".state"
 SECRETS_FILE = ROOT / ".secrets.yaml"
+# Passwords of test accounts the harness creates itself (tenant B of the isolation flow). Generated
+# locally by `parity setup-isolation`, never typed into a chat; merged into the secrets below.
+TEST_ACCOUNTS_FILE = STATE / "test-accounts.yaml"
 MODEL_CACHE = Path(os.environ.get("PARITY_MODEL_CACHE", ROOT / "model-proxy" / "cache"))
 NORMALIZE_RULES = ROOT / "normalize-rules.yaml"
 # Reports go to the plans folder of the workspace (HCC/plans/reports), outside the BE repo.
@@ -26,9 +29,10 @@ DIFY_TAG = "1.20.0"
 
 
 def load_secrets() -> dict:
-    if not SECRETS_FILE.exists():
-        return {}
-    data = yaml.safe_load(SECRETS_FILE.read_text()) or {}
+    data: dict = {}
+    for path in (TEST_ACCOUNTS_FILE, SECRETS_FILE):
+        if path.exists():
+            data.update(yaml.safe_load(path.read_text()) or {})
     return {str(k): str(v) for k, v in data.items() if v not in (None, "")}
 
 
