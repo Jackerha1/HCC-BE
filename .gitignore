@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Parity harness: recorded traffic and model responses contain document text,
+# account data and model output. They stay on this machine only.
+parity/fixtures/
+parity/model-proxy/cache/
+parity/reports/
+parity/.secrets.yaml
+parity/.state/
+
+# Local environment
+.env
+.env.*
+!.env.example
+.DS_Store
+parity/inventory/.runtime-inventory.json
+
+# Parity outputs kept on this machine only (plan scope: commit matrix.csv, normalize-rules.yaml,
+# flows/ and harness code). Regenerate with `bin/parity inventory` and `bin/parity schema`.
+parity/baseline/
+parity/schema/
+parity/inventory/routes.csv
+parity/inventory/features.csv
+parity/inventory/routes-crosscheck.md

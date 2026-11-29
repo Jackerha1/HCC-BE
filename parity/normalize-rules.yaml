@@ -1,0 +1,82 @@
+# Normalisation rules for the parity harness (read by paritylib/normalize.py and
+# paritylib/modelcache.py). Every rule here hides a difference from the comparison, so each one
+# states why the value is not behaviour. Add rules only after a self-replay (Dify vs Dify) shows
+# the field changes between runs; record the evidence in the comment.
+
+# Keys dropped before comparing responses. A glob with "." or "[]" matches the full path.
+ignore_keys:
+  - "*_at"             # created_at, updated_at, finished_at, ...: wall-clock timestamps
+  - "elapsed_time"     # run duration
+  - "latency"          # model call duration in usage blocks
+  - "indexing_latency" # seconds a document took to index (36.1 s recorded vs 1.6 s replayed, report parity-261129-1554)
+  - "time_to_first_token"        # model timings in usage blocks (0.164 vs 0.074 s, report parity-261129-1557)
+  - "time_to_generate"
+  - "provider_response_latency"
+  - "time"             # duration in workflow node payloads
+
+# Values replaced by <name:N> (numbered by first appearance in the flow). Recorded and replayed
+# sides are numbered independently, so equal numbers mean the same cross references.
+variables:
+  - name: secret
+    pattern: '\{\{secret:[^}]+\}\}'
+  - name: uuid
+    pattern: '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+  - name: hex
+    pattern: '\b[0-9a-f]{32,64}\b'          # draft hash, file hashes, signatures
+  - name: apikey
+    pattern: '\b(?:app|dataset)-[A-Za-z0-9]{24}\b'
+  - name: sig
+    pattern: '(?<=[?&]sign=)[A-Za-z0-9_\-%=]+'   # signed file URLs
+  - name: nonce
+    pattern: '(?<=[?&]nonce=)[A-Za-z0-9_\-]+'
+  - name: code16
+    pattern: '\b(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{16}\b'  # random site/web app code (may have no digit)
+  - name: batch
+    pattern: '\b20\d{18}\b'                 # dataset indexing batch: YYYYMMDDHHMMSS + 6 random digits
+
+# Values replaced by a fixed marker and never compared.
+volatile:
+  - name: datetime
+    pattern: '\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?'
+  - name: epoch
+    pattern: '(?<=[?&]timestamp=)\d{10,13}'
+
+# Arrays compared as multisets (order not guaranteed by Dify).
+set_compare: []
+
+# SSE events dropped before comparing.
+sse_drop_events:
+  - ping               # keep-alive every 10 s; count depends on timing
+
+# Response headers that take part in the comparison (set-cookie compares cookie names only).
+compare_headers:
+  - content-type
+  - content-disposition
+  - location
+  - set-cookie
+
+# Per-flow additions.
+flows:
+  a-auth-workspace:
+    # GET /workspaces/current/members has no stable order: rec-1 listed the invitee first, a
+    # replay of the same state minutes later listed the owner first (report parity-261129-1458).
+    set_compare: ["accounts"]
+  c-chatflow:
+    # The cloned GPLX dataset is shared by every run, so retrieval counters keep growing
+    # (hit_count 2 recorded vs 6 replayed, report parity-261129-1557).
+    ignore_keys: ["hit_count", "segment_hit_count"]
+    # GET /v1/conversations is ordered by updated_at, which the background renaming touches.
+    set_compare: ["data"]
+
+# model-proxy: request normalisation before hashing. Without it a prompt that embeds the current
+# time (sys.timestamp, {{#sys.timestamp#}}) or a request id never matches the cache.
+# Rerank (model-proxy/server.py, not configurable): requests are keyed on the sorted document list,
+# and exact score ties are broken by 1e-6 steps in that order. Dify orders tied chunks differently
+# between runs, which changed the LLM prompt of question 8 in flow c (report parity-261129-1606).
+model_proxy:
+  drop_fields: [user, stream_options, request_id, x-request-id, metadata]
+  placeholders:
+    - pattern: '\b1[6-9]\d{8}(?:\d{3})?\b'               # epoch seconds / milliseconds (2020-2033)
+      replace: '<epoch>'
+    - pattern: '\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?'
+      replace: '<datetime>'

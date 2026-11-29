@@ -1,0 +1,166 @@
+# Assigns a module and a delivery phase to every inventory row (see build-matrix.py).
+#
+# `assign` rules: first match wins. Keys:
+#   surface  - exact surface name (console, service, web, files, inner, mcp, trigger, openapi,
+#              callback, docs, system, agent-backend, agent-backend-docs, agent-sandbox; job, config, socket)
+#   file     - regex searched in the Dify source file of the row
+#   path     - regex searched in the URL path (HTTP) or the name (job/config/socket)
+#   kind     - exact kind for non-HTTP rows (task, beat, setting, handle, emit)
+# `remove_later` rules: any match marks the row for removal in Phase 13. Each rule names the
+# Phase 13 cut it implements: marketplace+plugins, other vector DBs, speech<->text, annotation,
+# other app types (chat, completion, agent-chat, agent, channel).
+# Phase numbers follow plans/261129-0328-dify-parity-django-migration/plan.md.
+
+assign:
+  # ---- not part of the Dify API process
+  - {surface: docs, module: api-docs, phase: 9}
+  - {file: '^libs/external_api\.py$', module: api-docs, phase: 9}   # default root page of each API blueprint
+  - {surface: system, module: system, phase: 2}
+  - {surface: agent-backend-docs, module: agent-backend, phase: 8}
+  - {surface: agent-backend, module: agent-backend, phase: 8}
+  - {surface: agent-sandbox, module: agent-sandbox, phase: 8}
+
+  # ---- console: foundation (phase 2)
+  - {file: '^controllers/console/(setup|init_validate|system|feature|spec)\.py$', module: system, phase: 2}
+  - {file: '^controllers/console/auth/oauth_server\.py$', module: oauth-provider, phase: 9}
+  - {file: '^controllers/console/auth/data_source_', module: datasource, phase: 8}
+  - {file: '^controllers/console/auth/', module: auth, phase: 2}
+  - {file: '^controllers/console/workspace/(account|members|workspace)\.py$', module: workspace, phase: 2}
+  - {file: '^controllers/console/(apikey|personal_access_token|resource_access_token)\.py$', module: access-tokens, phase: 2}
+  - {file: '^controllers/console/(files|remote_files)\.py$', module: files, phase: 2}
+  - {file: '^controllers/console/tag/', module: tags, phase: 2}
+  # ---- console: plugins and models (phase 3)
+  - {file: '^controllers/console/workspace/(model_providers|models|load_balancing_config)\.py$', module: models, phase: 3}
+  - {file: '^controllers/console/workspace/(plugin|endpoint)\.py$', module: plugins, phase: 3}
+  # ---- console: tools, triggers, agents, human input, MCP (phase 7)
+  - {file: '^controllers/console/workspace/tool_providers\.py$', module: tools, phase: 7}
+  - {file: '^controllers/console/workspace/trigger_providers\.py$', module: triggers, phase: 7}
+  - {file: '^controllers/console/workspace/agent_providers\.py$', module: agent-strategies, phase: 7}
+  - {file: '^controllers/console/app/workflow_trigger\.py$', module: triggers, phase: 7}
+  - {file: '^controllers/console/app/workflow_human_input_v2\.py$', module: human-input, phase: 7}
+  - {file: '^controllers/console/(human_input_form\.py|human_input_v2/)', module: human-input, phase: 7}
+  - {file: '^controllers/console/app/mcp_server\.py$', module: mcp, phase: 7}
+  - {file: '^controllers/console/app/agent\.py$', module: agent-chat, phase: 7}
+  # ---- console: agent apps, RAG pipeline, KnowledgeFS (phase 8)
+  - {file: '^controllers/console/workspace/skills\.py$', module: agent-apps, phase: 8}
+  - {file: '^controllers/console/app/(agent_app_[a-z_]+|agent_config_inspector)\.py$', module: agent-apps, phase: 8}
+  - {file: '^controllers/console/agent/', module: agent-apps, phase: 8}
+  - {file: '^controllers/console/datasets/rag_pipeline/', module: rag-pipeline, phase: 8}
+  - {file: '^controllers/console/datasets/(data_source|website)\.py$', module: datasource, phase: 8}
+  - {file: '^controllers/console/knowledge_fs/', module: knowledge-fs, phase: 8}
+  # ---- console: workflow engine (phase 5)
+  - {file: '^controllers/console/app/(workflow|workflow_draft_variable|workflow_run|workflow_app_log|workflow_node_output_inspector|workflow_statistic)\.py$', module: workflows, phase: 5}
+  # ---- console: remaining modules (phase 9)
+  - {file: '^controllers/console/app/workflow_comment\.py$', module: collaboration, phase: 9}
+  - {file: '^controllers/console/app/ops_trace\.py$', module: tracing, phase: 9}
+  - {file: '^controllers/console/(workspace/snippets\.py|snippets/)', module: snippets, phase: 9}
+  - {file: '^controllers/console/workspace/rbac/', module: rbac, phase: 9}
+  - {file: '^controllers/console/workspace/network_access_group\.py$', module: network-access, phase: 9}
+  - {file: '^controllers/console/explore/', module: explore, phase: 9}
+  - {file: '^controllers/console/billing/', module: billing, phase: 9}
+  - {file: '^controllers/console/evaluation\.py$', module: evaluation, phase: 9}
+  - {file: '^controllers/console/extension\.py$', module: extensions, phase: 9}
+  - {file: '^controllers/console/file_scan\.py$', module: file-scan, phase: 9}
+  - {file: '^controllers/console/workflow_run_archive\.py$', module: workflow-run-archive, phase: 9}
+  - {file: '^controllers/console/(notification|onboarding|admin)\.py$', module: admin-notices, phase: 9}
+  # ---- console: apps (phase 6) and datasets (phase 4); keep after the specific app/dataset rules
+  - {file: '^controllers/console/app/annotation\.py$', module: annotations, phase: 6}
+  - {file: '^controllers/console/app/', module: apps, phase: 6}
+  - {file: '^controllers/console/datasets/', module: datasets, phase: 4}
+
+  # ---- service API /v1
+  - {file: '^controllers/service_api/index\.py$', module: service-app, phase: 6}
+  - {file: '^controllers/service_api/app/human_input_form\.py$', module: human-input, phase: 7}
+  - {file: '^controllers/service_api/app/annotation\.py$', module: annotations, phase: 6}
+  - {file: '^controllers/service_api/(app|end_user)/', module: service-app, phase: 6}
+  - {file: '^controllers/service_api/dataset/rag_pipeline/', module: rag-pipeline, phase: 8}
+  - {file: '^controllers/service_api/dataset/', module: datasets, phase: 4}
+  - {file: '^controllers/service_api/knowledge_fs/', module: knowledge-fs, phase: 8}
+  - {file: '^controllers/service_api/workspace/models\.py$', module: models, phase: 3}
+
+  # ---- web API /api and the IM callback
+  - {file: '^controllers/web/human_input', module: human-input, phase: 7}
+  - {file: '^controllers/web/', module: web-app, phase: 6}
+
+  # ---- files
+  - {file: '^controllers/files/tool_files\.py$', module: tools, phase: 7}
+  - {file: '^controllers/files/plugin_file_upload\.py$', module: plugins, phase: 3}
+  - {file: '^controllers/files/appdeploy_files\.py$', module: agent-apps, phase: 8}
+  - {file: '^controllers/files/', module: files, phase: 2}
+
+  # ---- inner API (called by plugin daemon, dify-agent, enterprise services)
+  - {file: '^controllers/inner_api/(plugin/|runtime_credentials\.py)', module: plugin-inner-api, phase: 3}
+  - {file: '^controllers/inner_api/(agent/|knowledge/)', module: agent-apps, phase: 8}
+  - {file: '^controllers/inner_api/knowledge_fs/', module: knowledge-fs, phase: 8}
+  - {file: '^controllers/inner_api/datasource_credentials\.py$', module: datasource, phase: 8}
+  - {file: '^controllers/inner_api/(app/|workspace/|mail\.py)', module: enterprise-inner-api, phase: 9}
+
+  # ---- other surfaces
+  - {file: '^controllers/mcp/', module: mcp, phase: 7}
+  - {file: '^controllers/trigger/', module: triggers, phase: 7}
+  - {file: '^controllers/openapi/', module: openapi, phase: 9}
+
+  # ---- socket.io collaboration
+  - {surface: socket, module: collaboration, phase: 9}
+
+  # ---- Celery beat entries (name = beat key)
+  - {surface: job, kind: beat, path: 'plugin', module: plugins, phase: 3}
+  - {surface: job, kind: beat, path: 'tidb', module: vdb, phase: 9}
+  - {surface: job, kind: beat, path: '(embedding_cache|unused_datasets|document|dataset|queue_monitor)', module: datasets, phase: 4}
+  - {surface: job, kind: beat, path: '(messages|conversation|app|api_token|workflow|sandbox_expired)', module: apps, phase: 6}
+  - {surface: job, kind: beat, path: 'knowledge_fs', module: knowledge-fs, phase: 8}
+  - {surface: job, kind: beat, path: 'agent', module: agent-apps, phase: 8}
+  - {surface: job, kind: beat, path: '(trace|telemetry)', module: tracing, phase: 9}
+  - {surface: job, kind: beat, path: 'oauth', module: oauth-provider, phase: 9}
+  - {surface: job, kind: beat, module: schedule, phase: 9}
+
+  # ---- Celery task declarations (matched on the declaring file)
+  - {surface: job, file: '^tasks/mail_', module: mail, phase: 2}
+  - {surface: job, file: '^tasks/annotation/', module: annotations, phase: 6}
+  - {surface: job, file: '(knowledge_fs|knowledgefs)', module: knowledge-fs, phase: 8}
+  - {surface: job, file: 'rag_pipeline', module: rag-pipeline, phase: 8}
+  - {surface: job, file: 'plugin', module: plugins, phase: 3}
+  - {surface: job, file: '(human_input|im_message)', module: human-input, phase: 7}
+  - {surface: job, file: 'trigger', module: triggers, phase: 7}
+  - {surface: job, file: '(trace|telemetry)', module: tracing, phase: 9}
+  - {surface: job, file: 'evaluation', module: evaluation, phase: 9}
+  - {surface: job, file: 'agent', module: agent-apps, phase: 8}
+  - {surface: job, file: '(dataset|document|segment|index|notion|website|embedding|qa_|batch_import|child_chunk|metadata|vdb)', module: datasets, phase: 4}
+  - {surface: job, file: '^tasks/app_generate/', module: apps, phase: 6}
+  - {surface: job, file: 'workflow', module: workflows, phase: 5}
+  - {surface: job, file: '(app|conversation|message|end_user)', module: apps, phase: 6}
+  - {surface: job, file: '(account|workspace|tenant|member|mail)', module: workspace, phase: 2}
+  - {surface: job, module: background-jobs, phase: 9}
+
+  # ---- settings (matched on the settings class in the row detail)
+  - {surface: config, file: '^configs/middleware/vdb/weaviate_config\.py$', module: vdb-weaviate, phase: 4}
+  - {surface: config, file: '^configs/middleware/vdb/', module: vdb, phase: 9}
+  - {surface: config, detail: 'class=(PluginConfig|MarketplaceConfig|EndpointConfig)$', module: plugins, phase: 3}
+  - {surface: config, detail: 'class=(ModelLoadBalanceConfig|PositionConfig|Hosted[A-Za-z]+Config)$', module: models, phase: 3}
+  - {surface: config, detail: 'class=(DataSetConfig|IndexingConfig|RagEtlConfig|KeywordStoreConfig|VectorStoreConfig|DatasetQueueMonitorConfig)$', module: datasets, phase: 4}
+  - {surface: config, detail: 'class=(WorkflowConfig|WorkflowNodeExecutionConfig|WorkflowVariableTruncationConfig|CodeExecutionSandboxConfig|RepositoryConfig|WorkflowLogConfig|AsyncWorkflowConfig|MultiModalTransferConfig)$', module: workflows, phase: 5}
+  - {surface: config, detail: 'class=(AppExecutionConfig|ModerationConfig|TenantIsolatedTaskQueueConfig|SandboxExpiredRecordsCleanConfig)$', module: apps, phase: 6}
+  - {surface: config, detail: 'class=(ToolConfig|TriggerConfig)$', module: tools, phase: 7}
+  - {surface: config, detail: 'class=(AgentBackendConfig|SkillConfig)$', module: agent-apps, phase: 8}
+  - {surface: config, detail: 'class=(KnowledgeFSConfig|NotionConfig)$', module: knowledge-fs, phase: 8}
+  - {surface: config, detail: 'class=(OpsTraceConfig|OTelConfig|EnterpriseTelemetryConfig|CommunityTelemetryConfig)$', module: tracing, phase: 9}
+  - {surface: config, detail: 'class=(EnterpriseFeatureConfig|EvaluationConfig|FileScanConfig|ArchiveStorageConfig|CollaborationConfig|CeleryScheduleTasksConfig|CreatorsPlatformConfig|LogStoreConfig)$', module: platform-extras, phase: 9}
+  - {surface: config, module: foundation-config, phase: 2}
+
+remove_later:
+  # marketplace and the plugin system
+  - {module: '^(plugins|plugin-inner-api)$', reason: marketplace+plugins}
+  - {path: 'marketplace', reason: marketplace+plugins}
+  # other vector databases (keep Weaviate)
+  - {module: '^vdb$', reason: other-vector-dbs}
+  # speech <-> text
+  - {file: '/audio\.py$', reason: speech-text}
+  - {path: '(audio-to-text|text-to-audio|^TTS_|^STT_)', reason: speech-text}
+  # annotation
+  - {module: '^annotations$', reason: annotation}
+  - {path: 'annotation', reason: annotation}
+  # other app types: chat, completion, agent-chat, agent, channel
+  - {path: 'completion-messages', reason: other-app-types}
+  - {path: '/model-config$', reason: other-app-types}
+  - {path: '/(chat|completion):run$', reason: other-app-types}
+  - {module: '^(agent-chat|agent-apps|agent-backend|agent-sandbox)$', reason: other-app-types}

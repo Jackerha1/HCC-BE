@@ -1,0 +1,4 @@
+#!/bin/sh
+# One entry point for the parity harness: bin/parity <command> (see README.md).
+here="$(cd "$(dirname "$0")/.." && pwd)"
+exec uv run --quiet --project "$here" parity "$@"

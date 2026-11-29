@@ -1,0 +1,155 @@
+"""Normalise recorded and replayed responses so that only real behaviour differences remain.
+
+Rules come from normalize-rules.yaml:
+  ignore_keys      key globs dropped before comparing ("*_at", "elapsed_time"); a glob containing a
+                   dot or [] is matched against the full path instead (e.g. "data[].hit_count")
+  variables        value patterns (ids, hashes, tokens, secret placeholders). Each distinct value
+                   becomes <name:N>, numbered by first appearance in the flow, so cross references
+                   between responses are still compared while the raw values are not
+  volatile         value patterns replaced by a fixed marker (<datetime>) and never compared
+  set_compare      path globs whose arrays are compared as multisets
+  sse_drop_events  SSE event names dropped before comparing (keep-alive pings)
+  compare_headers  response headers that take part in the comparison
+  flows.<flow>     per-flow additions to the lists above
+"""
+
+import copy
+import fnmatch
+import json
+import re
+
+import yaml
+
+from . import config
+
+LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers")
+
+
+def load_rules(flow: str | None = None) -> dict:
+    data = yaml.safe_load(config.NORMALIZE_RULES.read_text()) or {}
+    rules = {key: list(data.get(key) or []) for key in LIST_KEYS}
+    for key, extra in ((data.get("flows") or {}).get(flow or "", {}) or {}).items():
+        if key in LIST_KEYS:
+            rules[key] += list(extra or [])
+    rules["variable_res"] = [(v["name"], re.compile(v["pattern"])) for v in rules["variables"]]
+    rules["volatile_res"] = [(v["name"], re.compile(v["pattern"])) for v in rules["volatile"]]
+    rules["any_variable"] = re.compile("|".join(f"(?:{v['pattern']})" for v in rules["variables"])) if rules["variables"] else None
+    return rules
+
+
+class Canon:
+    """Numbers variable values by first appearance; one instance per side of a comparison."""
+
+    def __init__(self, rules, literals: dict | None = None):
+        self.rules = rules
+        self.seen: dict[str, str] = {}
+        self.counters: dict[str, int] = {}
+        self.literals = {k: v for k, v in (literals or {}).items() if k}
+
+    def _token(self, name, raw):
+        if raw not in self.seen:
+            self.counters[name] = self.counters.get(name, 0) + 1
+            self.seen[raw] = f"<{name}:{self.counters[name]}>"
+        return self.seen[raw]
+
+    def text(self, value: str) -> str:
+        for raw, marker in self.literals.items():
+            value = value.replace(raw, marker)
+        for name, pattern in self.rules["volatile_res"]:
+            value = pattern.sub(f"<{name}>", value)
+        for name, pattern in self.rules["variable_res"]:
+            value = pattern.sub(lambda m, n=name: self._token(n, m.group(0)), value)
+        return value
+
+
+def _ignored(path: str, key: str, globs) -> bool:
+    for glob in globs:
+        target = path if ("." in glob or "[" in glob) else key
+        if fnmatch.fnmatchcase(target, glob):
+            return True
+    return False
+
+
+def _walk(value, canon: Canon, rules, path=""):
+    if isinstance(value, dict):
+        out = {}
+        # Sorted keys: fixtures are stored with sorted keys while live responses keep server order,
+        # and <name:N> numbering must follow the same traversal on both sides.
+        for key, item in sorted(value.items()):
+            child = f"{path}.{key}" if path else key
+            if _ignored(child, key, rules["ignore_keys"]):
+                continue
+            out[canon.text(key)] = _walk(item, canon, rules, child)
+        return out
+    if isinstance(value, list):
+        items = [_walk(item, canon, rules, f"{path}[]") for item in value]
+        if any(fnmatch.fnmatchcase(path, glob) for glob in rules["set_compare"]):
+            items.sort(key=lambda x: json.dumps(x, sort_keys=True, ensure_ascii=False))
+        return items
+    if isinstance(value, str):
+        return canon.text(value)
+    return value
+
+
+def normalize_body(body: dict, canon: Canon, rules) -> dict:
+    body = copy.deepcopy(body)
+    kind = body.get("kind")
+    if kind == "sse":
+        events = [e for e in body["events"] if e.get("event") not in rules["sse_drop_events"]
+                  and not (isinstance(e.get("data"), dict) and e["data"].get("event") in rules["sse_drop_events"])]
+        return {"kind": "sse", "events": [_walk(e, canon, rules) for e in events]}
+    if kind in ("json", "form"):
+        return {"kind": kind, "value": _walk(body["value"], canon, rules)}
+    if kind == "text":
+        return {"kind": "text", "value": canon.text(body["value"])}
+    if kind == "zip":
+        return {"kind": "zip", "entries": [{"name": e["name"], **({"text": canon.text(e["text"])} if "text" in e else {"blob": e["blob"]})}
+                                           for e in body["entries"]]}
+    if kind == "binary":
+        return {"kind": "binary", "size": body.get("size"), "content_type": body.get("content_type"), "blob": body.get("blob")}
+    return body
+
+
+def normalize_response(response: dict, canon: Canon, rules) -> dict:
+    headers = {}
+    for name in rules["compare_headers"]:
+        value = response.get("headers", {}).get(name)
+        if value is None:
+            continue
+        if name == "set-cookie":
+            value = sorted(v.split("=", 1)[0] for v in value)
+        elif name == "content-type":
+            value = value.split(";")[0].strip()
+        else:
+            value = canon.text(value)
+        headers[name] = value
+    return {"status": response["status"], "headers": headers, "body": normalize_body(response["body"], canon, rules)}
+
+
+def diff(recorded, actual, path="$", limit=20, out=None):
+    """Return up to `limit` (path, recorded, actual) differences."""
+    out = [] if out is None else out
+    if len(out) >= limit:
+        return out
+    if type(recorded) is not type(actual):
+        out.append((path, recorded, actual))
+    elif isinstance(recorded, dict):
+        for key in sorted(set(recorded) | set(actual)):
+            if key not in recorded:
+                out.append((f"{path}.{key}", "<missing>", actual[key]))
+            elif key not in actual:
+                out.append((f"{path}.{key}", recorded[key], "<missing>"))
+            else:
+                diff(recorded[key], actual[key], f"{path}.{key}", limit, out)
+            if len(out) >= limit:
+                break
+    elif isinstance(recorded, list):
+        if len(recorded) != len(actual):
+            out.append((f"{path}.length", len(recorded), len(actual)))
+        for index, (r, a) in enumerate(zip(recorded, actual)):
+            diff(r, a, f"{path}[{index}]", limit, out)
+            if len(out) >= limit:
+                break
+    elif recorded != actual:
+        out.append((path, recorded, actual))
+    return out
