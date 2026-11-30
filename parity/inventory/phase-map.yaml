@@ -148,6 +148,8 @@ assign:
   - {surface: job, file: '^tasks/async_workflow_tasks\.py$', module: triggers, phase: 7}
   - {surface: job, file: '^(schedule/workflow_schedule_task|tasks/workflow_schedule_tasks)\.py$', module: triggers, phase: 7}
   - {surface: job, file: '^tasks/workflow_run_archive_', module: workflow-run-archive, phase: 9}
+  # saving runs through Celery is a second run storage choice; checked with the other storage settings
+  - {surface: job, path: '^tasks\.(workflow_draft_var_tasks|workflow_execution_tasks|workflow_node_execution_tasks)\.save_workflow_', module: workflows, phase: 9}
   - {surface: job, file: 'workflow', module: workflows, phase: 5}
   - {surface: job, file: '(app|conversation|message|end_user)', module: apps, phase: 6}
   - {surface: job, file: '(account|workspace|tenant|member|mail)', module: workspace, phase: 2}
@@ -159,6 +161,13 @@ assign:
   - {surface: config, detail: 'class=(PluginConfig|MarketplaceConfig|EndpointConfig)$', module: plugins, phase: 3}
   - {surface: config, detail: 'class=(ModelLoadBalanceConfig|PositionConfig|Hosted[A-Za-z]+Config)$', module: models, phase: 3}
   - {surface: config, detail: 'class=(DataSetConfig|IndexingConfig|RagEtlConfig|KeywordStoreConfig|VectorStoreConfig|DatasetQueueMonitorConfig)$', module: datasets, phase: 4}
+  # workflow settings read by a later feature: human input forms and triggers (7), workflow called as a tool (7),
+  # workflow generator (6); large value truncation is recorded with the phase 6 flows
+  - {surface: config, path: '^MAX_SUBMIT_COUNT$', module: human-input, phase: 7}
+  - {surface: config, path: '^ASYNC_WORKFLOW_SCHEDULER_GRANULARITY$', module: triggers, phase: 7}
+  - {surface: config, path: '^WORKFLOW_CALL_MAX_DEPTH$', module: tools, phase: 7}
+  - {surface: config, path: '^WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS$', module: apps, phase: 6}
+  - {surface: config, path: '^(WORKFLOW_VARIABLE_TRUNCATION_|MAX_VARIABLE_SIZE$)', module: workflows, phase: 6}
   - {surface: config, detail: 'class=(WorkflowConfig|WorkflowNodeExecutionConfig|WorkflowVariableTruncationConfig|CodeExecutionSandboxConfig|RepositoryConfig|WorkflowLogConfig|AsyncWorkflowConfig|MultiModalTransferConfig)$', module: workflows, phase: 5}
   - {surface: config, detail: 'class=(AppExecutionConfig|ModerationConfig|TenantIsolatedTaskQueueConfig|SandboxExpiredRecordsCleanConfig)$', module: apps, phase: 6}
   - {surface: config, detail: 'class=(ToolConfig|TriggerConfig)$', module: tools, phase: 7}
