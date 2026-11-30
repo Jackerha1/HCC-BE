@@ -138,6 +138,8 @@ assign:
   - {surface: job, file: '(trace|telemetry)', module: tracing, phase: 9}
   - {surface: job, file: 'evaluation', module: evaluation, phase: 9}
   - {surface: job, file: 'agent', module: agent-apps, phase: 8}
+  # Notion and website re-sync jobs belong to the data source feature (phase 8)
+  - {surface: job, file: '^tasks/(document_indexing_sync_task|sync_website_document_indexing_task)\.py$', module: datasource, phase: 8}
   - {surface: job, file: '(dataset|document|segment|index|notion|website|embedding|qa_|batch_import|child_chunk|metadata|vdb)', module: datasets, phase: 4}
   - {surface: job, file: '^tasks/app_generate/', module: apps, phase: 6}
   - {surface: job, file: 'workflow', module: workflows, phase: 5}
