@@ -22,9 +22,11 @@ from urllib.parse import unquote, urlencode
 import httpx
 
 from . import config, fixtures, normalize
+from . import state as state_mod
 from .redact import PLACEHOLDER, Redactor, load_vault
 
 POLL_INTERVAL = 2.0
+STATE_WAIT = 90.0  # seconds a state check waits for the target's background tasks to reach the recorded state
 MAX_GAP = 30.0  # seconds; longest recorded client think time replay waits before a request
 
 
@@ -223,9 +225,23 @@ def normalize_side(side: dict, canon, rules) -> dict:
     return {"direction": side["direction"], "request": request, "response": normalize.normalize_response(side["response"], canon, rules)}
 
 
+_NUMBERED = re.compile(r"<([a-z]+):\d+>")
+
+
+def _settled(differences) -> bool:
+    """A poll has reached the recorded state when nothing differs but the numbers of placeholders
+    (<uuid:12> against <uuid:14>): an earlier difference shifted the numbering, and waiting will not
+    renumber it. The final comparison still reports those differences."""
+    return all(
+        isinstance(rec, str) and isinstance(act, str) and _NUMBERED.sub(r"<\1>", rec) == _NUMBERED.sub(r"<\1>", act)
+        for _path, rec, act in differences
+    )
+
+
 class Replayer:
     def __init__(self, target: str, fixture: Path, poll_timeout: float = 600, recorder: str | None = None,
-                 routes: dict | None = None, context=None, host: str | None = None):
+                 routes: dict | None = None, context=None, host: str | None = None, state_profile: str | None = None,
+                 rewrites: dict | None = None):
         self.meta, steps, self.sides = fixtures.read_records(fixture)
         self.exchanges = steps
         self.fixture = fixture
@@ -238,6 +254,7 @@ class Replayer:
         # Host header the target sees. Dify answers behind its nginx as "localhost"; a target on another
         # port would otherwise build links from "localhost:8000" (account integrates, icons).
         self.host = host
+        self.state_profile = state_profile or state_mod.profile_for(target)
         self.flow = self.meta.get("flow", fixture.parent.name)
         self.rules = normalize.load_rules(self.flow)
         self.redactor = Redactor()
@@ -252,6 +269,11 @@ class Replayer:
                 self.bindings.map[f"{{{{secret:{name}{suffix}}}}}"] = variant
         self.canon_rec = normalize.Canon(self.rules, {self.meta.get("run_nonce", ""): "<nonce>"})
         self.canon_act = normalize.Canon(self.rules, {self.nonce: "<nonce>"})
+        # Addresses only the recorded side resolves (Dify's containers reach the host as
+        # host.docker.internal): sent as the actual value, compared as the recorded one.
+        for recorded, actual in (rewrites or {}).items():
+            self.bindings.map[recorded] = actual
+            self.canon_act.literals[actual] = recorded
         self.clients: dict[str, httpx.Client] = {}
         # Placeholder of the csrf_token cookie each actor held at record time. A recorded
         # X-CSRF-Token equal to it is replaced by the target's cookie; any other recorded value
@@ -270,6 +292,39 @@ class Replayer:
         try:
             self.actions[record["name"]](self.bindings.apply(record.get("args") or {}), self)
             result.ok = True
+        except Exception as exc:  # noqa: BLE001 - reported like an exchange
+            result.error = f"{type(exc).__name__}: {exc}"
+        return result
+
+    def _state_diff(self, expected: dict, actual: dict, probe: bool) -> list:
+        rec_canon, act_canon = (copy.deepcopy(self.canon_rec), copy.deepcopy(self.canon_act)) if probe else (self.canon_rec, self.canon_act)
+        rec = normalize.normalize_body({"kind": "json", "value": expected}, rec_canon, self.rules)
+        act = normalize.normalize_body({"kind": "json", "value": actual}, act_canon, self.rules)
+        return normalize.diff(rec, act, path="$state", limit=40)
+
+    def _check_state(self, record) -> "ExchangeResult":
+        """Take the recorded snapshot's twin on the target (dataset ids translated) and compare; wait
+        while the target's background tasks may still be moving towards the recorded state."""
+        result = ExchangeResult(record["seq"], record.get("step", ""), "STATE", record.get("label", ""), 0, 0, False)
+        try:
+            scope = self.bindings.apply(record.get("scope") or {})
+            expected = state_mod.canonical(record["snapshot"])
+            started, last = time.time(), None
+            while True:
+                actual = state_mod.canonical(state_mod.snapshot(self.state_profile, scope))
+                if not self._state_diff(expected, actual, probe=True):
+                    break
+                if time.time() - started > STATE_WAIT and actual == last:
+                    break
+                if time.time() - started > 2 * STATE_WAIT:
+                    break
+                last = actual
+                result.attempts += 1
+                time.sleep(state_mod.SETTLE_INTERVAL)
+            result.diffs = self._state_diff(expected, actual, probe=False)
+            result.ok = not result.diffs
+            if result.ok:
+                self.bindings.learn(expected, actual)
         except Exception as exc:  # noqa: BLE001 - reported like an exchange
             result.error = f"{type(exc).__name__}: {exc}"
         return result
@@ -306,7 +361,7 @@ class Replayer:
     def _groups(self):
         group = []
         for exchange in self.exchanges:
-            if exchange.get("type") == "action":
+            if exchange.get("type") in ("action", "state"):
                 if group:
                     yield group
                 yield [exchange]
@@ -375,24 +430,34 @@ class Replayer:
             if name.endswith("csrf_token"):
                 self.recorded_csrf[exchange.get("actor", "")] = value
 
+    def _rules_for(self, exchange):
+        return normalize.for_request(self.rules, exchange["request"]["method"], exchange["request"]["path"], exchange.get("step", ""))
+
     def _compare(self, exchange, redacted):
-        rec = normalize.normalize_response(exchange["response"], self.canon_rec, self.rules)
-        act = normalize.normalize_response(redacted, self.canon_act, self.rules)
+        rules = self._rules_for(exchange)
+        rec = normalize.normalize_response(exchange["response"], self.canon_rec, rules)
+        act = normalize.normalize_response(redacted, self.canon_act, rules)
         return normalize.diff(rec, act)
 
     def _probe(self, exchange, redacted):
         """Compare without consuming variable numbers (used while polling)."""
+        rules = self._rules_for(exchange)
         rec_canon, act_canon = copy.deepcopy(self.canon_rec), copy.deepcopy(self.canon_act)
-        rec = normalize.normalize_response(exchange["response"], rec_canon, self.rules)
-        act = normalize.normalize_response(redacted, act_canon, self.rules)
+        rec = normalize.normalize_response(exchange["response"], rec_canon, rules)
+        act = normalize.normalize_response(redacted, act_canon, rules)
         return normalize.diff(rec, act)
 
     def run(self):
         results = []
         if self.recorder:
             self._control("capture", {"on": True})
+        after_state = False
         for group in self._groups():
             final = group[-1]
+            if final.get("type") == "state":
+                results.append(self._check_state(final))
+                after_state = True
+                continue
             if final.get("type") == "action":
                 results.append(self._run_action(final))
                 if results[-1].error:
@@ -403,7 +468,11 @@ class Replayer:
             try:
                 # Keep the client's think time: Dify behaves differently when two chat turns of one
                 # conversation arrive within the same second (the new turn leaks into the history).
-                time.sleep(min(group[0].get("gap_ms", 0) / 1000, MAX_GAP))
+                # After a state check the target has already settled; the recorded gap there is mostly the
+                # recording's own settling time, so it is not waited again.
+                if not after_state:
+                    time.sleep(min(group[0].get("gap_ms", 0) / 1000, MAX_GAP))
+                after_state = False
                 started = time.time()
                 sides: list = []
                 while True:
@@ -418,7 +487,7 @@ class Replayer:
                     result.actual_status = resp.status_code
                     if len(group) == 1 and not final.get("poll"):
                         break
-                    if not self._probe(final, redacted) or time.time() - started > self.poll_timeout:
+                    if _settled(self._probe(final, redacted)) or time.time() - started > self.poll_timeout:
                         break
                     if resp.status_code >= 400 and resp.status_code != final["response"]["status"]:
                         break  # an error the recording never saw will not turn into the final state
@@ -446,8 +515,10 @@ class Replayer:
                 # A request that could not be built or sent means the learned values are broken;
                 # later requests could hit the wrong resources, so stop here.
                 for rest in self.exchanges[self.exchanges.index(final) + 1:]:
-                    if rest.get("type") == "action":
-                        results.append(ExchangeResult(rest["seq"], rest.get("step", ""), "ACTION", rest["name"], 0, None, False,
+                    if rest.get("type") in ("action", "state"):
+                        kind = "ACTION" if rest["type"] == "action" else "STATE"
+                        results.append(ExchangeResult(rest["seq"], rest.get("step", ""), kind, rest.get("name") or rest.get("label", ""), 0,
+                                                      None, False,
                                                       error=f"skipped: replay stopped after #{final['seq']}"))
                         continue
                     results.append(ExchangeResult(rest["seq"], rest.get("step", ""), rest["request"]["method"], rest["request"]["path"],

@@ -22,6 +22,8 @@ Side records (traffic between the backend and the plugin daemon, see recorder/ad
    "direction": "api->daemon" | "daemon->api", "request": {...}, "response": {...}}
 Action records (a harness step between two requests, e.g. starting the probe plugin):
   {"type": "action", "seq", "step", "name", "args"}
+State records (internal state of the target at that point: knowledge tables and Weaviate, see state.py):
+  {"type": "state", "seq", "step", "label", "scope": {"datasets": [...]}, "snapshot": {...}}
 """
 
 import gzip
@@ -76,7 +78,7 @@ def read_records(path: Path):
     with gzip.open(path, "rt", encoding="utf-8") as fh:
         records = [json.loads(line) for line in fh if line.strip()]
     meta = records[0] if records and records[0].get("type") == "meta" else {}
-    steps = sorted((r for r in records if r.get("type") in ("exchange", "action")), key=lambda r: r["seq"])
+    steps = sorted((r for r in records if r.get("type") in ("exchange", "action", "state")), key=lambda r: r["seq"])
     sides = sorted((r for r in records if r.get("type") == "side"), key=lambda r: r["side_seq"])
     return meta, steps, sides
 

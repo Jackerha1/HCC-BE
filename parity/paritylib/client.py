@@ -38,6 +38,18 @@ class FlowClient:
     def end(self) -> dict:
         return self.http.post("/__parity__/end").json()
 
+    def state(self, label: str, **scope) -> dict:
+        """Record the target's internal state (knowledge tables, Weaviate) at this point of the flow;
+        replay takes the same snapshot on its target and compares (see paritylib/state.py).
+        Scope: datasets=[ids]. The snapshot waits until background tasks have settled."""
+        import os
+
+        from . import state as state_mod
+
+        snap = state_mod.settled_snapshot(os.environ.get("PARITY_STATE_PROFILE", "dify"), scope)
+        return self.http.post("/__parity__/state", json={"label": label, "step": self.step_name, "scope": scope, "snapshot": snap},
+                              timeout=120).json()
+
     def action(self, name: str, args: dict) -> dict:
         """Record a harness step (see ACTIONS in the flow driver); the replay runs it at the same point."""
         return self.http.post("/__parity__/action", json={"name": name, "args": args, "step": self.step_name}).json()

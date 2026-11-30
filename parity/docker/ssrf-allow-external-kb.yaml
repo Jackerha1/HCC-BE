@@ -1,0 +1,10 @@
+# Compose override for Dify's stack (used only while recording or replaying flow o): lets Dify's
+# SSRF proxy reach the parity external knowledge server on the host (external-kb/server.py,
+# http://host.docker.internal:8092). Dify's own files stay untouched; `docker compose up -d
+# ssrf_proxy` without this file restores the default deny of private networks.
+#   cd HCC/dify/docker
+#   docker compose -f docker-compose.yaml -f ../../HCC-BE/parity/docker/ssrf-allow-external-kb.yaml up -d ssrf_proxy
+services:
+  ssrf_proxy:
+    environment:
+      SSRF_PROXY_ALLOW_PRIVATE_DOMAINS: host.docker.internal

@@ -15,6 +15,7 @@ Control endpoints answered by the addon itself on the client port (never forward
     POST /__parity__/begin  {"flow": "...", "recording": "rec-1", "run_nonce": "..."}
     POST /__parity__/end    -> writes fixtures/<flow>/<recording>.jsonl.gz
     POST /__parity__/action {"name": "...", "args": {...}}  a harness step the replay repeats
+    POST /__parity__/state {"label", "step", "scope", "snapshot"}  internal state the replay compares
     POST /__parity__/capture {"on": true|false}  replay: collect side traffic instead of recording
     POST /__parity__/inflight {"seq": N, "attempt": K} | {"seq": null}
          replay: the client exchange now in flight; clearing it returns its side exchanges
@@ -130,6 +131,12 @@ class ParityRecorder:
             self.active.next_seq += 1
             self.active.exchanges.append(record)
             payload = {"result": "action", "seq": record["seq"]}
+        elif action == "state" and self.active:
+            record = {"type": "state", "seq": self.active.next_seq, "step": body.get("step", ""), "label": body["label"],
+                      "scope": self.redactor.json(body.get("scope") or {}), "snapshot": self.redactor.json(body.get("snapshot") or {})}
+            self.active.next_seq += 1
+            self.active.exchanges.append(record)
+            payload = {"result": "state", "seq": record["seq"]}
         elif action == "capture":
             self.capture = [] if body.get("on") else None
             self.inflight = None

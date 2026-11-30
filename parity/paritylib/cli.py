@@ -21,9 +21,10 @@ from .replay import Replayer, new_nonce, write_report
 ROOT = config.ROOT
 DRIVERS = ROOT / "drivers"
 FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-import", "e-foundation", "f-isolation",
-         "h-plugins", "i-model-providers", "j-plugin-invoke"]
+         "h-plugins", "i-model-providers", "j-plugin-invoke", "k-knowledge-crud", "l-knowledge-hierarchical", "m-knowledge-retrieval",
+         "n-knowledge-service-api", "o-external-knowledge", "p-knowledge-extras"]
 EXTRA_FLOWS = ["z-smoke-public", "g-root-endpoints"]  # not part of `all`: checks the harness itself without credentials
-RECORDER_PORT, PROXY_PORT = 8090, 8091
+RECORDER_PORT, PROXY_PORT, EXTERNAL_KB_PORT = 8090, 8091, 8092
 # Side ports of the recorder: the backend calls the plugin daemon through 5012, the daemon calls the
 # backend's inner API through 5011, and a plugin sends files to the backend's /files URL through 5016
 # (see recorder/addon.py and `parity sides`).
@@ -55,8 +56,9 @@ SERVICES = {
     "model-proxy": lambda args: [sys.executable, str(ROOT / "model-proxy" / "server.py"), "--mode", args.mode, "--port", str(PROXY_PORT),
                                  "--upstream", args.upstream],
     "recorder": _recorder_cmd,
+    "external-kb": lambda args: [sys.executable, str(ROOT / "external-kb" / "server.py"), "--port", str(EXTERNAL_KB_PORT)],
 }
-PORTS = {"model-proxy": PROXY_PORT, "recorder": RECORDER_PORT}
+PORTS = {"model-proxy": PROXY_PORT, "recorder": RECORDER_PORT, "external-kb": EXTERNAL_KB_PORT}
 
 
 @dataclass
@@ -289,8 +291,9 @@ def _replay(args, flows):
                 print(f"  waiting {args.pause:.0f} s before {fixture.name}", flush=True)
                 time.sleep(args.pause)
             routes = dict(item.split("=", 1) for item in args.route)
+            rewrites = dict(item.split("=", 1) for item in args.rewrite)
             results = Replayer(args.target, fixture, poll_timeout=args.poll_timeout, recorder=args.recorder, routes=routes,
-                               host=args.host).run()
+                               host=args.host, state_profile=args.state_profile, rewrites=rewrites).run()
             ok = sum(r.ok for r in results)
             print(f"{flow}/{fixture.name}: {ok}/{len(results)} exchanges pass")
             failed |= ok != len(results)
@@ -298,6 +301,48 @@ def _replay(args, flows):
             if collected is not None:
                 collected.append((flow, results))
         print(f"  report: {write_report(flow, args.target, runs)}")
+    return 1 if failed else 0
+
+
+def cmd_crosscheck(args):
+    """Compare two recordings of a flow with each other after normalisation (responses and state
+    records, polls excluded): a difference means the flow is not deterministic on the recorded side."""
+    from . import normalize
+    from . import state as state_mod
+
+    failed = 0
+    for flow in args.flow.split(","):
+        rules = normalize.load_rules(flow)
+        recordings = fixtures.list_recordings(flow)
+        if len(recordings) < 2:
+            print(f"{flow}: needs two recordings")
+            failed += 1
+            continue
+        loaded = []
+        for path in recordings[:2]:
+            meta, steps, _ = fixtures.read_records(path)
+            loaded.append((normalize.Canon(rules, {meta.get("run_nonce", ""): "<nonce>"}),
+                           [r for r in steps if r.get("type") in ("exchange", "state") and not r.get("poll")]))
+        (ca, ra), (cb, rb) = loaded
+        differences = []
+        if len(ra) != len(rb):
+            differences.append(("records", len(ra), len(rb)))
+        for x, y in zip(ra, rb, strict=False):
+            if x.get("type") == "state":
+                found = normalize.diff(normalize.normalize_body({"kind": "json", "value": state_mod.canonical(x["snapshot"])}, ca, rules),
+                                       normalize.normalize_body({"kind": "json", "value": state_mod.canonical(y["snapshot"])}, cb, rules))
+                where = f"STATE {x.get('label')}"
+            else:
+                req = x["request"]
+                request_rules = normalize.for_request(rules, req["method"], req["path"], x.get("step", ""))
+                found = normalize.diff(normalize.normalize_response(x["response"], ca, request_rules),
+                                       normalize.normalize_response(y["response"], cb, request_rules))
+                where = f"#{x['seq']} {req['method']} {req['path']}"
+            differences += [(where, rec, act) for _, rec, act in found[:3]]
+        print(f"{flow}: {len(ra)} records, {len(differences)} differences between {recordings[0].name} and {recordings[1].name}")
+        for item in differences[:10]:
+            print(f"  {item}")
+        failed += bool(differences)
     return 1 if failed else 0
 
 
@@ -490,9 +535,17 @@ def main(argv=None):
     p.add_argument("--recorder", default=f"http://localhost:{RECORDER_PORT}",
                    help="recorder whose side ports sit between the target and its plugin daemon (fixtures with side traffic)")
     p.add_argument("--host", default=None, help="Host header for the target (localhost: as Dify behind its nginx)")
+    p.add_argument("--rewrite", action="append", default=[], metavar="RECORDED=ACTUAL",
+                   help="send ACTUAL where the recording has RECORDED and compare it as RECORDED (an address only Dify's "
+                        "containers resolve, e.g. host.docker.internal:8092=localhost:8092)")
+    p.add_argument("--state-profile", default=None, choices=["dify", "hcc"],
+                   help="where state checks read the target's tables and Weaviate (default: hcc for :8000 targets, else dify)")
     p.add_argument("--route", action="append", default=[], metavar="PREFIX=URL",
                    help="send paths starting with PREFIX to URL instead of the target (/e/=http://localhost:5013: plugin endpoints)")
     p.set_defaults(func=cmd_replay)
+    p = sub.add_parser("crosscheck", help="compare the two recordings of a flow with each other (determinism of the recorded side)")
+    p.add_argument("flow", help="a flow or several separated by commas")
+    p.set_defaults(func=cmd_crosscheck)
     p = sub.add_parser("offline-check", help="8 acceptance questions with model-proxy in replay mode")
     p.add_argument("--target", default="http://localhost")
     p.set_defaults(func=cmd_offline_check)

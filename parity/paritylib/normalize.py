@@ -12,6 +12,10 @@ Rules come from normalize-rules.yaml:
   compare_headers  response headers that take part in the comparison
   side_optional    side exchanges (backend <-> plugin daemon) that may be missing on either side:
                    {"step": <step>, "request": "<METHOD> <path glob>"}, each with its reason
+  set_compare_requests  set_compare paths that apply to one route only:
+                   {"request": "<METHOD> <path glob>", "paths": [...]}, each with its reason
+  ignore_requests  ignore_keys that apply to one route in some steps only:
+                   {"request": "<METHOD> <path glob>", "steps": [<step glob>], "keys": [...]}, each with its reason
   flows.<flow>     per-flow additions to the lists above
 """
 
@@ -24,7 +28,8 @@ import yaml
 
 from . import config
 
-LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers", "side_optional")
+LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers", "side_optional",
+             "set_compare_requests", "ignore_requests")
 
 
 def load_rules(flow: str | None = None) -> dict:
@@ -114,6 +119,17 @@ def normalize_body(body: dict, canon: Canon, rules) -> dict:
     if kind == "binary":
         return {"kind": "binary", "size": body.get("size"), "content_type": body.get("content_type"), "blob": body.get("blob")}
     return body
+
+
+def for_request(rules, method: str, path: str, step: str = "") -> dict:
+    """The rules with the set_compare paths and ignored keys that only apply to this request added."""
+    line = f"{method} {path}"
+    extra = [p for rule in rules["set_compare_requests"] if fnmatch.fnmatchcase(line, rule["request"]) for p in rule["paths"]]
+    ignored = [k for rule in rules["ignore_requests"] if fnmatch.fnmatchcase(line, rule["request"])
+               and any(fnmatch.fnmatchcase(step or "", s) for s in rule.get("steps") or ["*"]) for k in rule["keys"]]
+    if not extra and not ignored:
+        return rules
+    return {**rules, "set_compare": rules["set_compare"] + extra, "ignore_keys": rules["ignore_keys"] + ignored}
 
 
 def normalize_response(response: dict, canon: Canon, rules) -> dict:

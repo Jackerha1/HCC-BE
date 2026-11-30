@@ -25,7 +25,7 @@ Mọi lệnh đều chạy qua `bin/parity <lệnh>`.
 
 | Lệnh | Việc làm |
 |---|---|
-| `up [model-proxy] [recorder]` | Chạy nền `model-proxy` (cổng 8091) và `recorder` (cổng 8090 → nginx của Dify ở cổng 80). PID và log lưu ở `.state/`. Nếu cổng đang bị chiếm thì báo lỗi, không tự đổi cổng |
+| `up [model-proxy] [recorder] [external-kb]` | Chạy nền `model-proxy` (cổng 8091), `recorder` (cổng 8090 → nginx của Dify ở cổng 80) và máy chủ tri thức ngoài của luồng o (`external-kb`, cổng 8092). PID và log lưu ở `.state/`. Nếu cổng đang bị chiếm thì báo lỗi, không tự đổi cổng |
 | `down` | Dừng các tiến trình do `up` chạy |
 | `proxy-mode record\|replay\|passthrough` | Đổi chế độ `model-proxy` khi đang chạy |
 | `setup` | Tạo phía Dify (chạy lại không tạo trùng): cài plugin OpenAI-API-compatible 0.0.87, đăng ký 3 model trỏ vào proxy, sao chép kho GPLX và chatflow "Trợ lý Hành chính công". Id lưu ở `.state/ids.yaml` |
@@ -34,7 +34,7 @@ Mọi lệnh đều chạy qua `bin/parity <lệnh>`.
 | `import-state` | Khi HCC-BE đang chạy: nạp dữ liệu đó vào database của HCC-BE (copy bảng sang bảng), đặt mật khẩu cho 2 tài khoản phát lại bằng lệnh của HCC-BE, chép file đã upload sang kho lưu trữ của HCC-BE |
 | `schema-diff` | So schema database của HCC-BE với `schema/dify-1.20.0.sql`, từng bảng HCC-BE đang có. Mọi chỗ lệch phải có lý do trong `schema-deviations.yaml`, nếu không thì trả mã lỗi 1 |
 | `record <flow>\|all [--recording rec-1]` | Chạy driver của luồng qua recorder, lưu `fixtures/<flow>/<recording>.jsonl.gz` |
-| `replay <flow>[,<flow>…]\|all [--target URL] [--recording rec-1] [--pause 70] [--mark-phase N] [--host localhost] [--route PREFIX=URL]` | Phát lại vào đích, so sánh, ghi báo cáo `HCC/plans/reports/parity-<ngày>-<flow>.md`. Trả mã lỗi 1 nếu có chỗ lệch. `--pause` chờ giữa hai lần ghi của cùng luồng (route gửi mail chỉ cho 1 lần/phút). `--mark-phase` cập nhật cột `status` trong `matrix.csv` cho các route HTTP của phase đó. `--host localhost`: header Host đích nhận được, như Dify sau nginx. `--route /e/=http://localhost:5013`: gửi các đường dẫn có tiền tố đó tới nơi khác (endpoint plugin do daemon phục vụ) |
+| `replay <flow>[,<flow>…]\|all [--target URL] [--recording rec-1] [--pause 70] [--mark-phase N] [--host localhost] [--route PREFIX=URL] [--state-profile dify\|hcc] [--rewrite RECORDED=ACTUAL]` | Phát lại vào đích, so sánh, ghi báo cáo `HCC/plans/reports/parity-<ngày>-<flow>.md`. Trả mã lỗi 1 nếu có chỗ lệch. `--pause` chờ giữa hai lần ghi của cùng luồng (route gửi mail chỉ cho 1 lần/phút). `--mark-phase` cập nhật cột `status` trong `matrix.csv` cho các route HTTP của phase đó. `--host localhost`: header Host đích nhận được, như Dify sau nginx. `--route /e/=http://localhost:5013`: gửi các đường dẫn có tiền tố đó tới nơi khác (endpoint plugin do daemon phục vụ). `--state-profile`: nơi đọc dữ liệu bên trong của đích (mặc định `hcc` cho đích cổng 8000, còn lại `dify`). `--rewrite host.docker.internal:8092=localhost:8092`: gửi địa chỉ thật thay cho địa chỉ chỉ container của Dify mới phân giải được, khi so thì coi như địa chỉ đã ghi |
 | `offline-check` | Hỏi 8 câu nghiệm thu khi `model-proxy` ở chế độ `replay`. Đạt khi không có lần nào hụt cache và không gọi ra upstream |
 | `sides up\|down` | `up`: chạy container `parity-bridge` (mở `plugin_daemon:5002` và `api:5001` của Dify ra `127.0.0.1:15002/15001`) và tạo lại `api`, `worker`, `plugin_daemon` với `PLUGIN_DAEMON_URL` / `PLUGIN_DIFY_INNER_API_URL` trỏ vào cổng phụ của recorder (chỉ đặt biến cho lần `docker compose up` đó, không sửa file của Dify). `down`: tạo lại 3 container với cấu hình gốc và xóa bridge |
 | `reset-plugins [--target URL]` | Đưa workspace B về trạng thái đầu của luồng h, i, j: xóa model mặc định, model, credentials, endpoint, plugin, task |
@@ -42,7 +42,7 @@ Mọi lệnh đều chạy qua `bin/parity <lệnh>`.
 | `inventory` | Sinh lại `inventory/routes.csv`, `inventory/features.csv`, `matrix.csv` (giữ nguyên `status` đã có, trừ các dòng `out-of-scope`) |
 | `schema [--check]` | Xuất hoặc kiểm tra `schema/dify-1.20.0.sql` (`pg_dump --schema-only`, không có dữ liệu) |
 
-Các luồng: `a-auth-workspace`, `b-knowledge-gplx`, `c-chatflow`, `d-dsl-export-import`, `e-foundation` (mọi route Phase 2 cùng nhánh lỗi), `f-isolation` (tách dữ liệu giữa hai workspace), `h-plugins`, `i-model-providers`, `j-plugin-invoke` (Phase 3, có lưu lượng phía daemon). Kịch bản từng luồng ở `flows/*.md`. Ngoài `all` còn có `g-root-endpoints` (`/health`, `/threads`, `/db-pool-stat`, ghi qua proxy riêng, xem `flows/g-root-endpoints.md`) và `z-smoke-public` (chỉ dùng route công khai, để kiểm tra chính bộ đối chiếu).
+Các luồng Phase 4 (kho tri thức, dùng tài liệu nhỏ do `drivers/build-small-docs.py` sinh): `k-knowledge-crud`, `l-knowledge-hierarchical`, `m-knowledge-retrieval`, `n-knowledge-service-api`, `o-external-knowledge`. Các luồng còn lại: `a-auth-workspace`, `b-knowledge-gplx`, `c-chatflow`, `d-dsl-export-import`, `e-foundation` (mọi route Phase 2 cùng nhánh lỗi), `f-isolation` (tách dữ liệu giữa hai workspace), `h-plugins`, `i-model-providers`, `j-plugin-invoke` (Phase 3, có lưu lượng phía daemon). Kịch bản từng luồng ở `flows/*.md`. Ngoài `all` còn có `g-root-endpoints` (`/health`, `/threads`, `/db-pool-stat`, ghi qua proxy riêng, xem `flows/g-root-endpoints.md`) và `z-smoke-public` (chỉ dùng route công khai, để kiểm tra chính bộ đối chiếu).
 
 ## Quy trình
 
@@ -84,8 +84,21 @@ Luồng có model (`b`, `c`, `d`) phát lại với `model-proxy` ở chế đ�
   - bỏ `user`, `stream_options` và các ID request;
   - thay mốc thời gian trong prompt (`sys.timestamp`, ngày giờ ISO) bằng biến giữ chỗ.
   Ở chế độ `record`, proxy dùng cache trước, chỉ gọi OpenRouter khi chưa có. Ở chế độ `replay`, proxy chỉ đọc cache; hụt cache thì trả HTTP 599 và không mở kết nối ra ngoài. Proxy không giữ API key nào, nó chỉ chuyển tiếp header `Authorization` mà Dify gửi.
-- **paritylib/replay.py:** dựng lại request bằng các giá trị đã học được: ID, token và hash mà đích trả về ở các response trước, mã lần chạy mới, và secrets. Mỗi "actor" có phiên cookie riêng. Header CSRF lấy từ cookie `csrf_token`. Nhóm poll được phát lại bằng cách hỏi lặp tới khi đích đạt đúng trạng thái cuối đã ghi.
+- **paritylib/replay.py:** dựng lại request bằng các giá trị đã học được: ID, token và hash mà đích trả về ở các response trước, mã lần chạy mới, và secrets. Mỗi "actor" có phiên cookie riêng. Header CSRF lấy từ cookie `csrf_token`. Nhóm poll được phát lại bằng cách hỏi lặp tới khi đích đạt đúng trạng thái cuối đã ghi. Nếu chỉ còn lệch số thứ tự của biến (`<uuid:12>` so với `<uuid:14>`, do một chỗ lệch trước đó làm dời cách đánh số) thì poll cũng dừng, vì hỏi thêm không đổi được cách đánh số; lần so cuối vẫn báo các chỗ lệch đó.
 - **normalize-rules.yaml:** các trường bỏ qua khi so (`*_at`, `elapsed_time`…). ID, hash và token được thay bằng `<loại:N>`, đánh số theo lần xuất hiện đầu tiên, nên tham chiếu chéo giữa các response vẫn được so. Còn có danh sách mảng so như tập hợp, và các sự kiện SSE bỏ qua (`ping`). Mỗi luật phải ghi lý do. Chỉ thêm luật khi replay Dify vào chính nó cho thấy trường đó thay đổi giữa các lần chạy.
+
+## So dữ liệu bên trong (Phase 4)
+
+Index tài liệu chạy ngầm, nên response HTTP không cho thấy dữ liệu đã ghi. Driver gọi `c.state("<nhãn>", datasets=[...])` ở các điểm cần so; `paritylib/state.py` chụp lại:
+- các bảng `datasets`, `dataset_process_rules`, `documents`, `document_segments`, `child_chunks`, `dataset_keyword_tables` (bảng từ khóa), `dataset_metadatas`, `dataset_metadata_bindings`, `dataset_queries`, `dataset_auto_disable_logs`, `document_segment_summaries`, `external_knowledge_bindings` của các dataset trong phạm vi;
+- số hash đoạn đã có vector trong bảng đệm `embeddings`;
+- class Weaviate của từng dataset: tóm tắt schema, số object và thuộc tính của từng object (không so giá trị vector).
+
+Thời điểm chỉ còn cờ `<cột>_set` (có hay không), thời lượng bị bỏ, JSON lưu dạng text được đọc ra. Lúc ghi, ảnh chụp được lấy khi hai lần chụp liên tiếp giống nhau (task ngầm đã xong) và lưu vào fixture thành bản ghi `state`. Lúc replay, ảnh chụp của đích được so sau chuẩn hóa như response (id thành `<uuid:N>`, nên tham chiếu chéo giữa đoạn, vector và response vẫn được so); đích được chờ tới khi khớp hoặc ngừng thay đổi. Hồ sơ đọc dữ liệu: `dify` (`docker-db_postgres-1`, Weaviate đọc từ trong `docker-api-1`) và `hcc` (`hcc-dev-postgres-1`, Weaviate ở `127.0.0.1:8089`).
+
+Luật mới trong `normalize-rules.yaml`: `set_compare_requests` (mảng mà một route trả về không theo thứ tự cố định, chỉ áp cho route đó), biến `tmpfile` (đường dẫn file tạm mà đoạn được đọc từ đó), `epochstr` (thời điểm viết dạng chuỗi trong metadata có sẵn).
+
+Luồng o cần máy chủ tri thức ngoài (`bin/parity up external-kb`) và cho SSRF proxy của Dify đi tới `host.docker.internal` trong lúc ghi hoặc replay vào Dify: `docker compose -f docker-compose.yaml -f ../../HCC-BE/parity/docker/ssrf-allow-external-kb.yaml up -d ssrf_proxy` (chạy trong `HCC/dify/docker`; `docker compose up -d ssrf_proxy` để trả lại như cũ).
 
 ## Lưu lượng giữa backend và plugin daemon (Phase 3)
 

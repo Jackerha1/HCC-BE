@@ -52,6 +52,12 @@ volatile:
     # 127.0.0.1 (profile last_login_ip, report parity-261129-1741). The value must still be present.
     pattern: '\b(?:\d{1,3}\.){3}\d{1,3}\b'
 
+  - name: tmpfile
+    pattern: '/tmp/tmp[A-Za-z0-9_]+/[A-Za-z0-9_]+\.[A-Za-z0-9]+'   # Weaviate `source` of a chunk: the temp file the upload was extracted from (state checks)
+
+  - name: epochstr
+    pattern: '^1[6-9]\d{8}(?:\.\d+)?$'     # built-in metadata upload_date / last_update_date: a timestamp written as text (k-knowledge-crud rec-1 replay)
+
   - name: reqid
     # Random request id Dify writes into plugin daemon errors ("req_id: 63576e9091
     # PluginDaemonBadRequestError: ..."): recorded 63576e9091 / replayed 08c50c2c51 for the same bad
@@ -60,6 +66,17 @@ volatile:
 
 # Arrays compared as multisets (order not guaranteed by Dify).
 set_compare: []
+
+# Arrays one route returns in no fixed order (compared as multisets for that route only).
+set_compare_requests:
+  - request: "GET /console/api/datasets/*/batch/*/indexing-status"
+    paths: ["data"]       # documents of a batch: Dify queries them without ORDER BY (k-knowledge-crud rec-1 replay: other order each poll)
+  - request: "GET /v1/datasets/*/documents/*/indexing-status"
+    paths: ["data"]       # same query behind the Service API route
+  - request: "GET /console/api/datasets/*/indexing-status"
+    paths: ["data"]       # every document of a dataset, same unordered query
+  - request: "GET /console/api/datasets/*/documents/*/summary-status"
+    paths: ["summaries"]  # one row per segment without ORDER BY (k-knowledge-crud rec-1 replay)
 
 # SSE events dropped before comparing.
 sse_drop_events:
@@ -102,6 +119,24 @@ flows:
     ignore_keys: ["hit_count", "segment_hit_count"]
     # GET /v1/conversations is ordered by updated_at, which the background renaming touches.
     set_compare: ["data"]
+
+  k-knowledge-crud: &knowledge
+    # doc_metadata JSON in the documents table keeps the built-in dates as numbers (state checks)
+    ignore_keys: ["upload_date", "last_update_date"]
+  l-knowledge-hierarchical: *knowledge
+  m-knowledge-retrieval:
+    ignore_keys: ["upload_date", "last_update_date"]
+    # Keywords of a segment are a set; Dify stores them in Python set order (hash seed of the process).
+    set_compare: ["document_segments[].keywords", "data[].keywords", "data.keywords", "records[].segment.keywords"]
+    ignore_requests:
+      - request: "POST /console/api/datasets/*/hit-testing"
+        steps: ["eco:*"]
+        # Keyword search ranks segments by the number of shared keywords; ties come back in set order,
+        # which differs between Dify processes (m-knowledge-retrieval rec-1 vs rec-2: other segments at
+        # equal counts). The number of records and their scores are still compared.
+        keys: ["records[].segment", "records[].child_chunks"]
+  n-knowledge-service-api: *knowledge
+  o-external-knowledge: *knowledge
 
   i-model-providers:
     side_optional:
