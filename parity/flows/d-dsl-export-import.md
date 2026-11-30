@@ -22,3 +22,21 @@ Driver: [`../drivers/d-dsl-export-import.py`](../drivers/d-dsl-export-import.py)
 5. Xuất lại app vừa nhập. Fixture so từng file trong gói. Không so cả gói zip, vì mốc thời gian bên trong zip đổi mỗi lần xuất.
 6. Nhập cùng DSL bằng chế độ JSON `yaml-content`, mở app đó rồi xóa.
 7. Xóa app nhập từ gói (luôn chạy).
+
+## Chi tiết đo được (Phase 5)
+
+- `dataset_ids` được mã hóa bằng AES-256-CBC, khóa là `sha256(id workspace)`, IV là 16 byte đầu của khóa, đệm PKCS7, rồi base64. Cùng một id luôn cho cùng một chuỗi, nên lần xuất và lần xuất lại khớp nhau. Kiểm chứng: giải mã giá trị trong rec-1 ra đúng id của dataset `GPLX (parity, model-proxy)`.
+- `dependencies` liệt kê plugin của mọi model mà graph dùng, theo cách plugin đó được cài trong workspace. Cài từ marketplace thì có dạng `{"type": "marketplace", "value": {"marketplace_plugin_unique_identifier", "version": null}, "current_identifier": null}`.
+- `app.yaml` và `manifest.yaml` là YAML khóa xếp theo thứ tự, giữ nguyên chữ Unicode. Tên file là slug của tên app: chữ thường, ký tự ngoài `a-z0-9` thành `-`.
+- Câu trả lời của import có `permission_keys: []`. Site lấy từ mục `site` của DSL.
+
+## Replay vào HCC-BE
+
+`11/11` cho mỗi lần ghi. Ở Dify, plugin `langgenius/openai_api_compatible` được cài từ marketplace (setup của bộ đối chiếu). Daemon dev của HCC-BE lại ghi nó là `package`, vì gói được chép từ Dify sang. Trước khi replay, đặt lại nguồn cài cho khớp:
+
+```sh
+docker exec -i hcc-dev-postgres-1 psql -U postgres -d dify_plugin -c \
+  "update plugin_installations set source='marketplace' where plugin_unique_identifier like 'langgenius/%' and source='package'"
+```
+
+Chỉ đổi dữ liệu dev. Code vẫn ghi dạng dependency theo đúng nguồn cài, nên `bin/parity reset-plugins` (cài lại bằng gói) sẽ làm lệch bước này lần nữa.

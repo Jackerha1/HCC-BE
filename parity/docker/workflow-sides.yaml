@@ -1,0 +1,17 @@
+# Compose override for Dify's stack, applied by `parity sides up` only (recording or replaying into
+# Dify): routes the workflow traffic of Dify's backend through the recorder side ports.
+#   api, worker   CODE_EXECUTION_ENDPOINT -> recorder :5017 (`api->sandbox`), which forwards to the
+#                 sandbox through the parity bridge (127.0.0.1:15194 -> sandbox:8194)
+#   ssrf_proxy    may reach host.docker.internal, where the recorder's `node->http` port (5018) and the
+#                 fake HTTP server behind it (fake-http/server.py) run, and the external knowledge server
+# Dify's own files stay untouched; `parity sides down` recreates the same containers without this file.
+services:
+  api:
+    environment:
+      CODE_EXECUTION_ENDPOINT: http://host.docker.internal:5017
+  worker:
+    environment:
+      CODE_EXECUTION_ENDPOINT: http://host.docker.internal:5017
+  ssrf_proxy:
+    environment:
+      SSRF_PROXY_ALLOW_PRIVATE_DOMAINS: host.docker.internal

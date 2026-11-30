@@ -142,6 +142,12 @@ assign:
   - {surface: job, file: '^tasks/(document_indexing_sync_task|sync_website_document_indexing_task)\.py$', module: datasource, phase: 8}
   - {surface: job, file: '(dataset|document|segment|index|notion|website|embedding|qa_|batch_import|child_chunk|metadata|vdb)', module: datasets, phase: 4}
   - {surface: job, file: '^tasks/app_generate/', module: apps, phase: 6}
+  # workflow jobs owned by a later feature: the async queue that runs trigger and webhook workflows and
+  # resumes paused runs, and the workflow schedules (phase 7); workflow run archives (phase 9)
+  - {surface: job, path: '^resume_workflow_execution$', module: human-input, phase: 7}
+  - {surface: job, file: '^tasks/async_workflow_tasks\.py$', module: triggers, phase: 7}
+  - {surface: job, file: '^(schedule/workflow_schedule_task|tasks/workflow_schedule_tasks)\.py$', module: triggers, phase: 7}
+  - {surface: job, file: '^tasks/workflow_run_archive_', module: workflow-run-archive, phase: 9}
   - {surface: job, file: 'workflow', module: workflows, phase: 5}
   - {surface: job, file: '(app|conversation|message|end_user)', module: apps, phase: 6}
   - {surface: job, file: '(account|workspace|tenant|member|mail)', module: workspace, phase: 2}

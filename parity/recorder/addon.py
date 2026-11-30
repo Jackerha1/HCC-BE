@@ -19,10 +19,15 @@ Control endpoints answered by the addon itself on the client port (never forward
     POST /__parity__/capture {"on": true|false}  replay: collect side traffic instead of recording
     POST /__parity__/inflight {"seq": N, "attempt": K} | {"seq": null}
          replay: the client exchange now in flight; clearing it returns its side exchanges
+    POST /__parity__/collect {"seq": N, "attempt": K}
+         replay: the side exchanges of a background (async) client exchange, which is no longer the
+         one in flight once the flow has moved on to the next request
 Per-request headers (stripped before forwarding):
     X-Parity-Step: <name>   groups requests into named steps of the flow
     X-Parity-Poll: 1        marks a status poll; replay repeats it until the final state matches
     X-Parity-Actor: <name>  a second user in the same flow (own cookie jar at replay), e.g. an invitee
+    X-Parity-Async: <name>  sent in the background (a long run the flow acts on while it runs)
+    X-Parity-Wait: <name>   sent once the background request <name> has delivered its first event
 Without an active recording, set PARITY_FLOW (and optionally PARITY_RECORDING) to record a manual
 browser session; otherwise traffic passes through unrecorded.
 
@@ -142,6 +147,14 @@ class ParityRecorder:
             self.inflight = None
             self.next_side = 1
             payload = {"result": "capture", "on": self.capture is not None}
+        elif action == "collect":
+            key = (body["seq"], body.get("attempt", 1))
+            sides = []
+            if self.capture is not None:
+                await self._settle(key)
+                sides = [s for s in self.capture if (s["parent"], s["attempt"]) == key]
+                self.capture = [s for s in self.capture if (s["parent"], s["attempt"]) != key]
+            payload = {"result": "collected", "sides": sides}
         elif action == "inflight":
             if body.get("seq") is None:
                 done = self.inflight
@@ -190,6 +203,8 @@ class ParityRecorder:
             "step": headers.get("X-Parity-Step", ""),
             "actor": headers.get("X-Parity-Actor", ""),
             "poll": headers.get("X-Parity-Poll", "") == "1",
+            "async": headers.get("X-Parity-Async", ""),
+            "wait": headers.get("X-Parity-Wait", ""),
             "started": time.time(),
             "gap_ms": round((time.time() - self.active.last_end) * 1000) if self.active.last_end else 0,
         }
@@ -264,6 +279,8 @@ class ParityRecorder:
             "step": info["step"],
             "poll": info["poll"],
             "actor": info["actor"],
+            **({"async": info["async"]} if info["async"] else {}),
+            **({"wait": info["wait"]} if info["wait"] else {}),
             "elapsed_ms": round((time.time() - info["started"]) * 1000),
             "gap_ms": info["gap_ms"],
             **self._message(flow.request, resp, body),

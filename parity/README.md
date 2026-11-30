@@ -125,6 +125,38 @@ bin/parity replay h-plugins,i-model-providers,j-plugin-invoke --target http://lo
     --route /e/=http://localhost:5013 --mark-phase 3
 ```
 
+## Workflow: sandbox, HTTP giả, request chạy nền (Phase 5)
+
+Recorder có thêm 2 cổng phụ:
+- `5017` (`api->sandbox`): backend gửi chương trình của node code và template tới dify-sandbox. Hồ sơ dify trỏ tới `localhost:15194` (bridge vào `sandbox:8194` của Dify), hồ sơ hcc trỏ tới `localhost:8194`.
+- `5018` (`node->http`): node http-request gọi máy chủ giả `fake-http/server.py` (`bin/parity up fake-http`, cổng 8093).
+
+Khi ghi vào Dify, `bin/parity sides up` thêm `docker/workflow-sides.yaml`: api và worker gọi sandbox qua recorder, ssrf_proxy cho phép `host.docker.internal`.
+
+Driver dùng thêm 3 công cụ:
+- `c.start_async(name, ...)` gửi một request chạy nền (một lượt chạy dài), có header `X-Parity-Async`.
+- `c.request(..., wait=name)` chỉ gửi sau khi request nền đó đã trả sự kiện đầu tiên. Replay làm đúng như vậy, nên lệnh dừng tới khi lượt chạy còn đang chạy.
+- `PARITY_DUMP=<seq>,...` khi replay: ghi `dump-<luồng>-<seq>.json` (bản ghi và bản thật đã chuẩn hóa) vào thư mục báo cáo.
+
+Luật so mới:
+- `sse_unordered_requests`: các sự kiện SSE ở giữa so như tập hợp, chỉ ở những bước có nhánh song song.
+- `side_optional` theo bước.
+- Biến `sandboxfile` và `boundary`.
+
+Quy trình Phase 5:
+
+```sh
+# Dify đang chạy
+bin/parity up recorder && bin/parity up model-proxy && bin/parity up fake-http && bin/parity sides up
+bin/parity record q-workflow-nodes --recording rec-1   # tương tự r-chatflow-runtime, s-workflow-management; mỗi luồng 2 lần
+bin/parity replay q-workflow-nodes,r-chatflow-runtime,s-workflow-management   # tự replay vào Dify phải đạt 100%
+bin/parity sides down
+# tắt Dify, bật HCC-BE (postgres, redis, minio, weaviate, sandbox, plugin_daemon, ssrf_proxy), rồi:
+bin/parity up recorder --profile hcc && bin/parity up model-proxy --mode replay && bin/parity up fake-http
+bin/parity replay q-workflow-nodes,r-chatflow-runtime,s-workflow-management,d-dsl-export-import --target http://localhost:8000 --host localhost
+bin/parity replay j-plugin-invoke --target http://localhost:8000 --host localhost --route /e/=http://localhost:5013
+```
+
 ## Kiểm kê (ma trận đối chiếu)
 
 - `inventory/extract-routes.py`:

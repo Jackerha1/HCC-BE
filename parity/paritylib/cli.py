@@ -22,25 +22,33 @@ ROOT = config.ROOT
 DRIVERS = ROOT / "drivers"
 FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-import", "e-foundation", "f-isolation",
          "h-plugins", "i-model-providers", "j-plugin-invoke", "k-knowledge-crud", "l-knowledge-hierarchical", "m-knowledge-retrieval",
-         "n-knowledge-service-api", "o-external-knowledge", "p-knowledge-extras"]
+         "n-knowledge-service-api", "o-external-knowledge", "p-knowledge-extras", "q-workflow-nodes", "r-chatflow-runtime",
+         "s-workflow-management"]
 EXTRA_FLOWS = ["z-smoke-public", "g-root-endpoints"]  # not part of `all`: checks the harness itself without credentials
-RECORDER_PORT, PROXY_PORT, EXTERNAL_KB_PORT = 8090, 8091, 8092
+RECORDER_PORT, PROXY_PORT, EXTERNAL_KB_PORT, FAKE_HTTP_PORT = 8090, 8091, 8092, 8093
 # Side ports of the recorder: the backend calls the plugin daemon through 5012, the daemon calls the
-# backend's inner API through 5011, and a plugin sends files to the backend's /files URL through 5016
-# (see recorder/addon.py and `parity sides`).
-SIDE_PORTS = {"api->daemon": 5012, "daemon->api": 5011, "plugin->api": 5016}
-# Where each recorder port forwards to. Dify's api and plugin_daemon ports are not published, so
-# for Dify a bridge container (parity-bridge, `parity sides up`) exposes them on 15002 and 15001.
+# backend's inner API through 5011, a plugin sends files to the backend's /files URL through 5016,
+# the backend runs code in the sandbox through 5017 and the http-request node calls the fake HTTP
+# server through 5018 (see recorder/addon.py and `parity sides`).
+SIDE_PORTS = {"api->daemon": 5012, "daemon->api": 5011, "plugin->api": 5016, "api->sandbox": 5017, "node->http": 5018}
+# Where each recorder port forwards to. Dify's api, plugin_daemon and sandbox ports are not published,
+# so for Dify a bridge container (parity-bridge, `parity sides up`) exposes them on 15001, 15002, 15194.
 PROFILES = {
     "dify": {"client": "http://localhost:80", "api->daemon": "http://localhost:15002", "daemon->api": "http://localhost:15001",
-             "plugin->api": "http://localhost:80"},
+             "plugin->api": "http://localhost:80", "api->sandbox": "http://localhost:15194",
+             "node->http": f"http://localhost:{FAKE_HTTP_PORT}"},
     "hcc": {"client": "http://localhost:8000", "api->daemon": "http://localhost:5013", "daemon->api": "http://localhost:8000",
-            "plugin->api": "http://localhost:8000"},
+            "plugin->api": "http://localhost:8000", "api->sandbox": "http://localhost:8194",
+            "node->http": f"http://localhost:{FAKE_HTTP_PORT}"},
 }
 BRIDGE = {"name": "parity-bridge", "image": "alpine/socat:1.8.0.3", "network": "docker_default",
-          "ports": {15002: "plugin_daemon:5002", 15001: "api:5001"}}
+          "ports": {15002: "plugin_daemon:5002", 15001: "api:5001", 15194: "sandbox:8194"},
+          "extra_networks": ["docker_ssrf_proxy_network"]}  # the sandbox is only on Dify's SSRF proxy network
+# Compose override `sides up` adds: Dify's backend runs code through the recorder and its SSRF proxy may
+# reach the host (recorder node->http port, fake HTTP server, external knowledge server).
+SIDES_OVERRIDE = ROOT / "docker" / "workflow-sides.yaml"
 DIFY_DOCKER = ROOT.parents[1] / "dify" / "docker"
-DIFY_ROUTED = ["api", "worker", "plugin_daemon"]  # containers whose daemon/inner API address `sides up` changes
+DIFY_ROUTED = ["api", "worker", "plugin_daemon", "ssrf_proxy"]  # containers whose addresses `sides up` changes
 
 
 def _recorder_cmd(args):
@@ -57,8 +65,9 @@ SERVICES = {
                                  "--upstream", args.upstream],
     "recorder": _recorder_cmd,
     "external-kb": lambda args: [sys.executable, str(ROOT / "external-kb" / "server.py"), "--port", str(EXTERNAL_KB_PORT)],
+    "fake-http": lambda args: [sys.executable, str(ROOT / "fake-http" / "server.py"), "--port", str(FAKE_HTTP_PORT)],
 }
-PORTS = {"model-proxy": PROXY_PORT, "recorder": RECORDER_PORT, "external-kb": EXTERNAL_KB_PORT}
+PORTS = {"model-proxy": PROXY_PORT, "recorder": RECORDER_PORT, "external-kb": EXTERNAL_KB_PORT, "fake-http": FAKE_HTTP_PORT}
 
 
 @dataclass
@@ -142,12 +151,14 @@ def cmd_down(args):
 
 
 def cmd_sides(args):
-    """Route Dify's backend <-> plugin daemon traffic through the recorder side ports, or back.
+    """Route Dify's backend <-> plugin daemon and backend -> sandbox traffic through the recorder side
+    ports, and let the SSRF proxy reach the host, or undo it.
 
-    Only the two addresses change, through the variables Dify's compose files read
-    (PLUGIN_DAEMON_URL for api and worker, PLUGIN_DIFY_INNER_API_URL for the daemon); they are
-    set for this one `docker compose up`, no Dify file is edited. `down` recreates the same
-    containers without them, which restores Dify's own configuration."""
+    The daemon addresses change through the variables Dify's compose files read (PLUGIN_DAEMON_URL
+    for api and worker, PLUGIN_DIFY_INNER_API_URL for the daemon), set for this one `docker compose
+    up`; the sandbox address and the SSRF allowance come from the override docker/workflow-sides.yaml.
+    No Dify file is edited. `down` recreates the same containers without them, which restores Dify's
+    own configuration."""
     env = {k: v for k, v in os.environ.items() if k not in ("PLUGIN_DAEMON_URL", "PLUGIN_DIFY_INNER_API_URL")}
     if args.action == "up":
         if subprocess.run(["docker", "inspect", BRIDGE["name"]], capture_output=True).returncode != 0:
@@ -155,10 +166,13 @@ def cmd_sides(args):
             publish = [x for port in BRIDGE["ports"] for x in ("-p", f"127.0.0.1:{port}:{port}")]
             subprocess.run(["docker", "run", "-d", "--name", BRIDGE["name"], "--network", BRIDGE["network"], *publish,
                             "--entrypoint", "sh", BRIDGE["image"], "-c", f"{listeners} & wait"], check=True, stdout=subprocess.DEVNULL)
+            for network in BRIDGE["extra_networks"]:
+                subprocess.run(["docker", "network", "connect", network, BRIDGE["name"]], check=True)
             print(f"bridge {BRIDGE['name']}: " + ", ".join(f"127.0.0.1:{p} -> {d}" for p, d in BRIDGE["ports"].items()))
         env["PLUGIN_DAEMON_URL"] = f"http://host.docker.internal:{SIDE_PORTS['api->daemon']}"
         env["PLUGIN_DIFY_INNER_API_URL"] = f"http://host.docker.internal:{SIDE_PORTS['daemon->api']}"
-    subprocess.run(["docker", "compose", "up", "-d", "--no-deps", *DIFY_ROUTED], cwd=DIFY_DOCKER, env=env, check=True)
+    files = ["-f", "docker-compose.yaml"] + (["-f", str(SIDES_OVERRIDE)] if args.action == "up" else [])
+    subprocess.run(["docker", "compose", *files, "up", "-d", "--no-deps", *DIFY_ROUTED], cwd=DIFY_DOCKER, env=env, check=True)
     for _ in range(120):  # the worker has no healthcheck, so `--wait` cannot be used; wait for the api
         state = subprocess.run(["docker", "inspect", "-f", "{{.State.Health.Status}}", "docker-api-1"],
                                capture_output=True, text=True).stdout.strip()
@@ -169,10 +183,10 @@ def cmd_sides(args):
         raise SystemExit("docker-api-1 did not become healthy")
     if args.action == "down":
         subprocess.run(["docker", "rm", "-f", BRIDGE["name"]], capture_output=True)
-        print("Dify's api, worker and plugin_daemon use their own addresses again; bridge removed")
+        print("Dify's api, worker, plugin_daemon and ssrf_proxy use their own configuration again; bridge removed")
     else:
-        print(f"Dify's api and worker call the daemon via :{SIDE_PORTS['api->daemon']}, the daemon calls the inner API via "
-              f":{SIDE_PORTS['daemon->api']}; start the recorder (`parity up recorder`) before using Dify")
+        print(f"Dify's api and worker call the daemon via :{SIDE_PORTS['api->daemon']} and the sandbox via :{SIDE_PORTS['api->sandbox']}, "
+              f"the daemon calls the inner API via :{SIDE_PORTS['daemon->api']}; start the recorder (`parity up recorder`) before using Dify")
 
 
 def cmd_proxy_mode(args):
@@ -414,6 +428,8 @@ STATE_TABLES = [
     "account_plugin_permissions", "tenant_plugin_auto_upgrade_strategies", "providers", "provider_models", "provider_credentials",
     "provider_model_credentials", "provider_model_settings", "load_balancing_model_configs", "tenant_default_models",
     "tenant_preferred_model_providers", "provider_orders", "tenant_credit_pools",
+    # Phase 5: the workflows, web app and model configuration of the apps flows export (the proxy chatflow)
+    "workflows", "workflow_version_counters", "sites", "app_model_configs", "app_dataset_joins",
 ]
 # Stored files the replay target needs: uploads, and each workspace's private key (credentials are
 # encrypted with the workspace key pair, whose public half is a column of `tenants`).
@@ -491,8 +507,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="parity")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("up", help="start model-proxy (8091) and recorder (8090) in the background")
-    p.add_argument("services", nargs="*", help="model-proxy and/or recorder (default: both)")
+    p = sub.add_parser("up", help="start model-proxy (8091), recorder (8090), external-kb (8092), fake-http (8093) in the background")
+    p.add_argument("services", nargs="*", help="model-proxy, recorder, external-kb, fake-http (default: all)")
     p.add_argument("--mode", default="record", choices=["record", "replay", "passthrough"])
     p.add_argument("--upstream", default="https://openrouter.ai/api/v1")
     p.set_defaults(func=cmd_up)

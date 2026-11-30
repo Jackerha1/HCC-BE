@@ -13,6 +13,7 @@ import json
 import re
 import runpy
 import secrets
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -79,8 +80,23 @@ class Bindings:
                 value = value.replace(recorded, table[recorded])
         return value
 
+    def _raw_learned(self) -> dict:
+        """Raw recorded value -> target value, for values the recorder redacted where they appeared
+        under a sensitive key (a form token in an SSE event) but kept raw elsewhere (the same token in
+        a later request path). Only long values, so no short string is replaced by accident."""
+        cached = getattr(self, "_raw_cache", None)
+        if cached is None or cached[0] != len(self.map):
+            cached = (len(self.map), {raw: self.map[placeholder] for placeholder, raw in self.vault.items()
+                                      if placeholder in self.map and isinstance(raw, str) and len(raw) >= 16})
+            self._raw_cache = cached
+        return cached[1]
+
     def apply(self, value):
         if isinstance(value, str):
+            # Raw recorded values first, on the recorded text only: run after the translation below it
+            # could rewrite a value that translation had just produced (a signed URL's query in e rec-2).
+            if self.vault and (raw := self._raw_learned()):
+                value = self._replace(value, raw)
             value = self._replace(value, self.map)
             if self.vault and "{{secret:h:" in value:
                 value = self._replace(self._replace(value, self.vault), self.map)
@@ -122,9 +138,39 @@ class Bindings:
         elif isinstance(recorded, str) and isinstance(actual, str) and recorded != actual:
             self._learn_text(recorded, actual)
 
+    def learn_events(self, recorded: list, actual: list):
+        """SSE events: pair each recorded event with the next actual event of the same kind (event
+        name, node id), in order, then learn inside the pair. Events hold no scalar at the top level,
+        so the content alignment of learn() cannot pair them."""
+
+        def key(event):
+            data = event.get("data") if isinstance(event, dict) and isinstance(event.get("data"), dict) else {}
+            inner = data.get("data") if isinstance(data.get("data"), dict) else {}
+            return data.get("event"), inner.get("node_id")
+
+        pool = list(actual or [])
+        for event in recorded or []:
+            wanted = key(event)
+            for index, candidate in enumerate(pool):
+                if key(candidate) == wanted:
+                    self.learn(event.get("data"), candidate.get("data"))
+                    del pool[index]
+                    break
+
+    def learn_body(self, recorded: dict, actual: dict):
+        if recorded.get("kind") == "sse" and actual.get("kind") == "sse":
+            self.learn_events(recorded.get("events"), actual.get("events"))
+        else:
+            self.learn(recorded.get("value", recorded.get("events")), actual.get("value", actual.get("events")))
+
     def _learn_text(self, recorded: str, actual: str):
         # Translate what is already known (run nonce, learned ids, secrets) first, so the literal
         # parts of the recorded string line up with the actual one; unknown values stay as they were.
+        if PLACEHOLDER.fullmatch(recorded):
+            # A redacted value on its own (a form token under a sensitive key): bind the placeholder to
+            # the target's value. apply() would put the recorded raw value back from the vault first.
+            self.add(recorded, actual)
+            return
         recorded = self.apply(recorded)
         pieces, variables, last = [], [], 0
         for match in self.var_re.finditer(recorded):
@@ -331,12 +377,17 @@ class Replayer:
 
     def _optional_side(self, step: str, side) -> bool:
         line = f"{side['request']['method']} {side['request']['path']}"
-        return any(rule.get("step") in ("", step) and fnmatch.fnmatchcase(line, rule["request"]) for rule in self.rules["side_optional"])
+        return any((rule.get("step") or "") in ("", step) or fnmatch.fnmatchcase(step, rule["step"])
+                   for rule in self.rules["side_optional"] if fnmatch.fnmatchcase(line, rule["request"]))
 
-    def _compare_sides(self, seq: int, step: str, actual: list) -> list:
+    def _compare_sides(self, seq: int, step: str, actual: list, unordered: bool = False) -> list:
         recorded = sorted((s for s in self.sides if s["parent"] == seq and s.get("attempt", 1) == 1
                            and not self._optional_side(step, s)), key=_side_key)
         actual = sorted((s for s in actual if not self._optional_side(step, s)), key=_side_key)
+        if unordered:
+            # Parallel branches call the sandbox (or the daemon) in any order: pair each recorded call
+            # with the actual call whose normalised content is the same, as far as there is one.
+            recorded, actual = self._pair_sides(recorded, actual)
         diffs = []
         if len(recorded) != len(actual):
             diffs.append(("sides.count", [" ".join(_side_key(s)) for s in recorded], [" ".join(_side_key(s)) for s in actual]))
@@ -349,6 +400,29 @@ class Replayer:
         for rec in recorded[len(actual):]:
             self._side_checks.append((rec["direction"], rec["request"]["method"], rec["request"]["path"], False))
         return diffs
+
+    def _dump(self, exchange, redacted):
+        """PARITY_DUMP=<seq>,<seq>: write the target's answer of those exchanges next to the reports (debugging)."""
+        import os
+
+        wanted = {x for x in os.environ.get("PARITY_DUMP", "").split(",") if x}
+        if str(exchange["seq"]) in wanted:
+            out = config.REPORTS / f"dump-{self.flow}-{exchange['seq']}.json"
+            out.write_text(json.dumps({"recorded": exchange["response"], "actual": redacted}, ensure_ascii=False, indent=1))
+
+    def _pair_sides(self, recorded: list, actual: list) -> tuple[list, list]:
+        def content(side, canon):
+            return json.dumps(normalize_side(side, copy.deepcopy(canon), self.rules), sort_keys=True, ensure_ascii=False)
+
+        free = list(actual)
+        ordered = []
+        for side in recorded:
+            want = content(side, self.canon_rec)
+            match = next((i for i, other in enumerate(free) if content(other, self.canon_act) == want), None)
+            ordered.append(free.pop(match) if match is not None else None)
+        rest = iter(free)
+        ordered = [item if item is not None else next(rest, None) for item in ordered]
+        return recorded, [item for item in ordered if item is not None] + list(rest)
 
     def _client(self, actor: str) -> httpx.Client:
         """One cookie jar per actor, as in the recording."""
@@ -377,7 +451,7 @@ class Replayer:
         if group:
             yield group
 
-    def _send(self, exchange):
+    def _send(self, exchange, stream=False):
         req = exchange["request"]
         client = self._client(exchange.get("actor", ""))
         path = self.bindings.apply(req["path"])
@@ -404,7 +478,70 @@ class Replayer:
             if path.startswith(prefix):
                 path = base.rstrip("/") + path
                 break
+        if stream:
+            return client.build_request(req["method"], path, params=params, headers=headers, **payload), client
         return client.request(req["method"], path, params=params, headers=headers, **payload)
+
+    # ------------------------------------------------------------ background (async) exchanges
+    def _start_async(self, exchange) -> dict:
+        """Send a request recorded with X-Parity-Async in a background thread. The first SSE event is
+        learned as soon as it arrives (it carries the task id a later stop request uses), then
+        `first` is set; the response is compared when the run is joined."""
+        run = {"exchange": exchange, "first": threading.Event(), "chunks": [], "resp": None, "error": ""}
+        recorded = (exchange["response"]["body"].get("events") or [])
+        if self.recorder:
+            self._control("inflight", {"seq": exchange["seq"], "attempt": 1})
+
+        def work():
+            try:
+                request, client = self._send(exchange, stream=True)
+                resp = client.send(request, stream=True)
+                run["resp"] = resp
+                buffer = b""
+                wanted = next((e for e in recorded if isinstance(e.get("data"), dict)), None)
+                for chunk in resp.iter_raw():
+                    run["chunks"].append(chunk)
+                    buffer += chunk
+                    if run["first"].is_set() or b"\n\n" not in buffer:
+                        continue
+                    # The first event with data (keep-alive pings carry none) holds the task id.
+                    complete = buffer[:buffer.rfind(b"\n\n")].decode("utf-8", "replace")
+                    events = [e for e in fixtures.parse_sse(complete) if isinstance(e.get("data"), dict)]
+                    if events or wanted is None:
+                        if events and wanted is not None:
+                            self.bindings.learn(wanted.get("data"), events[0].get("data"))
+                        run["first"].set()
+                resp.close()
+            except Exception as exc:  # noqa: BLE001 - reported when joined
+                run["error"] = f"{type(exc).__name__}: {exc}"
+            finally:
+                run["first"].set()
+
+        run["thread"] = threading.Thread(target=work, daemon=True)
+        run["thread"].start()
+        return run
+
+    def _join_async(self, run) -> "ExchangeResult":
+        final = run["exchange"]
+        req = final["request"]
+        result = ExchangeResult(final["seq"], final.get("step", ""), req["method"], req["path"], final["response"]["status"], None, False)
+        run["thread"].join(self.poll_timeout)
+        if run["thread"].is_alive() or run["error"] or run["resp"] is None:
+            result.error = run["error"] or "background request did not finish"
+            return result
+        resp = run["resp"]
+        built = httpx.Response(resp.status_code, headers=resp.headers, content=b"".join(run["chunks"]))
+        raw_body, redacted = _capture(built, self.redactor)
+        result.actual_status = resp.status_code
+        if resp.status_code == final["response"]["status"]:
+            self.bindings.learn_body(final["response"]["body"], raw_body)
+        result.diffs = self._compare(final, redacted)
+        if self.recorder:
+            sides = self._control("collect", {"seq": final["seq"], "attempt": 1})["sides"]
+            result.diffs += self._compare_sides(final["seq"], final.get("step", ""), sides)
+            result.sides = list(self._side_checks)
+        result.ok = not result.diffs
+        return result
 
     @staticmethod
     def _cookie_values(set_cookies):
@@ -452,8 +589,21 @@ class Replayer:
         if self.recorder:
             self._control("capture", {"on": True})
         after_state = False
+        background: dict[str, dict] = {}  # async name -> run in flight
+
+        def join(step=None):
+            for name in [n for n, r in background.items() if step is None or r["exchange"].get("step", "") != step]:
+                results.append(self._join_async(background.pop(name)))
+
         for group in self._groups():
             final = group[-1]
+            join(final.get("step", ""))  # a background run is joined once the flow has left its step
+            if final.get("type") == "exchange" and final.get("async"):
+                time.sleep(min(final.get("gap_ms", 0) / 1000, MAX_GAP))
+                background[final["async"]] = self._start_async(final)
+                continue
+            if final.get("wait") in background:
+                background[final["wait"]]["first"].wait(60)
             if final.get("type") == "state":
                 results.append(self._check_state(final))
                 after_state = True
@@ -496,16 +646,17 @@ class Replayer:
                 # Learn ids only from a response of the recorded kind: an error body cannot be paired
                 # with a success body without binding unrelated values.
                 if resp.status_code == final["response"]["status"]:
-                    self.bindings.learn(final["response"]["body"].get("value", final["response"]["body"].get("events")),
-                                        raw_body.get("value", raw_body.get("events")))
+                    self.bindings.learn_body(final["response"]["body"], raw_body)
                     for name in ("location",):
                         if name in final["response"]["headers"] and name in redacted["headers"]:
                             self.bindings.learn(final["response"]["headers"][name], redacted["headers"][name])
                     self._learn_cookies(final, resp)
                 self._track_csrf(final)
                 result.diffs = self._compare(final, redacted)
+                self._dump(final, redacted)
                 if self.recorder:
-                    result.diffs += self._compare_sides(final["seq"], final.get("step", ""), sides)
+                    unordered = self._rules_for(final).get("sse_unordered", False)
+                    result.diffs += self._compare_sides(final["seq"], final.get("step", ""), sides, unordered)
                     result.sides = list(self._side_checks)
                 result.ok = not result.diffs
             except Exception as exc:  # noqa: BLE001 - reported per exchange
@@ -524,6 +675,8 @@ class Replayer:
                     results.append(ExchangeResult(rest["seq"], rest.get("step", ""), rest["request"]["method"], rest["request"]["path"],
                                                   rest["response"]["status"], None, False, error=f"skipped: replay stopped after #{final['seq']}"))
                 break
+        join()
+        results.sort(key=lambda r: r.seq)
         for client in self.clients.values():
             client.close()
         if self.recorder:

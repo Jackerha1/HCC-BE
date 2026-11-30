@@ -59,8 +59,8 @@ config-e32116993e,config,setting,ANNOTATION_IMPORT_RATE_LIMIT_PER_HOUR,foundatio
 config-ac2ff4d0f5,config,setting,ANNOTATION_IMPORT_RATE_LIMIT_PER_MINUTE,foundation-config,2,,parity-pass,no
 config-30223a2470,config,setting,API_COMPRESSION_ENABLED,foundation-config,2,,parity-pass,no
 config-3ac82ffbfa,config,setting,API_TOKEN_LAST_USED_UPDATE_INTERVAL,platform-extras,9,,not-started,no
-config-8b09016b42,config,setting,API_WORKFLOW_NODE_EXECUTION_REPOSITORY,workflows,5,,not-started,no
-config-ac9a3f323d,config,setting,API_WORKFLOW_RUN_REPOSITORY,workflows,5,,not-started,no
+config-8b09016b42,config,setting,API_WORKFLOW_NODE_EXECUTION_REPOSITORY,workflows,5,,parity-pass,no
+config-ac9a3f323d,config,setting,API_WORKFLOW_RUN_REPOSITORY,workflows,5,,parity-pass,no
 config-a492574fca,config,setting,APOLLO_APP_ID,foundation-config,2,,untestable,no
 config-aad22bd900,config,setting,APOLLO_CLUSTER,foundation-config,2,,untestable,no
 config-f87ddf51a0,config,setting,APOLLO_CONFIG_URL,foundation-config,2,,untestable,no
@@ -79,7 +79,7 @@ config-c7dde32c55,config,setting,ARCHIVE_STORAGE_ENDPOINT,platform-extras,9,,not
 config-e9cd962add,config,setting,ARCHIVE_STORAGE_EXPORT_BUCKET,platform-extras,9,,not-started,no
 config-ee6fb34c22,config,setting,ARCHIVE_STORAGE_REGION,platform-extras,9,,not-started,no
 config-38e1bc0386,config,setting,ARCHIVE_STORAGE_SECRET_KEY,platform-extras,9,,not-started,no
-config-1c02def0ba,config,setting,ASYNC_WORKFLOW_SCHEDULER_GRANULARITY,workflows,5,,not-started,no
+config-1c02def0ba,config,setting,ASYNC_WORKFLOW_SCHEDULER_GRANULARITY,workflows,5,,in-progress,no
 config-d9a42be392,config,setting,ATTACHMENT_IMAGE_DOWNLOAD_TIMEOUT,foundation-config,2,,parity-pass,no
 config-d3ac73dfde,config,setting,ATTACHMENT_IMAGE_FILE_SIZE_LIMIT,foundation-config,2,,parity-pass,no
 config-6921ef20af,config,setting,AZURE_BLOB_ACCOUNT_KEY,foundation-config,2,,untestable,no
@@ -153,31 +153,31 @@ config-cadf4904a3,config,setting,CLICKZETTA_VOLUME_USERNAME,foundation-config,2,
 config-a46e83ad38,config,setting,CLICKZETTA_VOLUME_VCLUSTER,foundation-config,2,,in-progress,no
 config-faefa9d390,config,setting,CLICKZETTA_VOLUME_WORKSPACE,foundation-config,2,,in-progress,no
 config-b7719b564b,config,setting,CLICKZETTA_WORKSPACE,vdb,,,out-of-scope,no
-config-875aac52f4,config,setting,CODE_EXECUTION_API_KEY,workflows,5,,not-started,no
-config-bd4c30aabc,config,setting,CODE_EXECUTION_CONNECT_TIMEOUT,workflows,5,,not-started,no
-config-b70d3ae7d1,config,setting,CODE_EXECUTION_ENDPOINT,workflows,5,,not-started,no
-config-d3c8c3cfec,config,setting,CODE_EXECUTION_POOL_KEEPALIVE_EXPIRY,workflows,5,,not-started,no
-config-a97444e332,config,setting,CODE_EXECUTION_POOL_MAX_CONNECTIONS,workflows,5,,not-started,no
-config-3284ddab50,config,setting,CODE_EXECUTION_POOL_MAX_KEEPALIVE_CONNECTIONS,workflows,5,,not-started,no
-config-ea094f9636,config,setting,CODE_EXECUTION_READ_TIMEOUT,workflows,5,,not-started,no
-config-b70d6e2878,config,setting,CODE_EXECUTION_SSL_VERIFY,workflows,5,,not-started,no
-config-067e69f81b,config,setting,CODE_EXECUTION_WRITE_TIMEOUT,workflows,5,,not-started,no
-config-e8dad44a96,config,setting,CODE_MAX_DEPTH,workflows,5,,not-started,no
-config-691e0e79a7,config,setting,CODE_MAX_NUMBER,workflows,5,,not-started,no
-config-69aac2f0e4,config,setting,CODE_MAX_NUMBER_ARRAY_LENGTH,workflows,5,,not-started,no
-config-b273c748d0,config,setting,CODE_MAX_OBJECT_ARRAY_LENGTH,workflows,5,,not-started,no
-config-ca49f69149,config,setting,CODE_MAX_PRECISION,workflows,5,,not-started,no
-config-e66627bfab,config,setting,CODE_MAX_STRING_ARRAY_LENGTH,workflows,5,,not-started,no
-config-67c5052077,config,setting,CODE_MAX_STRING_LENGTH,workflows,5,,not-started,no
-config-a5b36d313a,config,setting,CODE_MIN_NUMBER,workflows,5,,not-started,no
+config-875aac52f4,config,setting,CODE_EXECUTION_API_KEY,workflows,5,,parity-pass,no
+config-bd4c30aabc,config,setting,CODE_EXECUTION_CONNECT_TIMEOUT,workflows,5,,parity-pass,no
+config-b70d3ae7d1,config,setting,CODE_EXECUTION_ENDPOINT,workflows,5,,parity-pass,no
+config-d3c8c3cfec,config,setting,CODE_EXECUTION_POOL_KEEPALIVE_EXPIRY,workflows,5,,parity-pass,no
+config-a97444e332,config,setting,CODE_EXECUTION_POOL_MAX_CONNECTIONS,workflows,5,,parity-pass,no
+config-3284ddab50,config,setting,CODE_EXECUTION_POOL_MAX_KEEPALIVE_CONNECTIONS,workflows,5,,parity-pass,no
+config-ea094f9636,config,setting,CODE_EXECUTION_READ_TIMEOUT,workflows,5,,parity-pass,no
+config-b70d6e2878,config,setting,CODE_EXECUTION_SSL_VERIFY,workflows,5,,parity-pass,no
+config-067e69f81b,config,setting,CODE_EXECUTION_WRITE_TIMEOUT,workflows,5,,parity-pass,no
+config-e8dad44a96,config,setting,CODE_MAX_DEPTH,workflows,5,,parity-pass,no
+config-691e0e79a7,config,setting,CODE_MAX_NUMBER,workflows,5,,parity-pass,no
+config-69aac2f0e4,config,setting,CODE_MAX_NUMBER_ARRAY_LENGTH,workflows,5,,parity-pass,no
+config-b273c748d0,config,setting,CODE_MAX_OBJECT_ARRAY_LENGTH,workflows,5,,parity-pass,no
+config-ca49f69149,config,setting,CODE_MAX_PRECISION,workflows,5,,parity-pass,no
+config-e66627bfab,config,setting,CODE_MAX_STRING_ARRAY_LENGTH,workflows,5,,parity-pass,no
+config-67c5052077,config,setting,CODE_MAX_STRING_LENGTH,workflows,5,,parity-pass,no
+config-a5b36d313a,config,setting,CODE_MIN_NUMBER,workflows,5,,parity-pass,no
 config-a03aca8390,config,setting,COMMIT_SHA,foundation-config,2,,parity-pass,no
 config-77fd136a13,config,setting,CONSOLE_API_URL,plugins,3,,parity-pass,yes
 config-14451c6235,config,setting,CONSOLE_WEB_URL,plugins,3,,parity-pass,yes
 config-b736226ca3,config,setting,CONVERSATION_CLEANUP_BATCH_SIZE,platform-extras,9,,not-started,no
 config-281457e5ec,config,setting,CONVERSATION_CLEANUP_TASK_INTERVAL,platform-extras,9,,not-started,no
 config-daf0f0f2ec,config,setting,COOKIE_DOMAIN,foundation-config,2,,parity-pass,no
-config-5d54ed2612,config,setting,CORE_WORKFLOW_EXECUTION_REPOSITORY,workflows,5,,not-started,no
-config-6406c58171,config,setting,CORE_WORKFLOW_NODE_EXECUTION_REPOSITORY,workflows,5,,not-started,no
+config-5d54ed2612,config,setting,CORE_WORKFLOW_EXECUTION_REPOSITORY,workflows,5,,parity-pass,no
+config-6406c58171,config,setting,CORE_WORKFLOW_NODE_EXECUTION_REPOSITORY,workflows,5,,parity-pass,no
 config-8f4c390a0f,config,setting,COUCHBASE_BUCKET_NAME,vdb,,,out-of-scope,no
 config-eef31a9f16,config,setting,COUCHBASE_CONNECTION_STRING,vdb,,,out-of-scope,no
 config-c057969865,config,setting,COUCHBASE_PASSWORD,vdb,,,out-of-scope,no
@@ -288,7 +288,7 @@ config-8dee7b86fe,config,setting,GOOGLE_CLIENT_ID,foundation-config,2,,parity-pa
 config-c040793053,config,setting,GOOGLE_CLIENT_SECRET,foundation-config,2,,parity-pass,no
 config-3f946e6039,config,setting,GOOGLE_STORAGE_BUCKET_NAME,foundation-config,2,,untestable,no
 config-e92b49a0eb,config,setting,GOOGLE_STORAGE_SERVICE_ACCOUNT_JSON_BASE64,foundation-config,2,,untestable,no
-config-9993a75838,config,setting,GRAPH_ENGINE_MAX_WORKERS,workflows,5,,not-started,no
+config-9993a75838,config,setting,GRAPH_ENGINE_MAX_WORKERS,workflows,5,,parity-pass,no
 config-82b03f36a5,config,setting,HOLOGRES_ACCESS_KEY_ID,vdb,,,out-of-scope,no
 config-14386aad03,config,setting,HOLOGRES_ACCESS_KEY_SECRET,vdb,,,out-of-scope,no
 config-99c55854c7,config,setting,HOLOGRES_BASE_QUANTIZATION_TYPE,vdb,,,out-of-scope,no
@@ -451,8 +451,8 @@ config-feb4ee5bc7,config,setting,MATRIXONE_METRIC,vdb,,,out-of-scope,no
 config-548970d10b,config,setting,MATRIXONE_PASSWORD,vdb,,,out-of-scope,no
 config-0fc06013e9,config,setting,MATRIXONE_PORT,vdb,,,out-of-scope,no
 config-ee6ca70318,config,setting,MATRIXONE_USER,vdb,,,out-of-scope,no
-config-887c2f45db,config,setting,MAX_SUBMIT_COUNT,workflows,5,,not-started,no
-config-ddae02ad46,config,setting,MAX_VARIABLE_SIZE,workflows,5,,not-started,no
+config-887c2f45db,config,setting,MAX_SUBMIT_COUNT,workflows,5,,in-progress,no
+config-ddae02ad46,config,setting,MAX_VARIABLE_SIZE,workflows,5,,in-progress,no
 config-4733093c5a,config,setting,MILVUS_ANALYZER_PARAMS,vdb,,,out-of-scope,no
 config-7dbe13839f,config,setting,MILVUS_DATABASE,vdb,,,out-of-scope,no
 config-dc985c5b77,config,setting,MILVUS_ENABLE_HYBRID_SEARCH,vdb,,,out-of-scope,no
@@ -466,7 +466,7 @@ config-2dfb029827,config,setting,MILVUS_USER,vdb,,,out-of-scope,no
 config-9e8d71b61c,config,setting,MODEL_LB_ENABLED,models,3,,parity-pass,no
 config-40692b44fb,config,setting,MODERATION_BUFFER_SIZE,apps,6,,not-started,no
 config-84710d0247,config,setting,MODERATION_NON_STREAM_SEGMENT_SIZE,apps,6,,not-started,no
-config-1f7f9e6e41,config,setting,MULTIMODAL_SEND_FORMAT,workflows,5,,not-started,no
+config-1f7f9e6e41,config,setting,MULTIMODAL_SEND_FORMAT,workflows,5,,parity-pass,no
 config-7fffbb582e,config,setting,MYSCALE_DATABASE,vdb,,,out-of-scope,no
 config-b773371345,config,setting,MYSCALE_FTS_PARAMS,vdb,,,out-of-scope,no
 config-ea3f8728f7,config,setting,MYSCALE_HOST,vdb,,,out-of-scope,no
@@ -717,7 +717,7 @@ config-bbe8637c71,config,setting,TELEMETRY_ENDPOINT,tracing,9,,not-started,no
 config-f4736e1728,config,setting,TELEMETRY_FALLBACK_ENDPOINT,tracing,9,,not-started,no
 config-6b6dc02324,config,setting,TELEMETRY_HEARTBEAT_INTERVAL_MINUTES,tracing,9,,not-started,no
 config-285270281b,config,setting,TELEMETRY_TIMEOUT_SECONDS,tracing,9,,not-started,no
-config-550a052214,config,setting,TEMPLATE_TRANSFORM_MAX_LENGTH,workflows,5,,not-started,no
+config-550a052214,config,setting,TEMPLATE_TRANSFORM_MAX_LENGTH,workflows,5,,parity-pass,no
 config-41a1c8f059,config,setting,TENANT_ISOLATED_TASK_CONCURRENCY,apps,6,,not-started,no
 config-5425769704,config,setting,TENCENT_COS_BUCKET_NAME,foundation-config,2,,untestable,no
 config-9b7dee8ee5,config,setting,TENCENT_COS_CUSTOM_DOMAIN,foundation-config,2,,untestable,no
@@ -805,22 +805,22 @@ config-acbc6114ac,config,setting,WEBHOOK_REQUEST_BODY_MAX_SIZE,tools,7,,not-star
 config-85ad205dd1,config,setting,WEBSOCKET_MAX_HTTP_BUFFER_SIZE,foundation-config,2,,parity-pass,no
 config-04cdcfddbf,config,setting,WEB_FORM_SUBMIT_RATE_LIMIT_MAX_ATTEMPTS,foundation-config,2,,parity-pass,no
 config-251585d568,config,setting,WEB_FORM_SUBMIT_RATE_LIMIT_WINDOW_SECONDS,foundation-config,2,,parity-pass,no
-config-975fa02ea4,config,setting,WORKFLOW_CALL_MAX_DEPTH,workflows,5,,not-started,no
+config-975fa02ea4,config,setting,WORKFLOW_CALL_MAX_DEPTH,workflows,5,,in-progress,no
 config-bbf2bd42d4,config,setting,WORKFLOW_FILE_UPLOAD_LIMIT,foundation-config,2,,parity-pass,no
-config-b6acc1a074,config,setting,WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS,workflows,5,,not-started,no
-config-f63193e539,config,setting,WORKFLOW_LOG_CLEANUP_BATCH_SIZE,workflows,5,,not-started,no
-config-93806763e6,config,setting,WORKFLOW_LOG_CLEANUP_ENABLED,workflows,5,,not-started,no
-config-4860821f2a,config,setting,WORKFLOW_LOG_CLEANUP_SPECIFIC_WORKFLOW_IDS,workflows,5,,not-started,no
-config-d39eecdd86,config,setting,WORKFLOW_LOG_RETENTION_DAYS,workflows,5,,not-started,no
-config-11c5909cf9,config,setting,WORKFLOW_MAX_EXECUTION_STEPS,workflows,5,,not-started,no
-config-c28853cbaf,config,setting,WORKFLOW_MAX_EXECUTION_TIME,workflows,5,,not-started,no
-config-bfddfb5572,config,setting,WORKFLOW_NODE_EXECUTION_STORAGE,workflows,5,,not-started,no
+config-b6acc1a074,config,setting,WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS,workflows,5,,in-progress,no
+config-f63193e539,config,setting,WORKFLOW_LOG_CLEANUP_BATCH_SIZE,workflows,5,,parity-pass,no
+config-93806763e6,config,setting,WORKFLOW_LOG_CLEANUP_ENABLED,workflows,5,,parity-pass,no
+config-4860821f2a,config,setting,WORKFLOW_LOG_CLEANUP_SPECIFIC_WORKFLOW_IDS,workflows,5,,parity-pass,no
+config-d39eecdd86,config,setting,WORKFLOW_LOG_RETENTION_DAYS,workflows,5,,parity-pass,no
+config-11c5909cf9,config,setting,WORKFLOW_MAX_EXECUTION_STEPS,workflows,5,,parity-pass,no
+config-c28853cbaf,config,setting,WORKFLOW_MAX_EXECUTION_TIME,workflows,5,,parity-pass,no
+config-bfddfb5572,config,setting,WORKFLOW_NODE_EXECUTION_STORAGE,workflows,5,,parity-pass,no
 config-14bb778a7f,config,setting,WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK,platform-extras,9,,not-started,no
 config-b6b7dbae7a,config,setting,WORKFLOW_SCHEDULE_POLLER_BATCH_SIZE,platform-extras,9,,not-started,no
 config-260ead3e4f,config,setting,WORKFLOW_SCHEDULE_POLLER_INTERVAL,platform-extras,9,,not-started,no
-config-1bdabf6164,config,setting,WORKFLOW_VARIABLE_TRUNCATION_ARRAY_LENGTH,workflows,5,,not-started,no
-config-fe1ac090d3,config,setting,WORKFLOW_VARIABLE_TRUNCATION_MAX_SIZE,workflows,5,,not-started,no
-config-dcfef04ed2,config,setting,WORKFLOW_VARIABLE_TRUNCATION_STRING_LENGTH,workflows,5,,not-started,no
+config-1bdabf6164,config,setting,WORKFLOW_VARIABLE_TRUNCATION_ARRAY_LENGTH,workflows,5,,in-progress,no
+config-fe1ac090d3,config,setting,WORKFLOW_VARIABLE_TRUNCATION_MAX_SIZE,workflows,5,,in-progress,no
+config-dcfef04ed2,config,setting,WORKFLOW_VARIABLE_TRUNCATION_STRING_LENGTH,workflows,5,,in-progress,no
 config-9f0d1e755f,config,setting,inner_console_cors_allow_origins,foundation-config,2,,parity-pass,no
 config-d1704eb037,config,setting,inner_openapi_cors_allow_origins,foundation-config,2,,parity-pass,no
 config-354fa74e8f,config,setting,inner_openapi_known_client_ids,foundation-config,2,,parity-pass,no
@@ -1004,19 +1004,19 @@ http-186f6dfe1b,http,POST,/console/api/api-key-auth/data-source/binding,datasour
 http-db59bc5173,http,GET,/console/api/app-dsl-version,system,2,e-foundation,parity-pass,no
 http-688c7e74fe,http,GET,/console/api/app/prompt-templates,apps,6,,not-started,no
 http-ca5cfd4824,http,GET,/console/api/apps,apps,6,,not-started,no
-http-b68cbf5d53,http,POST,/console/api/apps,apps,6,,not-started,no
-http-924e43a661,http,DELETE,/console/api/apps/<uuid:app_id>,apps,6,c-chatflow d-dsl-export-import,not-started,no
-http-bb22be7e84,http,GET,/console/api/apps/<uuid:app_id>,apps,6,c-chatflow d-dsl-export-import,not-started,no
+http-b68cbf5d53,http,POST,/console/api/apps,apps,6,q-workflow-nodes r-chatflow-runtime s-workflow-management,not-started,no
+http-924e43a661,http,DELETE,/console/api/apps/<uuid:app_id>,apps,6,c-chatflow d-dsl-export-import q-workflow-nodes r-chatflow-runtime s-workflow-management,not-started,no
+http-bb22be7e84,http,GET,/console/api/apps/<uuid:app_id>,apps,6,c-chatflow d-dsl-export-import s-workflow-management,not-started,no
 http-c7433dfa60,http,PUT,/console/api/apps/<uuid:app_id>,apps,6,,not-started,no
-http-bb86bf7603,http,GET,/console/api/apps/<uuid:app_id>/advanced-chat/workflow-runs,workflows,5,,not-started,no
-http-d7cae6a513,http,GET,/console/api/apps/<uuid:app_id>/advanced-chat/workflow-runs/count,workflows,5,,not-started,no
+http-bb86bf7603,http,GET,/console/api/apps/<uuid:app_id>/advanced-chat/workflow-runs,workflows,5,r-chatflow-runtime,parity-pass,no
+http-d7cae6a513,http,GET,/console/api/apps/<uuid:app_id>/advanced-chat/workflow-runs/count,workflows,5,r-chatflow-runtime,parity-pass,no
 http-47db805d22,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/conversations/workspaces/retire,apps,6,,not-started,no
-http-24cb6b043b,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/human-input/nodes/<string:node_id>/form/preview,workflows,5,,not-started,no
-http-6d501a2505,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/human-input/nodes/<string:node_id>/form/run,workflows,5,,not-started,no
+http-24cb6b043b,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/human-input/nodes/<string:node_id>/form/preview,workflows,5,r-chatflow-runtime,parity-pass,no
+http-6d501a2505,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/human-input/nodes/<string:node_id>/form/run,workflows,5,r-chatflow-runtime,parity-pass,no
 http-cb24c2980b,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/human-input/nodes/<string:node_id>/message-template/test,human-input,7,,not-started,no
-http-bb016e78a9,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/iteration/nodes/<string:node_id>/run,workflows,5,,not-started,no
-http-811e34d7c2,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/loop/nodes/<string:node_id>/run,workflows,5,,not-started,no
-http-48ac61b110,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/run,workflows,5,,not-started,no
+http-bb016e78a9,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/iteration/nodes/<string:node_id>/run,workflows,5,r-chatflow-runtime,parity-pass,no
+http-811e34d7c2,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/loop/nodes/<string:node_id>/run,workflows,5,r-chatflow-runtime,parity-pass,no
+http-48ac61b110,http,POST,/console/api/apps/<uuid:app_id>/advanced-chat/workflows/draft/run,workflows,5,r-chatflow-runtime,parity-pass,no
 http-5343f94cd1,http,GET,/console/api/apps/<uuid:app_id>/agent/config/files,agent-apps,8,,not-started,yes
 http-80ef5e59ab,http,POST,/console/api/apps/<uuid:app_id>/agent/config/files,agent-apps,8,,not-started,yes
 http-f094a82e32,http,DELETE,/console/api/apps/<uuid:app_id>/agent/config/files/<string:name>,agent-apps,8,,not-started,yes
@@ -1062,13 +1062,13 @@ http-e7c6dde00a,http,GET,/console/api/apps/<uuid:app_id>/completion-conversation
 http-8e305d6eb4,http,POST,/console/api/apps/<uuid:app_id>/completion-messages,apps,6,,not-started,yes
 http-8b958c8893,http,POST,/console/api/apps/<uuid:app_id>/completion-messages/<string:task_id>/stop,apps,6,,not-started,yes
 http-993e25284b,http,GET,/console/api/apps/<uuid:app_id>/conversation-variables,apps,6,,not-started,no
-http-d4f16c8aa0,http,POST,/console/api/apps/<uuid:app_id>/convert-to-workflow,workflows,5,,not-started,no
+http-d4f16c8aa0,http,POST,/console/api/apps/<uuid:app_id>/convert-to-workflow,workflows,5,s-workflow-management,parity-fail,no
 http-ee866aafca,http,POST,/console/api/apps/<uuid:app_id>/copy,apps,6,,not-started,no
 http-09f7d81cbd,http,GET,/console/api/apps/<uuid:app_id>/export,apps,6,c-chatflow d-dsl-export-import,not-started,no
 http-ae727dd971,http,POST,/console/api/apps/<uuid:app_id>/feedbacks,apps,6,,not-started,no
 http-c004b2cb5f,http,POST,/console/api/apps/<uuid:app_id>/icon,apps,6,,not-started,no
 http-2d6f55c10d,http,GET,/console/api/apps/<uuid:app_id>/messages/<uuid:message_id>,apps,6,,not-started,no
-http-2a0bc7b427,http,POST,/console/api/apps/<uuid:app_id>/model-config,apps,6,,not-started,yes
+http-2a0bc7b427,http,POST,/console/api/apps/<uuid:app_id>/model-config,apps,6,s-workflow-management,not-started,yes
 http-aec7c412ed,http,POST,/console/api/apps/<uuid:app_id>/name,apps,6,,not-started,no
 http-741461cd9b,http,GET,/console/api/apps/<uuid:app_id>/network-access-group,network-access,9,,not-started,no
 http-8bc6dbcbea,http,PUT,/console/api/apps/<uuid:app_id>/network-access-group,network-access,9,,not-started,no
@@ -1104,16 +1104,16 @@ http-95209aeda5,http,GET,/console/api/apps/<uuid:app_id>/trace-runs/<string:sour
 http-4e67a6344e,http,POST,/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>/retry,agent-apps,8,,not-started,yes
 http-21f877d624,http,POST,/console/api/apps/<uuid:app_id>/trigger-enable,triggers,7,,not-started,no
 http-ce7b56e889,http,GET,/console/api/apps/<uuid:app_id>/triggers,triggers,7,,not-started,no
-http-bc79726aab,http,GET,/console/api/apps/<uuid:app_id>/workflow-app-logs,workflows,5,,not-started,no
-http-d518fa2969,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs,workflows,5,,not-started,no
-http-892f3929d2,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:run_id>,workflows,5,,not-started,no
-http-69cac38975,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:run_id>/node-executions,workflows,5,,not-started,no
-http-69e1b4d1af,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:run_id>/node-executions/<string:node_execution_id>/children,workflows,5,,not-started,no
+http-bc79726aab,http,GET,/console/api/apps/<uuid:app_id>/workflow-app-logs,workflows,5,s-workflow-management,parity-pass,no
+http-d518fa2969,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs,workflows,5,q-workflow-nodes s-workflow-management,parity-pass,no
+http-892f3929d2,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:run_id>,workflows,5,q-workflow-nodes r-chatflow-runtime s-workflow-management,parity-fail,no
+http-69cac38975,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:run_id>/node-executions,workflows,5,q-workflow-nodes r-chatflow-runtime s-workflow-management,parity-fail,no
+http-69e1b4d1af,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:run_id>/node-executions/<string:node_execution_id>/children,workflows,5,q-workflow-nodes,parity-pass,no
 http-f725c7368a,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files,agent-apps,8,,not-started,yes
 http-549e7fb864,http,POST,/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files/download,agent-apps,8,,not-started,yes
 http-81c07d7873,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<string:node_id>/sandbox/files/read,agent-apps,8,,not-started,yes
-http-3535fdf849,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/count,workflows,5,,not-started,no
-http-575309ac5d,http,POST,/console/api/apps/<uuid:app_id>/workflow-runs/tasks/<string:task_id>/stop,workflows,5,,not-started,no
+http-3535fdf849,http,GET,/console/api/apps/<uuid:app_id>/workflow-runs/count,workflows,5,q-workflow-nodes s-workflow-management,parity-pass,no
+http-575309ac5d,http,POST,/console/api/apps/<uuid:app_id>/workflow-runs/tasks/<string:task_id>/stop,workflows,5,s-workflow-management,parity-pass,no
 http-ddd164722c,http,GET,/console/api/apps/<uuid:app_id>/workflow/comments,collaboration,9,,not-started,no
 http-504745b745,http,POST,/console/api/apps/<uuid:app_id>/workflow/comments,collaboration,9,,not-started,no
 http-17d4533a44,http,DELETE,/console/api/apps/<uuid:app_id>/workflow/comments/<string:comment_id>,collaboration,9,,not-started,no
@@ -1124,30 +1124,30 @@ http-b220c066ba,http,DELETE,/console/api/apps/<uuid:app_id>/workflow/comments/<s
 http-6bbb1ff8f3,http,PUT,/console/api/apps/<uuid:app_id>/workflow/comments/<string:comment_id>/replies/<string:reply_id>,collaboration,9,,not-started,no
 http-326787e4a3,http,POST,/console/api/apps/<uuid:app_id>/workflow/comments/<string:comment_id>/resolve,collaboration,9,,not-started,no
 http-416c0013a6,http,GET,/console/api/apps/<uuid:app_id>/workflow/comments/mention-users,collaboration,9,,not-started,no
-http-3f22306bf7,http,GET,/console/api/apps/<uuid:app_id>/workflow/statistics/average-app-interactions,workflows,5,,not-started,no
-http-4005f713ef,http,GET,/console/api/apps/<uuid:app_id>/workflow/statistics/daily-conversations,workflows,5,,not-started,no
-http-7c546a7fd1,http,GET,/console/api/apps/<uuid:app_id>/workflow/statistics/daily-terminals,workflows,5,,not-started,no
-http-ca6a212449,http,GET,/console/api/apps/<uuid:app_id>/workflow/statistics/token-costs,workflows,5,,not-started,no
-http-66b67c3492,http,GET,/console/api/apps/<uuid:app_id>/workflows,workflows,5,,not-started,no
-http-2bc4f9c982,http,DELETE,/console/api/apps/<uuid:app_id>/workflows/<string:workflow_id>,workflows,5,,not-started,no
-http-788e47f78e,http,PATCH,/console/api/apps/<uuid:app_id>/workflows/<string:workflow_id>,workflows,5,,not-started,no
-http-616a36f672,http,POST,/console/api/apps/<uuid:app_id>/workflows/<string:workflow_id>/restore,workflows,5,,not-started,no
-http-118f5906e7,http,POST,/console/api/apps/<uuid:app_id>/workflows/convert-type,workflows,5,,not-started,no
-http-215c919893,http,GET,/console/api/apps/<uuid:app_id>/workflows/default-workflow-block-configs,workflows,5,,not-started,no
-http-95c1e36d41,http,GET,/console/api/apps/<uuid:app_id>/workflows/default-workflow-block-configs/<string:block_type>,workflows,5,,not-started,no
-http-21cf14d951,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft,workflows,5,c-chatflow d-dsl-export-import,not-started,no
-http-7a82fd0e5b,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft,workflows,5,c-chatflow,not-started,no
-http-c5e5e16e00,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/conversation-variables,workflows,5,,not-started,no
-http-ef73cc0215,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/conversation-variables,workflows,5,,not-started,no
-http-62c41a5d27,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/environment-variables,workflows,5,,not-started,no
-http-0848ab2e86,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/environment-variables,workflows,5,,not-started,no
-http-caf67d2fe9,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/features,workflows,5,,not-started,no
-http-fd051d00de,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/human-input/nodes/<string:node_id>/delivery-test,workflows,5,,not-started,no
-http-c974a3a96f,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/human-input/nodes/<string:node_id>/form/preview,workflows,5,,not-started,no
-http-0d8e7fbfdb,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/human-input/nodes/<string:node_id>/form/run,workflows,5,,not-started,no
+http-3f22306bf7,http,GET,/console/api/apps/<uuid:app_id>/workflow/statistics/average-app-interactions,workflows,5,s-workflow-management,parity-pass,no
+http-4005f713ef,http,GET,/console/api/apps/<uuid:app_id>/workflow/statistics/daily-conversations,workflows,5,s-workflow-management,parity-pass,no
+http-7c546a7fd1,http,GET,/console/api/apps/<uuid:app_id>/workflow/statistics/daily-terminals,workflows,5,s-workflow-management,parity-pass,no
+http-ca6a212449,http,GET,/console/api/apps/<uuid:app_id>/workflow/statistics/token-costs,workflows,5,s-workflow-management,parity-pass,no
+http-66b67c3492,http,GET,/console/api/apps/<uuid:app_id>/workflows,workflows,5,s-workflow-management,parity-pass,no
+http-2bc4f9c982,http,DELETE,/console/api/apps/<uuid:app_id>/workflows/<string:workflow_id>,workflows,5,s-workflow-management,parity-pass,no
+http-788e47f78e,http,PATCH,/console/api/apps/<uuid:app_id>/workflows/<string:workflow_id>,workflows,5,s-workflow-management,parity-pass,no
+http-616a36f672,http,POST,/console/api/apps/<uuid:app_id>/workflows/<string:workflow_id>/restore,workflows,5,s-workflow-management,parity-pass,no
+http-118f5906e7,http,POST,/console/api/apps/<uuid:app_id>/workflows/convert-type,workflows,5,s-workflow-management,parity-pass,no
+http-215c919893,http,GET,/console/api/apps/<uuid:app_id>/workflows/default-workflow-block-configs,workflows,5,s-workflow-management,parity-pass,no
+http-95c1e36d41,http,GET,/console/api/apps/<uuid:app_id>/workflows/default-workflow-block-configs/<string:block_type>,workflows,5,s-workflow-management,parity-pass,no
+http-21cf14d951,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft,workflows,5,c-chatflow d-dsl-export-import q-workflow-nodes r-chatflow-runtime s-workflow-management,parity-fail,no
+http-7a82fd0e5b,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft,workflows,5,c-chatflow q-workflow-nodes r-chatflow-runtime s-workflow-management,parity-pass,no
+http-c5e5e16e00,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/conversation-variables,workflows,5,r-chatflow-runtime s-workflow-management,parity-pass,no
+http-ef73cc0215,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/conversation-variables,workflows,5,r-chatflow-runtime,parity-pass,no
+http-62c41a5d27,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/environment-variables,workflows,5,s-workflow-management,parity-pass,no
+http-0848ab2e86,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/environment-variables,workflows,5,s-workflow-management,parity-pass,no
+http-caf67d2fe9,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/features,workflows,5,s-workflow-management,parity-pass,no
+http-fd051d00de,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/human-input/nodes/<string:node_id>/delivery-test,workflows,5,s-workflow-management,parity-pass,no
+http-c974a3a96f,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/human-input/nodes/<string:node_id>/form/preview,workflows,5,s-workflow-management,parity-pass,no
+http-0d8e7fbfdb,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/human-input/nodes/<string:node_id>/form/run,workflows,5,s-workflow-management,parity-pass,no
 http-736041c20e,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/human-input/nodes/<string:node_id>/message-template/test,human-input,7,,not-started,no
-http-0c58b82b0a,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/iteration/nodes/<string:node_id>/run,workflows,5,,not-started,no
-http-df915e1cea,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/loop/nodes/<string:node_id>/run,workflows,5,,not-started,no
+http-0c58b82b0a,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/iteration/nodes/<string:node_id>/run,workflows,5,q-workflow-nodes,parity-pass,no
+http-df915e1cea,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/loop/nodes/<string:node_id>/run,workflows,5,q-workflow-nodes,parity-pass,no
 http-8ae30a2427,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer,agent-apps,8,,not-started,yes
 http-ace11830b9,http,PUT,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer,agent-apps,8,,not-started,yes
 http-e84a37c04a,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/candidates,agent-apps,8,,not-started,yes
@@ -1155,42 +1155,42 @@ http-2cda438cba,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/
 http-8db08c7f51,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/impact,agent-apps,8,,not-started,yes
 http-a43f9c759d,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/save-to-roster,agent-apps,8,,not-started,yes
 http-394bc2af9a,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/agent-composer/validate,agent-apps,8,,not-started,yes
-http-fc4aca2be3,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run,workflows,5,,not-started,no
-http-fe8476bddb,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/run,workflows,5,,not-started,no
-http-be60f25e80,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/trigger/run,workflows,5,,not-started,no
-http-bf4458e72b,http,DELETE,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/variables,workflows,5,,not-started,no
-http-0ee21d37a5,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/variables,workflows,5,,not-started,no
-http-6cd9f93f0e,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/run,workflows,5,,not-started,no
-http-8c191731f8,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs,workflows,5,,not-started,no
-http-ca8c87a7da,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs/<string:node_id>,workflows,5,,not-started,no
-http-4427d281e6,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs/<string:node_id>/<string:output_name>/preview,workflows,5,,not-started,no
-http-f8fe64788d,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs/events,workflows,5,,not-started,no
-http-c21a696aaa,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/system-variables,workflows,5,,not-started,no
-http-d888414855,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/trigger/run,workflows,5,,not-started,no
-http-bf9c7e1b28,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/trigger/run-all,workflows,5,,not-started,no
-http-2d647116a6,http,DELETE,/console/api/apps/<uuid:app_id>/workflows/draft/variables,workflows,5,,not-started,no
-http-91c6b530e8,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/variables,workflows,5,,not-started,no
-http-14d75f0bc1,http,DELETE,/console/api/apps/<uuid:app_id>/workflows/draft/variables/<uuid:variable_id>,workflows,5,,not-started,no
-http-126fd90962,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/variables/<uuid:variable_id>,workflows,5,,not-started,no
-http-31dda5be98,http,PATCH,/console/api/apps/<uuid:app_id>/workflows/draft/variables/<uuid:variable_id>,workflows,5,,not-started,no
-http-58565806fa,http,PUT,/console/api/apps/<uuid:app_id>/workflows/draft/variables/<uuid:variable_id>/reset,workflows,5,,not-started,no
-http-51882c3813,http,GET,/console/api/apps/<uuid:app_id>/workflows/publish,workflows,5,c-chatflow,not-started,no
-http-6ecc329070,http,POST,/console/api/apps/<uuid:app_id>/workflows/publish,workflows,5,c-chatflow,not-started,no
-http-dddb0b9649,http,POST,/console/api/apps/<uuid:app_id>/workflows/publish/evaluation,workflows,5,,not-started,no
-http-38f58ad83f,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs,workflows,5,,not-started,no
-http-52f6260852,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/<string:node_id>,workflows,5,,not-started,no
-http-49f4b9213c,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/<string:node_id>/<string:output_name>/preview,workflows,5,,not-started,no
-http-3bec02d943,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/events,workflows,5,,not-started,no
+http-fc4aca2be3,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/last-run,workflows,5,q-workflow-nodes r-chatflow-runtime,parity-pass,no
+http-fe8476bddb,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/run,workflows,5,q-workflow-nodes r-chatflow-runtime s-workflow-management,parity-pass,no
+http-be60f25e80,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/trigger/run,workflows,5,s-workflow-management,parity-pass,no
+http-bf4458e72b,http,DELETE,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/variables,workflows,5,s-workflow-management,parity-pass,no
+http-0ee21d37a5,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/nodes/<string:node_id>/variables,workflows,5,s-workflow-management,parity-pass,no
+http-6cd9f93f0e,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/run,workflows,5,q-workflow-nodes s-workflow-management,parity-fail,no
+http-8c191731f8,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs,workflows,5,s-workflow-management,parity-pass,no
+http-ca8c87a7da,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs/<string:node_id>,workflows,5,s-workflow-management,parity-pass,no
+http-4427d281e6,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs/<string:node_id>/<string:output_name>/preview,workflows,5,s-workflow-management,parity-pass,no
+http-f8fe64788d,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/runs/<uuid:run_id>/node-outputs/events,workflows,5,s-workflow-management,parity-pass,no
+http-c21a696aaa,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/system-variables,workflows,5,r-chatflow-runtime s-workflow-management,parity-pass,no
+http-d888414855,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/trigger/run,workflows,5,s-workflow-management,parity-pass,no
+http-bf9c7e1b28,http,POST,/console/api/apps/<uuid:app_id>/workflows/draft/trigger/run-all,workflows,5,s-workflow-management,parity-pass,no
+http-2d647116a6,http,DELETE,/console/api/apps/<uuid:app_id>/workflows/draft/variables,workflows,5,s-workflow-management,parity-pass,no
+http-91c6b530e8,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/variables,workflows,5,q-workflow-nodes r-chatflow-runtime s-workflow-management,parity-pass,no
+http-14d75f0bc1,http,DELETE,/console/api/apps/<uuid:app_id>/workflows/draft/variables/<uuid:variable_id>,workflows,5,s-workflow-management,parity-pass,no
+http-126fd90962,http,GET,/console/api/apps/<uuid:app_id>/workflows/draft/variables/<uuid:variable_id>,workflows,5,s-workflow-management,parity-pass,no
+http-31dda5be98,http,PATCH,/console/api/apps/<uuid:app_id>/workflows/draft/variables/<uuid:variable_id>,workflows,5,s-workflow-management,parity-pass,no
+http-58565806fa,http,PUT,/console/api/apps/<uuid:app_id>/workflows/draft/variables/<uuid:variable_id>/reset,workflows,5,s-workflow-management,parity-pass,no
+http-51882c3813,http,GET,/console/api/apps/<uuid:app_id>/workflows/publish,workflows,5,c-chatflow s-workflow-management,parity-pass,no
+http-6ecc329070,http,POST,/console/api/apps/<uuid:app_id>/workflows/publish,workflows,5,c-chatflow s-workflow-management,parity-pass,no
+http-dddb0b9649,http,POST,/console/api/apps/<uuid:app_id>/workflows/publish/evaluation,workflows,5,s-workflow-management,parity-pass,no
+http-38f58ad83f,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs,workflows,5,s-workflow-management,parity-pass,no
+http-52f6260852,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/<string:node_id>,workflows,5,s-workflow-management,parity-pass,no
+http-49f4b9213c,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/<string:node_id>/<string:output_name>/preview,workflows,5,s-workflow-management,parity-pass,no
+http-3bec02d943,http,GET,/console/api/apps/<uuid:app_id>/workflows/published/runs/<uuid:run_id>/node-outputs/events,workflows,5,s-workflow-management,parity-pass,no
 http-535fd74e43,http,GET,/console/api/apps/<uuid:app_id>/workflows/triggers/webhook,triggers,7,,not-started,no
 http-200c978cfe,http,GET,/console/api/apps/<uuid:resource_id>/api-keys,access-tokens,2,e-foundation f-isolation,parity-pass,no
-http-a0f2041200,http,POST,/console/api/apps/<uuid:resource_id>/api-keys,access-tokens,2,c-chatflow e-foundation f-isolation,parity-pass,no
+http-a0f2041200,http,POST,/console/api/apps/<uuid:resource_id>/api-keys,access-tokens,2,c-chatflow e-foundation f-isolation s-workflow-management,parity-pass,no
 http-489e57e4cd,http,DELETE,/console/api/apps/<uuid:resource_id>/api-keys/<uuid:api_key_id>,access-tokens,2,c-chatflow e-foundation f-isolation,parity-pass,no
 http-fd20ee9bcf,http,POST,/console/api/apps/imports,apps,6,c-chatflow d-dsl-export-import,not-started,no
 http-6f4866dbf9,http,GET,/console/api/apps/imports/<string:app_id>/check-dependencies,apps,6,d-dsl-export-import,not-started,no
 http-1917168875,http,POST,/console/api/apps/imports/<string:import_id>/confirm,apps,6,,not-started,no
 http-5903378840,http,GET,/console/api/apps/recent,apps,6,,not-started,no
 http-7962ffbfbd,http,GET,/console/api/apps/starred,apps,6,,not-started,no
-http-6fd74014ee,http,POST,/console/api/apps/workflows/online-users,workflows,5,,not-started,no
+http-6fd74014ee,http,POST,/console/api/apps/workflows/online-users,workflows,5,s-workflow-management,parity-pass,no
 http-75212c1537,http,GET,/console/api/auth/plugin/datasource/<path:provider_id>,rag-pipeline,8,,not-started,no
 http-6a63755cc1,http,POST,/console/api/auth/plugin/datasource/<path:provider_id>,rag-pipeline,8,,not-started,no
 http-75ee35338c,http,DELETE,/console/api/auth/plugin/datasource/<path:provider_id>/custom-client,rag-pipeline,8,,not-started,no
@@ -1209,13 +1209,13 @@ http-7e9cb70821,http,GET,/console/api/data-source/integrates,datasource,8,,not-s
 http-e070e1f276,http,PATCH,/console/api/data-source/integrates/<uuid:binding_id>/<string:action>,datasource,8,,not-started,no
 http-7b4bd35ab8,http,GET,/console/api/datasets,datasets,4,k-knowledge-crud o-external-knowledge,parity-pass,no
 http-d4b1fb54a4,http,POST,/console/api/datasets,datasets,4,k-knowledge-crud p-knowledge-extras,parity-pass,no
-http-86f8775f17,http,DELETE,/console/api/datasets/<uuid:dataset_id>,datasets,4,b-knowledge-gplx k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval o-external-knowledge p-knowledge-extras,parity-pass,no
+http-86f8775f17,http,DELETE,/console/api/datasets/<uuid:dataset_id>,datasets,4,b-knowledge-gplx k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval o-external-knowledge p-knowledge-extras q-workflow-nodes,parity-pass,no
 http-16398b77a7,http,GET,/console/api/datasets/<uuid:dataset_id>,datasets,4,b-knowledge-gplx k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval o-external-knowledge p-knowledge-extras,parity-pass,no
 http-9f2d135161,http,PATCH,/console/api/datasets/<uuid:dataset_id>,datasets,4,b-knowledge-gplx k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval o-external-knowledge p-knowledge-extras,parity-pass,no
 http-2aeb969ddc,http,POST,/console/api/datasets/<uuid:dataset_id>/api-keys/<string:status>,datasets,4,p-knowledge-extras,parity-pass,no
 http-098e744c8b,http,GET,/console/api/datasets/<uuid:dataset_id>/auto-disable-logs,datasets,4,k-knowledge-crud,parity-pass,no
 http-8557021fae,http,GET,/console/api/datasets/<uuid:dataset_id>/batch/<string:batch>/indexing-estimate,datasets,4,p-knowledge-extras,parity-pass,no
-http-0ca9f078cd,http,GET,/console/api/datasets/<uuid:dataset_id>/batch/<string:batch>/indexing-status,datasets,4,b-knowledge-gplx k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval p-knowledge-extras,parity-pass,no
+http-0ca9f078cd,http,GET,/console/api/datasets/<uuid:dataset_id>/batch/<string:batch>/indexing-status,datasets,4,b-knowledge-gplx k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval p-knowledge-extras q-workflow-nodes,parity-pass,no
 http-6af6977a2d,http,DELETE,/console/api/datasets/<uuid:dataset_id>/documents,datasets,4,k-knowledge-crud,parity-pass,no
 http-c81a20e309,http,GET,/console/api/datasets/<uuid:dataset_id>/documents,datasets,4,b-knowledge-gplx k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval p-knowledge-extras,parity-pass,no
 http-c59abc51a0,http,POST,/console/api/datasets/<uuid:dataset_id>/documents,datasets,4,k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval p-knowledge-extras,parity-pass,no
@@ -1296,7 +1296,7 @@ http-c855c46d58,http,GET,/console/api/datasets/external-knowledge-api/<uuid:exte
 http-e4fb02f18e,http,PATCH,/console/api/datasets/external-knowledge-api/<uuid:external_knowledge_api_id>,datasets,4,o-external-knowledge,parity-pass,no
 http-cbb62873fa,http,GET,/console/api/datasets/external-knowledge-api/<uuid:external_knowledge_api_id>/use-check,datasets,4,o-external-knowledge,parity-pass,no
 http-ff10b6f129,http,POST,/console/api/datasets/indexing-estimate,datasets,4,b-knowledge-gplx k-knowledge-crud p-knowledge-extras,parity-pass,no
-http-183bdcc7b1,http,POST,/console/api/datasets/init,datasets,4,b-knowledge-gplx l-knowledge-hierarchical m-knowledge-retrieval p-knowledge-extras,parity-pass,no
+http-183bdcc7b1,http,POST,/console/api/datasets/init,datasets,4,b-knowledge-gplx l-knowledge-hierarchical m-knowledge-retrieval p-knowledge-extras q-workflow-nodes,parity-pass,no
 http-64649e0dc7,http,GET,/console/api/datasets/knowledge-fs-upgrade-jobs,datasets,4,p-knowledge-extras,parity-pass,no
 http-97c9cd034d,http,GET,/console/api/datasets/metadata/built-in,datasets,4,k-knowledge-crud,parity-pass,no
 http-67e0616ad9,http,POST,/console/api/datasets/notion-indexing-estimate,datasource,8,,not-started,no
@@ -1324,12 +1324,12 @@ http-70c1f04eaf,http,POST,/console/api/file-scan/providers/<uuid:provider_id>/te
 http-8132855ce9,http,GET,/console/api/files/<uuid:file_id>/preview,files,2,e-foundation f-isolation,parity-pass,no
 http-ba82ed8151,http,GET,/console/api/files/support-type,files,2,e-foundation,parity-pass,no
 http-c923212e97,http,GET,/console/api/files/upload,files,2,e-foundation,parity-pass,no
-http-2862d5f2ba,http,POST,/console/api/files/upload,files,2,b-knowledge-gplx e-foundation f-isolation k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval p-knowledge-extras,parity-pass,no
+http-2862d5f2ba,http,POST,/console/api/files/upload,files,2,b-knowledge-gplx e-foundation f-isolation k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval p-knowledge-extras q-workflow-nodes,parity-pass,no
 http-77b22aea3a,http,POST,/console/api/forgot-password,auth,2,e-foundation,parity-pass,no
 http-d0f6abde17,http,POST,/console/api/forgot-password/resets,auth,2,e-foundation,parity-pass,no
 http-453c74c9f7,http,POST,/console/api/forgot-password/validity,auth,2,e-foundation,parity-pass,no
-http-0d1085027a,http,GET,/console/api/form/human-input/v2/<string:form_token>,human-input,7,,not-started,no
-http-364eb9586b,http,POST,/console/api/form/human-input/v2/<string:form_token>,human-input,7,,not-started,no
+http-0d1085027a,http,GET,/console/api/form/human-input/v2/<string:form_token>,human-input,7,s-workflow-management,not-started,no
+http-364eb9586b,http,POST,/console/api/form/human-input/v2/<string:form_token>,human-input,7,s-workflow-management,not-started,no
 http-df716d6d77,http,GET,/console/api/form/human_input/<string:form_token>,human-input,7,,not-started,no
 http-1cbd7c2c17,http,POST,/console/api/form/human_input/<string:form_token>,human-input,7,,not-started,no
 http-0180856bb9,http,GET,/console/api/init,system,2,e-foundation z-smoke-public,parity-pass,no
@@ -1489,7 +1489,7 @@ http-06cb043a80,http,POST,/console/api/knowledge-fs/spaces/<string:control_space
 http-be526f7ecf,http,POST,/console/api/knowledge-fs/tasks/<string:task_id>/stream-capability,knowledge-fs,,,out-of-scope,no
 http-a3a945acd6,http,POST,/console/api/knowledge-fs/uploads,knowledge-fs,,,out-of-scope,no
 http-c4bd501fb5,http,DELETE,/console/api/knowledge-fs/uploads/<string:upload_id>,knowledge-fs,,,out-of-scope,no
-http-d547c5c409,http,POST,/console/api/login,auth,2,a-auth-workspace b-knowledge-gplx c-chatflow d-dsl-export-import e-foundation f-isolation h-plugins i-model-providers j-plugin-invoke k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval n-knowledge-service-api o-external-knowledge p-knowledge-extras z-smoke-public,parity-pass,no
+http-d547c5c409,http,POST,/console/api/login,auth,2,a-auth-workspace b-knowledge-gplx c-chatflow d-dsl-export-import e-foundation f-isolation h-plugins i-model-providers j-plugin-invoke k-knowledge-crud l-knowledge-hierarchical m-knowledge-retrieval n-knowledge-service-api o-external-knowledge p-knowledge-extras q-workflow-nodes r-chatflow-runtime s-workflow-management z-smoke-public,parity-pass,no
 http-9e748c6c2b,http,POST,/console/api/logout,auth,2,a-auth-workspace e-foundation f-isolation,parity-pass,no
 http-566a104b71,http,GET,/console/api/mcp/oauth/callback,tools,7,,not-started,no
 http-27c64f41e5,http,GET,/console/api/notification,admin-notices,9,,not-started,no
@@ -1667,7 +1667,7 @@ http-6266cc25b5,http,POST,/console/api/workflow-run-archives/downloads,workflow-
 http-35d22ea47d,http,GET,/console/api/workflow-run-archives/downloads/<string:download_id>,workflow-run-archive,9,,not-started,no
 http-50a1635e9a,http,GET,/console/api/workflow-run-archives/downloads/<string:download_id>/file,workflow-run-archive,9,,not-started,no
 http-ccc1bbb199,http,GET,/console/api/workflow/<string:workflow_run_id>/events,human-input,7,,not-started,no
-http-e0ef2226eb,http,GET,/console/api/workflow/<string:workflow_run_id>/pause-details,workflows,5,,not-started,no
+http-e0ef2226eb,http,GET,/console/api/workflow/<string:workflow_run_id>/pause-details,workflows,5,s-workflow-management,parity-fail,no
 http-0d6bdd3c62,http,GET,/console/api/workspaces,workspace,2,a-auth-workspace e-foundation f-isolation h-plugins i-model-providers j-plugin-invoke,parity-pass,no
 http-43ccfcea73,http,GET,/console/api/workspaces/<string:tenant_id>/model-providers/<path:provider>/<string:icon_type>/<string:lang>,models,3,i-model-providers,parity-pass,no
 http-5ed9328a02,http,GET,/console/api/workspaces/current/agent-provider/<path:provider_name>,agent-strategies,7,,not-started,no
@@ -2008,12 +2008,12 @@ http-c23b74c91c,http,POST,/inner/api/invoke/app,plugin-inner-api,6,,parity-fail,
 http-2665c36551,http,POST,/inner/api/invoke/datasource,datasource,8,,not-started,no
 http-0ccfec2cf7,http,POST,/inner/api/invoke/encrypt,plugin-inner-api,3,,parity-fail,yes
 http-1e015d94f5,http,POST,/inner/api/invoke/llm,plugin-inner-api,3,,parity-pass,yes
-http-1192271adb,http,POST,/inner/api/invoke/llm/structured-output,plugin-inner-api,5,,parity-fail,yes
+http-1192271adb,http,POST,/inner/api/invoke/llm/structured-output,plugin-inner-api,5,,parity-pass,yes
 http-e75fb6336c,http,POST,/inner/api/invoke/model-catalog,plugin-inner-api,3,,untestable,yes
 http-42cfe36148,http,POST,/inner/api/invoke/moderation,plugin-inner-api,3,,parity-pass,yes
 http-6c304d97b3,http,POST,/inner/api/invoke/multimodal-embedding,plugin-inner-api,3,,parity-pass,yes
-http-88f91b2ca0,http,POST,/inner/api/invoke/parameter-extractor,plugin-inner-api,5,,parity-fail,yes
-http-d5b77447bc,http,POST,/inner/api/invoke/question-classifier,plugin-inner-api,5,,parity-fail,yes
+http-88f91b2ca0,http,POST,/inner/api/invoke/parameter-extractor,plugin-inner-api,5,,parity-pass,yes
+http-d5b77447bc,http,POST,/inner/api/invoke/question-classifier,plugin-inner-api,5,,parity-pass,yes
 http-eaee9ccdba,http,POST,/inner/api/invoke/rerank,plugin-inner-api,3,,parity-pass,yes
 http-d09c36334f,http,POST,/inner/api/invoke/speech2text,plugin-inner-api,3,,parity-pass,yes
 http-660bfaccd4,http,POST,/inner/api/invoke/summary,plugin-inner-api,3,,parity-pass,yes
@@ -2340,7 +2340,7 @@ http-b4b97148e9,http,POST,/v1/text-to-audio,service-app,6,,not-started,yes
 http-7bff5b4a7f,http,GET,/v1/workflow/<string:workflow_run_id>/events,service-app,6,,not-started,no
 http-e6c6725827,http,POST,/v1/workflows/<string:workflow_id>/run,service-app,6,,not-started,no
 http-74192067be,http,GET,/v1/workflows/logs,service-app,6,,not-started,no
-http-912eb108b5,http,POST,/v1/workflows/run,service-app,6,,not-started,no
+http-912eb108b5,http,POST,/v1/workflows/run,service-app,6,s-workflow-management,not-started,no
 http-272329d57c,http,GET,/v1/workflows/run/<string:workflow_run_id>,service-app,6,,not-started,no
 http-e5962666b1,http,POST,/v1/workflows/tasks/<string:task_id>/stop,service-app,6,,not-started,no
 http-b66317bafa,http,GET,/v1/workspaces/current/models/model-types/<string:model_type>,models,3,i-model-providers,parity-pass,no
@@ -2412,14 +2412,14 @@ job-243aa95c17,job,beat,knowledge_fs_upgrade_recovery,knowledge-fs,,,out-of-scop
 job-154f9cc0d7,job,beat,mail_clean_document_notify_task,datasets,4,,in-progress,no
 job-09637e2fad,job,beat,reconcile_application_traces,apps,6,,not-started,no
 job-1ef9d53af9,job,task,resume_app_execution,apps,6,,not-started,no
-job-3ecc179008,job,task,resume_workflow_execution,workflows,5,,not-started,no
+job-3ecc179008,job,task,resume_workflow_execution,human-input,7,,not-started,no
 job-adf86f82f8,job,task,schedule.check_upgradable_plugin_task.check_upgradable_plugin_task,plugins,3,,in-progress,yes
 job-012b840755,job,task,schedule.clean_embedding_cache_task.clean_embedding_cache_task,datasets,4,,in-progress,no
 job-e97b3d29aa,job,task,schedule.clean_messages.clean_messages,apps,6,,not-started,no
 job-35ed1441e2,job,task,schedule.clean_oauth_access_tokens_task.clean_oauth_access_tokens_task,background-jobs,9,,not-started,no
 job-02bcad361b,job,task,schedule.clean_unused_datasets_task.clean_unused_datasets_task,datasets,4,,in-progress,no
-job-ee10e007f8,job,task,schedule.clean_workflow_runlogs_precise.clean_workflow_runlogs_precise,workflows,5,,not-started,no
-job-be165c4c3d,job,task,schedule.clean_workflow_runs_task.clean_workflow_runs_task,workflows,5,,not-started,no
+job-ee10e007f8,job,task,schedule.clean_workflow_runlogs_precise.clean_workflow_runlogs_precise,workflows,5,,in-progress,no
+job-be165c4c3d,job,task,schedule.clean_workflow_runs_task.clean_workflow_runs_task,workflows,5,,in-progress,no
 job-42cad2d95d,job,task,schedule.collect_agent_sandbox_usage.collect_agent_sandbox_usage,agent-apps,8,,not-started,yes
 job-1bc2b1ce3a,job,task,schedule.create_tidb_serverless_task.create_tidb_serverless_task,background-jobs,9,,not-started,no
 job-16c1036f21,job,task,schedule.mail_clean_document_notify_task.mail_clean_document_notify_task,datasets,4,,in-progress,no
@@ -2427,7 +2427,7 @@ job-c28a582835,job,task,schedule.queue_monitor_task.queue_monitor_task,backgroun
 job-00dbae7051,job,task,schedule.trigger_provider_refresh_task.trigger_provider_refresh,triggers,7,,not-started,no
 job-864518ac00,job,task,schedule.update_api_token_last_used_task.batch_update_api_token_last_used,background-jobs,9,,not-started,no
 job-8fcda782a0,job,task,schedule.update_tidb_serverless_status_task.update_tidb_serverless_status_task,background-jobs,9,,not-started,no
-job-e21d1cd2c8,job,task,schedule.workflow_schedule_task.poll_workflow_schedules,workflows,5,,not-started,no
+job-e21d1cd2c8,job,task,schedule.workflow_schedule_task.poll_workflow_schedules,triggers,7,,not-started,no
 job-cc12b80350,job,beat,sweep_trace_payloads,tracing,9,,not-started,no
 job-ec28cb9568,job,task,tasks.add_document_to_index_task.add_document_to_index_task,datasets,4,,parity-pass,no
 job-f43607e896,job,task,tasks.annotation.add_annotation_to_index_task.add_annotation_to_index_task,annotations,6,,not-started,yes
@@ -2439,9 +2439,9 @@ job-23aa8cd597,job,task,tasks.annotation.update_annotation_to_index_task.update_
 job-ff6ad06802,job,task,tasks.app_generate.workflow_execute_task.workflow_based_app_execution_task,apps,6,,not-started,no
 job-6e8df49238,job,task,tasks.application_trace_task.export_application_trace,tracing,9,,not-started,no
 job-bfc221225b,job,task,tasks.application_trace_task.reconcile_application_traces,tracing,9,,not-started,no
-job-9036f9d5da,job,task,tasks.async_workflow_tasks.execute_workflow_professional,workflows,5,,not-started,no
-job-44c54cdea3,job,task,tasks.async_workflow_tasks.execute_workflow_sandbox,workflows,5,,not-started,no
-job-88f77684b9,job,task,tasks.async_workflow_tasks.execute_workflow_team,workflows,5,,not-started,no
+job-9036f9d5da,job,task,tasks.async_workflow_tasks.execute_workflow_professional,triggers,7,,not-started,no
+job-44c54cdea3,job,task,tasks.async_workflow_tasks.execute_workflow_sandbox,triggers,7,,not-started,no
+job-88f77684b9,job,task,tasks.async_workflow_tasks.execute_workflow_team,triggers,7,,not-started,no
 job-0989f405c2,job,task,tasks.batch_clean_document_task.batch_clean_document_task,datasets,4,,parity-pass,no
 job-a93b76cc00,job,task,tasks.batch_create_segment_to_index_task.batch_create_segment_to_index_task,datasets,4,,parity-pass,no
 job-fcdc4bb315,job,task,tasks.clean_dataset_task.clean_dataset_task,datasets,4,,parity-pass,no
@@ -2528,9 +2528,9 @@ job-50bcca53c0,job,task,tasks.workflow_draft_var_tasks.save_workflow_execution_t
 job-f5b27029f4,job,task,tasks.workflow_execution_tasks.save_workflow_execution_task,workflows,5,,not-started,no
 job-efdf2c33f2,job,task,tasks.workflow_node_execution_tasks.save_workflow_node_execution_task,workflows,5,,not-started,no
 job-9cb435f567,job,task,tasks.workflow_node_execution_tasks.save_workflow_node_executions_task,workflows,5,,not-started,no
-job-e0e6b1209a,job,task,tasks.workflow_run_archive_deletion_tasks.delete_workflow_run_archive_task,workflows,5,,not-started,no
-job-62bc311de8,job,task,tasks.workflow_run_archive_download_tasks.prepare_workflow_run_archive_download_task,workflows,5,,not-started,no
-job-269639782f,job,task,tasks.workflow_schedule_tasks.run_schedule_trigger,workflows,5,,not-started,no
+job-e0e6b1209a,job,task,tasks.workflow_run_archive_deletion_tasks.delete_workflow_run_archive_task,workflow-run-archive,9,,not-started,no
+job-62bc311de8,job,task,tasks.workflow_run_archive_download_tasks.prepare_workflow_run_archive_download_task,workflow-run-archive,9,,not-started,no
+job-269639782f,job,task,tasks.workflow_schedule_tasks.run_schedule_trigger,triggers,7,,not-started,no
 job-256fe6e467,job,beat,trigger_provider_refresh,schedule,9,,not-started,no
 job-f735a4ce12,job,beat,update_tidb_serverless_status_task,vdb,,,out-of-scope,no
 job-98f819f3bd,job,beat,workflow_schedule_task,apps,6,,not-started,no

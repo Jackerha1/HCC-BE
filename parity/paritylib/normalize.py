@@ -13,7 +13,10 @@ Rules come from normalize-rules.yaml:
   side_optional    side exchanges (backend <-> plugin daemon) that may be missing on either side:
                    {"step": <step>, "request": "<METHOD> <path glob>"}, each with its reason
   set_compare_requests  set_compare paths that apply to one route only:
-                   {"request": "<METHOD> <path glob>", "paths": [...]}, each with its reason
+                   {"request": "<METHOD> <path glob>", "paths": [...], "steps"?: [<step glob>]}, each with its reason
+  sse_unordered_requests  SSE responses of one route (in some steps) whose events between the first and
+                   the last are compared as a multiset: parallel branches emit their events in any order.
+                   {"request": "<METHOD> <path glob>", "steps": [<step glob>]}, each with its reason
   ignore_requests  ignore_keys that apply to one route in some steps only:
                    {"request": "<METHOD> <path glob>", "steps": [<step glob>], "keys": [...]}, each with its reason
   flows.<flow>     per-flow additions to the lists above
@@ -29,7 +32,7 @@ import yaml
 from . import config
 
 LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers", "side_optional",
-             "set_compare_requests", "ignore_requests")
+             "set_compare_requests", "ignore_requests", "sse_unordered_requests")
 
 
 def load_rules(flow: str | None = None) -> dict:
@@ -98,12 +101,25 @@ def _walk(value, canon: Canon, rules, path=""):
     return value
 
 
+_ID_LIKE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def _unordered_key(event) -> str:
+    data = event.get("data") if isinstance(event, dict) else None
+    inner = data.get("data") if isinstance(data, dict) and isinstance(data.get("data"), dict) else {}
+    head = [str((data or {}).get("event")), str(inner.get("node_id")), str(inner.get("from_variable_selector"))]
+    return "|".join(head) + _ID_LIKE.sub("", json.dumps(event, sort_keys=True, ensure_ascii=False))
+
+
 def normalize_body(body: dict, canon: Canon, rules) -> dict:
     body = copy.deepcopy(body)
     kind = body.get("kind")
     if kind == "sse":
         events = [e for e in body["events"] if e.get("event") not in rules["sse_drop_events"]
                   and not (isinstance(e.get("data"), dict) and e["data"].get("event") in rules["sse_drop_events"])]
+        if rules.get("sse_unordered") and len(events) > 2:
+            # Sort before numbering ids, on content with ids masked, so both sides number them in the same order.
+            events = [events[0], *sorted(events[1:-1], key=_unordered_key), events[-1]]
         return {"kind": "sse", "events": [_walk(e, canon, rules) for e in events]}
     if kind == "lp":
         return {"kind": "lp", "events": [_walk(e, canon, rules) for e in body["events"]]}
@@ -124,12 +140,16 @@ def normalize_body(body: dict, canon: Canon, rules) -> dict:
 def for_request(rules, method: str, path: str, step: str = "") -> dict:
     """The rules with the set_compare paths and ignored keys that only apply to this request added."""
     line = f"{method} {path}"
-    extra = [p for rule in rules["set_compare_requests"] if fnmatch.fnmatchcase(line, rule["request"]) for p in rule["paths"]]
-    ignored = [k for rule in rules["ignore_requests"] if fnmatch.fnmatchcase(line, rule["request"])
-               and any(fnmatch.fnmatchcase(step or "", s) for s in rule.get("steps") or ["*"]) for k in rule["keys"]]
-    if not extra and not ignored:
+
+    def applies(rule) -> bool:
+        return fnmatch.fnmatchcase(line, rule["request"]) and any(fnmatch.fnmatchcase(step or "", s) for s in rule.get("steps") or ["*"])
+
+    extra = [p for rule in rules["set_compare_requests"] if applies(rule) for p in rule["paths"]]
+    ignored = [k for rule in rules["ignore_requests"] if applies(rule) for k in rule["keys"]]
+    unordered = any(applies(rule) for rule in rules["sse_unordered_requests"])
+    if not extra and not ignored and not unordered:
         return rules
-    return {**rules, "set_compare": rules["set_compare"] + extra, "ignore_keys": rules["ignore_keys"] + ignored}
+    return {**rules, "set_compare": rules["set_compare"] + extra, "ignore_keys": rules["ignore_keys"] + ignored, "sse_unordered": unordered}
 
 
 def normalize_response(response: dict, canon: Canon, rules) -> dict:

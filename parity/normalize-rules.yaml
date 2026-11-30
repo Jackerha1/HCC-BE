@@ -13,6 +13,9 @@ ignore_keys:
   - "time_to_generate"
   - "provider_response_latency"
   - "time"             # duration in workflow node payloads
+  - "*sys.timestamp"   # run start as epoch seconds in workflow run inputs and start-node outputs (q rec-1 1796005726 / rec-2 1796005742)
+  - "iteration_duration_map"   # seconds each iteration round took (q containers:run 0.08079 / 0.064897)
+  - "loop_duration_map"        # seconds each loop round took (q containers:loop-run 0.057638 / 0.054279)
 
 # Values replaced by <name:N> (numbered by first appearance in the flow). Recorded and replayed
 # sides are numbered independently, so equal numbers mean the same cross references.
@@ -57,6 +60,16 @@ volatile:
 
   - name: epochstr
     pattern: '^1[6-9]\d{8}(?:\.\d+)?$'     # built-in metadata upload_date / last_update_date: a timestamp written as text (k-knowledge-crud rec-1 replay)
+
+  - name: sandboxfile
+    # Temporary file the sandbox runs Python code from, named by a random id; shows up in tracebacks of
+    # failing code nodes (q errors:run-stop rec-1 tmp/5bb2725f_fc84_... / rec-2 tmp/7e0b38e3_b35d_...).
+    pattern: '/var/sandbox/sandbox-python/tmp/[0-9a-f_]+\.py'
+
+  - name: boundary
+    # Random multipart boundary the http-request node shows in its process data
+    # (q http:run rec-1 ----WebKitFormBoundarycermsccnhnmkjtem, a new one on every run).
+    pattern: '----WebKitFormBoundary[a-z0-9]{16}'
 
   - name: reqid
     # Random request id Dify writes into plugin daemon errors ("req_id: 63576e9091
@@ -113,6 +126,49 @@ flows:
     # GET /health reports the operating-system process id of the process that answered (44 for the
     # Dify worker in both recordings, 50720 for the replayed process, report parity-261129-1743).
     ignore_keys: ["pid"]
+  q-workflow-nodes:
+    # Response headers the http-request node returns that come from the SSRF proxy or the clock, not
+    # from the backend: the squid container name (via, cache-status: fed62c3c8392), whether squid had
+    # the answer cached (cache-status detail=mismatch / fwd=stale;detail=match), and the date.
+    # segment_hit_count: Dify counts a retrieval hit after it answers, so the run shows 0 or 1 depending on
+    # timing (q knowledge:run rec-1 0 / self-replay 1).
+    ignore_keys: ["*headers.date", "*headers.via", "*headers.cache-status", "segment_hit_count"]
+    # Three branches run at the same time after the start node: their node and text events, the order
+    # numbers they get (index) and the order of their node executions and draft variables change
+    # between runs (q rec-1: branch C finished before A; rec-2: A first, report of 2026-11-30 09:32).
+    sse_unordered_requests:
+      - request: "POST /console/api/apps/*/workflows/draft/run"
+        steps: ["parallel:*"]
+    ignore_requests:
+      - request: "* /console/api/apps/*"
+        steps: ["parallel:*"]
+        keys: ["index"]
+    set_compare_requests:
+      - request: "GET /console/api/apps/*/workflow-runs/*/node-executions"
+        steps: ["parallel:*"]
+        paths: ["data"]
+    side_optional:
+      # Query embeddings are cached in Redis for a few minutes, so whether a knowledge-retrieval run asks
+      # the daemon to embed the query depends on the previous run (q self-replay rec-1: asked; rec-2 and
+      # the recording: cached).
+      - step: "knowledge:*"
+        request: "POST /plugin/*/dispatch/text_embedding/invoke"
+      - step: "knowledge:*"
+        request: "POST /plugin/*/dispatch/text_embedding/num_tokens"
+      # Model schemas are cached in Redis (as in flow i-model-providers).
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+
+  s-workflow-management:
+    ignore_keys: ["*headers.date", "*headers.via", "*headers.cache-status",
+                  "expiration_time"]   # human-input form deadline: now + timeout (s rec-1 1796009361 / rec-2 1796009368)
+    ignore_requests:
+      - request: "GET /console/api/apps/*/workflow/statistics/*"
+        steps: ["statistics"]
+        # The day of today's runs in the account's time zone (America/New_York): recorded at 21:58 New York
+        # time on 2026-11-29, so replays after midnight there see 2026-11-30 (HCC-BE replay at 12:10
+        # +07). The counts per day are still compared.
+        keys: ["data[].date"]
   c-chatflow:
     # The cloned GPLX dataset is shared by every run, so retrieval counters keep growing
     # (hit_count 2 recorded vs 6 replayed, report parity-261129-1557).
