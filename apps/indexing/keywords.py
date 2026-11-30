@@ -15,6 +15,8 @@ import re
 from collections import defaultdict
 from functools import lru_cache
 
+from django.db import IntegrityError, transaction
+
 from apps.datasets.models import Dataset, DatasetKeywordTable, DocumentSegment
 
 WORD = re.compile(r"\w+")
@@ -63,14 +65,36 @@ def _load(dataset: Dataset) -> tuple[DatasetKeywordTable | None, dict[str, set[s
     return row, {k: set(v) for k, v in (data.get("table") or {}).items()}
 
 
-def _save(dataset: Dataset, row: DatasetKeywordTable | None, table: dict[str, set[str]]) -> None:
-    text = json.dumps(
+def _locked(dataset: Dataset) -> DatasetKeywordTable:
+    """The dataset's keyword table row, locked for this transaction. Index tasks of one dataset run in
+    parallel (one per document), so the row is created once (a concurrent insert loses on the unique
+    dataset_id and reads the winner's row) and every read-modify-write holds the row lock."""
+    if not DatasetKeywordTable.objects.filter(dataset_id=dataset.id).exists():
+        try:
+            with transaction.atomic():
+                DatasetKeywordTable.objects.create(dataset_id=dataset.id, keyword_table=_text(dataset, {}), data_source_type="database")
+        except IntegrityError:
+            pass
+    return DatasetKeywordTable.objects.select_for_update().get(dataset_id=dataset.id)
+
+
+def _table(row: DatasetKeywordTable) -> dict[str, set[str]]:
+    data = json.loads(row.keyword_table or "{}").get("__data__") or {}
+    return {k: set(v) for k, v in (data.get("table") or {}).items()}
+
+
+def _text(dataset: Dataset, table: dict[str, set[str]]) -> str:
+    return json.dumps(
         {
             "__type__": "keyword_table",
             "__data__": {"index_id": str(dataset.id), "summary": None, "table": {k: list(v) for k, v in table.items() if v}},
         },
         ensure_ascii=False,
     )
+
+
+def _save(dataset: Dataset, row: DatasetKeywordTable | None, table: dict[str, set[str]]) -> None:
+    text = _text(dataset, table)
     if row is None:
         DatasetKeywordTable.objects.create(dataset_id=dataset.id, keyword_table=text, data_source_type="database")
     else:
@@ -79,26 +103,32 @@ def _save(dataset: Dataset, row: DatasetKeywordTable | None, table: dict[str, se
 
 def add_segments(dataset: Dataset, segments, given: dict | None = None) -> None:
     """Index segments: their own keywords when given (segment API), else extracted ones."""
-    row, table = _load(dataset)
     limit = dataset.keyword_number or 10
+    found = {}
     for segment in segments:
-        words = set((given or {}).get(str(segment.id)) or []) or extract(segment.content, limit)
-        for word in words:
-            table.setdefault(word, set()).add(segment.index_node_id)
-        DocumentSegment.objects.filter(id=segment.id).update(keywords=list(words))
-    _save(dataset, row, table)
+        found[segment] = set((given or {}).get(str(segment.id)) or []) or extract(segment.content, limit)
+    with transaction.atomic():
+        row = _locked(dataset)
+        table = _table(row)
+        for segment, words in found.items():
+            for word in words:
+                table.setdefault(word, set()).add(segment.index_node_id)
+            DocumentSegment.objects.filter(id=segment.id).update(keywords=list(words))
+        _save(dataset, row, table)
 
 
 def remove_nodes(dataset: Dataset, node_ids) -> None:
     node_ids = {str(n) for n in node_ids if n}
     if not node_ids:
         return
-    row, table = _load(dataset)
-    if row is None:
+    if not DatasetKeywordTable.objects.filter(dataset_id=dataset.id).exists():
         return
-    for word in list(table):
-        table[word] -= node_ids
-    _save(dataset, row, table)
+    with transaction.atomic():
+        row = _locked(dataset)
+        table = _table(row)
+        for word in list(table):
+            table[word] -= node_ids
+        _save(dataset, row, table)
 
 
 def drop(dataset: Dataset) -> None:

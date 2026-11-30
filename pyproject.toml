@@ -30,6 +30,7 @@ dependencies = [
     "charset-normalizer>=3.5.3",
     "numpy>=2.5.5",
     "pandas>=3.1.1",
+    "graphon",
 ]
 
 [dependency-groups]
@@ -45,6 +46,9 @@ dev = [
 
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+graphon = { git = "https://github.com/langgenius/graphon.git", rev = "4fa22141774dff80e90e4dfa98ea3e6fbf0421bb" }
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.test_settings"

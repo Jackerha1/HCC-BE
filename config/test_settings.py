@@ -9,6 +9,8 @@ os.environ["STORAGE_TYPE"] = "opendal"
 os.environ["OPENDAL_FS_ROOT"] = tempfile.mkdtemp(prefix="hcc-test-storage-")
 os.environ["MAIL_TYPE"] = ""
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
+for _proxy in ("SSRF_PROXY_ALL_URL", "SSRF_PROXY_HTTP_URL", "SSRF_PROXY_HTTPS_URL"):  # tests reach their local servers directly
+    os.environ[_proxy] = ""
 
 from .settings import *  # noqa: E402,F403
 

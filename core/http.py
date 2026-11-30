@@ -13,8 +13,9 @@ def ok(data, status: int = 200) -> JsonResponse:
     return JsonResponse(data, status=status, safe=False, json_dumps_params={"ensure_ascii": False})
 
 
-def no_content() -> HttpResponse:
-    return HttpResponse(status=204, content_type="application/json")
+def no_content(content_type: str = "application/json") -> HttpResponse:
+    """An empty 204. Most Dify routes answer it as JSON; some (draft variables) as a plain text/html response."""
+    return HttpResponse(status=204, content_type=content_type)
 
 
 def success(**extra) -> JsonResponse:
@@ -104,3 +105,57 @@ def read_json(request):
 
 
 __all__ = ["ok", "no_content", "success", "methods", "console", "Console", "client_ip", "not_found"]
+
+
+def live_stream(iterator):
+    """An event stream that reaches the client while it is produced.
+
+    Under ASGI Django reads a synchronous StreamingHttpResponse iterator to the end before sending
+    anything, so a run's events would arrive only once the run is over (and a stop request sent
+    while it runs would come too late). The iterator runs instead in a thread of its own (its own
+    database connection, closed at the end) and each item is handed to the response as it comes.
+    When the client goes away the thread still reads the iterator to its end (a workflow run
+    finishes, as in Dify) and drops the items."""
+    import asyncio
+    import queue
+    import threading
+
+    from django.db import connections
+
+    items: queue.Queue = queue.Queue(maxsize=256)
+    gone = threading.Event()
+    done = object()
+
+    def hand_over(item) -> None:
+        while not gone.is_set():
+            try:
+                items.put(item, timeout=0.5)
+                return
+            except queue.Full:
+                continue
+
+    def produce():
+        try:
+            for item in iterator:
+                if not gone.is_set():
+                    hand_over(item)
+        except BaseException as exc:  # noqa: BLE001 - re-raised on the response side
+            hand_over(exc)
+        finally:
+            connections.close_all()
+            hand_over(done)
+
+    async def consume():
+        threading.Thread(target=produce, name="event-stream", daemon=True).start()
+        try:
+            while True:
+                item = await asyncio.to_thread(items.get)
+                if item is done:
+                    return
+                if isinstance(item, BaseException):
+                    raise item
+                yield item
+        finally:
+            gone.set()
+
+    return consume()

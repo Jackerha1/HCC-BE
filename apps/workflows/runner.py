@@ -1,0 +1,698 @@
+"""Running a workflow graph with graphon and answering like Dify 1.20.0.
+
+One run: validate the start inputs, build the variable pool (system, environment, conversation and
+start variables), build the graph with this backend's node factory, run graphon's engine, turn each
+engine event into the SSE event Dify sends [Hợp đồng: event names and fields], and keep the run, its
+node executions and (for debugger runs) the draft variables in the database.
+
+Event shapes (measured on Dify 1.20.0, parity flows q, r, s):
+  workflow app   {"event", "workflow_run_id", "task_id", "data": {...}}
+  chat app       the same plus "conversation_id", "message_id", "created_at"; the answer streams as
+                 "message" events and ends with "message_end" before "workflow_finished"
+Node indexes count every node start of the run, including the hidden start nodes of iterations
+and loops (their own events are not sent).
+"""
+
+import json
+import time
+import uuid
+from collections import deque
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from django.conf import settings
+from graphon.engine import Engine
+from graphon.engine.command.builtin.redis import RedisChannel
+from graphon.engine.filter.builtin.response_stream.filter import ResponseStreamFilter
+from graphon.engine.filter.protocol import EngineEventFilterContext
+from graphon.engine.layer.base import Layer
+from graphon.engine.layer.builtin.execution_limits import ExecutionLimitsLayer
+from graphon.engine_events import graph as ge
+from graphon.engine_events import iteration as ie
+from graphon.engine_events import loop as le
+from graphon.engine_events import node as ne
+from graphon.file.models import File
+from graphon.file.runtime import use_workflow_file_runtime
+from graphon.graph.graph import Graph
+from graphon.model_runtime.entities.llm_entities import LLMUsage
+from graphon.runtime.init_params import InitParams
+from graphon.runtime.runtime_state import RuntimeState
+from graphon.runtime.variable_pool import VariablePool
+from graphon.variables.segments import Segment
+from graphon.workflow_type_encoder import WorkflowRuntimeTypeConverter
+
+from apps.accounts.models import Account
+from core import kv
+from core.errors import ApiError
+from core.timefmt import utcnow
+
+from . import variables as wvars
+from .models import WorkflowAppLog, WorkflowNodeExecution, WorkflowRun
+from .runtime import files as wfiles
+from .runtime.factory import NodeFactory, RunServices
+
+HIDDEN_NODE_TYPES = ("iteration-start", "loop-start")
+CONTAINER_TYPES = ("iteration", "loop")  # kept as node executions, reported by iteration_*/loop_* events
+_converter = WorkflowRuntimeTypeConverter()
+
+
+def jsonable(value: Any) -> Any:
+    """Segments, files and other runtime values as plain JSON (files become their dict form, with signed URLs)."""
+    if isinstance(value, Segment):
+        value = value.value
+    if isinstance(value, File):
+        with use_workflow_file_runtime(wfiles.FileRuntime()):
+            return dict(value.to_dict())
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(k): jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [jsonable(v) for v in value]
+    converted = _converter.value_to_json_encodable_recursive(value) if not isinstance(value, (str, int, float, bool, type(None))) else value
+    return converted
+
+
+def output_files(values: dict) -> list[dict]:
+    """The files among output values (a file, or a list of files), each with a URL of its own."""
+    out = []
+    for value in values.values():
+        value = value.value if isinstance(value, Segment) else value
+        items = value if isinstance(value, (list, tuple)) else [value]
+        out += [jsonable(item) for item in items if isinstance(item, File)]
+    return out
+
+
+def epoch(moment: datetime | None) -> int | None:
+    if moment is None:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return int(moment.timestamp())
+
+
+def naive(moment: datetime | None) -> datetime | None:
+    if moment is None:
+        return None
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(UTC).replace(tzinfo=None)
+    return moment
+
+
+def account_brief(account_id) -> dict:
+    account = Account.objects.filter(id=account_id).first() if account_id else None
+    return {"id": str(account.id), "name": account.name, "email": account.email} if account else {}
+
+
+class InputError(ApiError):
+    def __init__(self, message: str):
+        super().__init__(400, "invalid_param", message)
+
+
+# ------------------------------------------------------------------------------------- run spec
+
+
+@dataclass
+class RunSpec:
+    tenant_id: str
+    app: Any
+    workflow: Any  # the Workflow row whose graph runs (draft or published)
+    inputs: dict
+    files: list = field(default_factory=list)
+    account_id: str | None = None  # console account (debugger)
+    end_user: Any = None  # EndUser (Service API / web app)
+    user_ref: str = ""  # sys.user_id: account id, or the end user's session id
+    invoke_from: str = "debugger"
+    triggered_from: str = "debugging"
+    chat: Any = None  # ChatContext for advanced-chat runs
+    graph: dict | None = None  # graph to run (defaults to the workflow's)
+    root_node_id: str | None = None
+    single_container: str | None = None  # node id of an iteration/loop run on its own
+    preset: dict = field(default_factory=dict)  # (node id, name) -> value put in the pool before the run (container runs)
+    sys_workflow_run_id: str | None = None  # container runs: sys.workflow_run_id is an id of its own, not the run's
+    app_log_from: str | None = None  # runs of the published app keep a workflow app log ("service-api", "web-app")
+
+    @property
+    def created_by_role(self) -> str:
+        return "end_user" if self.end_user is not None else "account"
+
+    @property
+    def created_by(self) -> str:
+        return str(self.end_user.id) if self.end_user is not None else str(self.account_id)
+
+
+def graph_of(spec: "RunSpec") -> dict:
+    return spec.graph if spec.graph is not None else json.loads(spec.workflow.graph)
+
+
+def start_node(graph: dict) -> dict | None:
+    return next((n for n in graph.get("nodes", []) if (n.get("data") or {}).get("type") == "start"), None)
+
+
+def validate_inputs(spec: RunSpec, graph: dict) -> dict:
+    """Start-node inputs checked and converted (files become file values), as the run form sends them."""
+    node = start_node(graph)
+    if node is None:
+        return {}
+    values: dict = {}
+    for variable in (node.get("data") or {}).get("variables") or []:
+        name, kind = variable.get("variable"), variable.get("type")
+        value = spec.inputs.get(name)
+        if value in (None, "") and kind not in ("checkbox",):
+            if variable.get("required"):
+                raise InputError(f"{name} is required in input form")
+            if variable.get("default") not in (None, ""):
+                value = variable.get("default")
+            else:
+                values[name] = None  # an optional input left empty runs as null
+                continue
+        if kind in ("text-input", "paragraph", "select") and value is not None:
+            if not isinstance(value, str):
+                raise InputError(f"{name} in input form must be a string")
+            if kind == "select" and variable.get("options") and value not in variable["options"]:
+                raise InputError(f"{name} in input form must be one of the following: {variable['options']}")
+            if variable.get("max_length") and len(value) > int(variable["max_length"]):
+                raise InputError(f"{name} in input form must be less than {variable['max_length']} characters")
+        elif kind == "number" and value is not None:
+            if isinstance(value, str):
+                try:
+                    value = float(value) if "." in value else int(value)
+                except ValueError as exc:
+                    raise InputError(f"{name} in input form must be a valid number") from exc
+            elif not isinstance(value, (int, float)) or isinstance(value, bool):
+                raise InputError(f"{name} in input form must be a valid number")
+        elif kind == "file" and value is not None:
+            value = wfiles.from_mapping(spec.tenant_id, value)
+        elif kind == "file-list" and value is not None:
+            value = [wfiles.from_mapping(spec.tenant_id, item) for item in value]
+        values[name] = value
+    return values
+
+
+# ------------------------------------------------------------------------------------- engine
+
+
+def system_variables(spec: RunSpec, run_id: str) -> dict:
+    out: dict[str, Any] = {"files": [wfiles.from_mapping(spec.tenant_id, f) for f in spec.files or []], "user_id": spec.user_ref,
+           "app_id": str(spec.app.id), "workflow_id": str(spec.workflow.id), "workflow_run_id": spec.sys_workflow_run_id or run_id}
+    if spec.single_container and spec.chat is not None:
+        del out["workflow_run_id"]  # a chatflow's container run has no sys.workflow_run_id
+    if spec.chat is not None:
+        out.update(query=spec.chat.query, conversation_id=str(spec.chat.conversation.id), dialogue_count=spec.chat.dialogue_count)
+    out["timestamp"] = int(time.time())
+    return out
+
+
+def build_pool(spec: RunSpec, run_id: str, start_inputs: dict, start_id: str | None) -> VariablePool:
+    pool = VariablePool()
+    for name, value in system_variables(spec, run_id).items():
+        pool.add(("sys", name), value)
+    for variable in wvars.environment_variables(spec.workflow, decrypt=True):
+        pool.add(("env", variable["name"]), variable["value"])
+    if spec.chat is not None:
+        types = {v["name"]: v.get("value_type") for v in wvars.conversation_variables(spec.workflow)}
+        for name, value in spec.chat.conversation_values().items():
+            pool.add(("conversation", name), wvars.typed_segment(types.get(name), value))
+    if start_id:
+        for name, value in start_inputs.items():
+            pool.add((start_id, name), value)
+    for selector, value in spec.preset.items():
+        pool.add(selector, value)
+    return pool
+
+
+def channel_key(task_id: str) -> str:
+    return f"workflow:{task_id}:commands"
+
+
+def request_stop(task_id: str):
+    """Stop a running task (stop route): the engine reads the abort command between node steps."""
+    from graphon.engine.command.entities import AbortCommand
+
+    RedisChannel(kv.client(), channel_key(task_id)).send_command(AbortCommand(reason="User requested stop"))
+
+
+class ResponseLayer(Layer):
+    """Runs graphon's response stream filter on each event as the engine publishes it (in the engine's
+    own order), so an answer only streams variables whose node has already reported its result."""
+
+    def __init__(self):
+        super().__init__()
+        self.filter = ResponseStreamFilter()
+        self.out: deque = deque()
+
+    def start(self, engine: Engine):
+        self.filter.initialize(EngineEventFilterContext.from_engine(engine))
+
+    def on_event(self, event) -> None:
+        self.out.extend(self.filter.on_event(event))
+
+    def drain(self):
+        while self.out:
+            yield self.out.popleft()
+
+    def finish(self):
+        yield from self.drain()
+        yield from self.filter.flush()
+
+
+# ------------------------------------------------------------------------------------- SSE payloads
+
+
+@dataclass
+class _Exec:
+    row: WorkflowNodeExecution
+    index: int
+    started: float
+    node_type: str
+
+
+class RunStream:
+    """Runs one graph and yields Dify's SSE payloads while keeping the database up to date."""
+
+    def __init__(self, spec: RunSpec):
+        self.spec = spec
+        self.graph = spec.graph if spec.graph is not None else json.loads(spec.workflow.graph)
+        self.task_id = str(uuid.uuid4())
+        self.run_id = str(uuid.uuid4())
+        self.index = 0
+        self.execs: dict[str, _Exec] = {}
+        self.exceptions = 0
+        self.outputs: dict | None = {}
+        self.status = "running"
+        self.error: str | None = None
+        self.files: list = []
+        self.answer_parts: list[str] = []
+        self.started = time.perf_counter()
+        self.run: WorkflowRun | None = None
+        self.total_tokens = 0
+        self.usage = LLMUsage.empty_usage()
+        self.pool: VariablePool | None = None
+        self.steps = 0  # node runs outside containers, retries included (total_steps)
+
+    # ------------------------------------------------------------ envelopes
+    def envelope(self, event: str, data: dict) -> dict:
+        out: dict = {"event": event, "workflow_run_id": self.run_id, "task_id": self.task_id, "data": data}
+        if self.spec.chat is not None:
+            out.update(conversation_id=str(self.spec.chat.conversation.id), message_id=str(self.spec.chat.message.id),
+                       created_at=epoch(self.spec.chat.message.created_at))
+        return out
+
+    # ------------------------------------------------------------ run record
+    def _create_run(self, inputs_for_record: dict):
+        self.run = WorkflowRun.objects.create(
+            id=self.run_id, tenant_id=self.spec.tenant_id, app_id=self.spec.app.id, workflow_id=self.spec.workflow.id,
+            type=self.spec.workflow.type, triggered_from=self.spec.triggered_from, version=self.spec.workflow.version,
+            graph=json.dumps(self.graph, ensure_ascii=False), inputs=json.dumps(jsonable(inputs_for_record), ensure_ascii=False),
+            status="running", created_by_role=self.spec.created_by_role, created_by=self.spec.created_by, created_at=utcnow())
+
+    def _finish_run(self):
+        run = self.run
+        run.status = self.status
+        run.outputs = json.dumps(jsonable(self.outputs), ensure_ascii=False) if self.outputs is not None else None
+        run.error = self.error
+        run.elapsed_time = time.perf_counter() - self.started
+        run.total_tokens = self.total_tokens
+        run.total_steps = self.steps
+        run.exceptions_count = self.exceptions
+        run.finished_at = utcnow().replace(microsecond=0)
+        run.save()
+        if self.spec.app_log_from:
+            WorkflowAppLog.objects.create(tenant_id=self.spec.tenant_id, app_id=self.spec.app.id, workflow_id=self.spec.workflow.id,
+                                          workflow_run_id=run.id, created_from=self.spec.app_log_from,
+                                          created_by_role=self.spec.created_by_role, created_by=self.spec.created_by,
+                                          created_at=utcnow().replace(microsecond=0))
+
+    @property
+    def index_steps(self) -> int:
+        return len([e for e in self.execs.values() if e.node_type not in HIDDEN_NODE_TYPES]) if self.execs else 0
+
+    def started_payload(self, inputs: dict) -> dict:
+        assert self.run is not None
+        return self.envelope("workflow_started", {"id": self.run_id, "workflow_id": str(self.spec.workflow.id), "inputs": jsonable(inputs),
+                                                  "created_at": epoch(self.run.created_at), "reason": "initial"})
+
+    def finished_payload(self) -> dict:
+        assert self.run is not None
+        data = {"id": self.run_id, "workflow_id": str(self.spec.workflow.id), "status": self.status, "outputs": jsonable(self.outputs),
+                "error": self.error, "elapsed_time": self.run.elapsed_time, "total_tokens": self.total_tokens,
+                "total_steps": self.run.total_steps, "created_by": self.created_by_payload(), "created_at": epoch(self.run.created_at),
+                "finished_at": epoch(self.run.finished_at), "exceptions_count": self.exceptions, "files": self.files}
+        return self.envelope("workflow_finished", data)
+
+    def created_by_payload(self) -> dict:
+        if self.spec.end_user is not None:
+            return {"id": str(self.spec.end_user.id), "user": self.spec.end_user.session_id}
+        return account_brief(self.spec.account_id)
+
+    # ------------------------------------------------------------ node executions
+    def _container_ids(self, event) -> tuple[str | None, str | None]:
+        meta = dict(event.node_run_result.metadata or {}) if getattr(event, "node_run_result", None) else {}
+        it = meta.get("iteration_id")
+        lp = meta.get("loop_id")
+        if not it and not lp and str(getattr(event, "container_id", "") or ""):
+            container = self.container_types.get(event.container_id)
+            if container == "iteration":
+                it = event.container_id
+            elif container == "loop":
+                lp = event.container_id
+        return it, lp
+
+    @property
+    def container_types(self) -> dict:
+        if not hasattr(self, "_container_types"):
+            self._container_types = {n["id"]: (n.get("data") or {}).get("type") for n in self.graph.get("nodes", [])}
+        return self._container_types
+
+    def node_started(self, event: ne.NodeRunStartedEvent) -> dict | None:
+        self.index += 1
+        row = WorkflowNodeExecution(
+            id=event.id, tenant_id=self.spec.tenant_id, app_id=self.spec.app.id, workflow_id=self.spec.workflow.id,
+            triggered_from="workflow-run", workflow_run_id=self.run_id, index=self.index, predecessor_node_id=None, node_id=event.node_id,
+            node_type=event.node_type, title=event.node_title, status="running", created_by_role=self.spec.created_by_role,
+            created_by=self.spec.created_by, created_at=utcnow(), node_execution_id=event.id)
+        self.execs[event.id] = _Exec(row, self.index, time.perf_counter(), event.node_type)
+        if event.node_type in HIDDEN_NODE_TYPES:
+            return None
+        row.save()
+        it, lp = self._container_ids(event)
+        if not getattr(event, "container_id", ""):
+            self.steps += 1
+        if event.node_type in CONTAINER_TYPES:
+            return None
+        extras = dict(event.extras or {})
+        if event.node_type == "tool":
+            node = next((n for n in self.graph.get("nodes", []) if n["id"] == event.node_id), None)
+            data = (node or {}).get("data") or {}
+            if data.get("provider_type") == "builtin":
+                base = (settings.CONSOLE_API_URL or "").rstrip("/")
+                extras = {"icon": f"{base}/console/api/workspaces/current/tool-provider/builtin/{data.get('provider_id')}/icon"}
+        return self.envelope("node_started", {
+            "id": event.id, "node_id": event.node_id, "node_type": event.node_type, "title": event.node_title, "index": self.index,
+            "predecessor_node_id": None, "inputs": None, "inputs_truncated": False, "created_at": epoch(row.created_at), "extras": extras,
+            "iteration_id": it, "loop_id": lp, "agent_strategy": None})
+
+    def node_result(self, event, status: str, error: str | None = None, retry: bool = False) -> dict | None:
+        info = self.execs.get(event.id)
+        if info is None or info.node_type in HIDDEN_NODE_TYPES:
+            return None
+        result = event.node_run_result
+        row = info.row
+        outputs = jsonable(dict(result.outputs or {}))
+        if info.node_type == "start" and self.spec.single_container is None:
+            outputs = {k: v for k, v in outputs.items() if "." not in k}
+        metadata = {str(k): jsonable(v) for k, v in dict(result.metadata or {}).items()}
+        inputs = jsonable(dict(result.inputs or {}))
+        process = jsonable(dict(result.process_data or {}))
+        elapsed = time.perf_counter() - info.started
+        it, lp = self._container_ids(event)
+        if retry:
+            retry_index = getattr(event, "retry_index", 0) or result.retry_index
+            node_data = next((n.get("data") or {} for n in self.graph.get("nodes", []) if n.get("id") == event.node_id), {})
+            retry_meta = {"error_strategy": node_data["error_strategy"]} if node_data.get("error_strategy") else None
+            WorkflowNodeExecution.objects.create(
+                id=uuid.uuid4(), tenant_id=row.tenant_id, app_id=row.app_id, workflow_id=row.workflow_id, triggered_from=row.triggered_from,
+                workflow_run_id=row.workflow_run_id, index=info.index, node_id=row.node_id, node_type=row.node_type, title=row.title,
+                inputs=json.dumps(inputs, ensure_ascii=False), process_data=json.dumps(process, ensure_ascii=False), outputs=json.dumps({}),
+                status="retry", error=error, elapsed_time=elapsed, execution_metadata=json.dumps(retry_meta) if retry_meta else None,
+                created_by_role=row.created_by_role, created_by=row.created_by, created_at=utcnow(), finished_at=utcnow(),
+                node_execution_id=f"{event.id}:retry:{retry_index}")
+            if not getattr(event, "container_id", ""):
+                self.steps += 1
+            info.started = time.perf_counter()
+            return self.envelope("node_retry", {
+                "id": event.id, "node_id": event.node_id, "node_type": event.node_type, "title": row.title, "index": info.index,
+                "predecessor_node_id": None, "inputs": inputs, "inputs_truncated": False, "process_data": process,
+                "process_data_truncated": False, "outputs": {},
+                "outputs_truncated": False, "status": "retry", "error": error, "elapsed_time": elapsed, "execution_metadata": None,
+                "created_at": epoch(row.created_at), "finished_at": epoch(utcnow()), "files": [], "iteration_id": it, "loop_id": lp,
+                "retry_index": retry_index})
+        row.inputs = json.dumps(inputs, ensure_ascii=False)
+        row.process_data = json.dumps(process, ensure_ascii=False)
+        row.outputs = json.dumps(outputs, ensure_ascii=False)
+        row.status = status
+        row.error = error
+        row.elapsed_time = elapsed
+        row.execution_metadata = json.dumps(metadata, ensure_ascii=False) if metadata else None
+        row.finished_at = utcnow()
+        row.save()
+        if result.llm_usage and result.llm_usage.total_tokens and not getattr(event, "container_id", ""):
+            self.total_tokens += result.llm_usage.total_tokens
+            self.usage = self.usage.plus(result.llm_usage)
+        files = output_files(dict(result.outputs or {}))
+        shown_error = (result.error or "Unknown error") if status == "exception" else error
+        data = {"id": event.id, "node_id": event.node_id, "node_type": event.node_type, "title": row.title, "index": info.index,
+                "predecessor_node_id": None, "inputs": inputs, "inputs_truncated": False, "process_data": process,
+                "process_data_truncated": False, "outputs": outputs, "outputs_truncated": False, "status": status, "error": shown_error,
+                "elapsed_time": elapsed, "execution_metadata": metadata or None, "created_at": epoch(row.created_at),
+                "finished_at": epoch(row.finished_at), "files": files, "iteration_id": it, "loop_id": lp}
+        if self.spec.invoke_from == "debugger" and status in ("succeeded", "exception"):
+            wvars.save_node_outputs(self.spec, row, event, outputs)
+        if info.node_type in CONTAINER_TYPES:
+            return None
+        return self.envelope("node_finished", data)
+
+    # ------------------------------------------------------------ containers
+    def container_event(self, event) -> dict | None:
+        if isinstance(event, (ie.NodeRunIterationNextEvent, le.NodeRunLoopStartedEvent, le.NodeRunLoopNextEvent)):
+            self.index += 1  # each round runs the container's start node, which takes an index without events
+        kind = "iteration" if isinstance(event, (ie.NodeRunIterationStartedEvent, ie.NodeRunIterationNextEvent,
+                                                  ie.NodeRunIterationSucceededEvent, ie.NodeRunIterationFailedEvent)) else "loop"
+        base = {"id": event.node_id, "node_id": event.node_id, "node_type": event.node_type, "title": event.node_title, "extras": {}}
+        now = epoch(utcnow())
+        if isinstance(event, (ie.NodeRunIterationStartedEvent, le.NodeRunLoopStartedEvent)):
+            return self.envelope(f"{kind}_started", {**base, "inputs": jsonable(dict(event.inputs or {})), "inputs_truncated": False,
+                                                     "metadata": jsonable(dict(event.metadata or {})), "created_at": now})
+        if isinstance(event, ie.NodeRunIterationNextEvent):
+            return self.envelope("iteration_next", {**base, "index": event.index, "created_at": now})
+        if isinstance(event, le.NodeRunLoopNextEvent):
+            return self.envelope("loop_next", {**base, "index": event.index, "pre_loop_output": {}, "created_at": now})
+        failed = isinstance(event, (ie.NodeRunIterationFailedEvent, le.NodeRunLoopFailedEvent))
+        metadata = jsonable(dict(event.metadata or {}))
+        return self.envelope(
+            f"{kind}_completed",
+            {
+                **base,
+                "inputs": jsonable(dict(event.inputs or {})),
+                "inputs_truncated": False,
+                "outputs": jsonable(dict(event.outputs or {})),
+                "outputs_truncated": False,
+                "status": "failed" if failed else "succeeded",
+                "error": getattr(event, "error", None) if failed else None,
+                "elapsed_time": (utcnow() - (naive(event.start_at) or utcnow())).total_seconds() if event.start_at else 0,
+                "total_tokens": metadata.get("total_tokens", 0),
+                "execution_metadata": metadata,
+                "created_at": now,
+                "finished_at": now,
+                "steps": event.steps,
+            },
+        )
+
+    # ------------------------------------------------------------ main loop
+    def _engine(self, start_inputs: dict) -> Engine:
+        start = start_node(self.graph)
+        root = self.spec.root_node_id or (start["id"] if start else None)
+        pool = build_pool(self.spec, self.run_id, start_inputs, start["id"] if start else None)
+        self.pool = pool
+        runtime_state = RuntimeState(variable_pool=pool, start_at=time.time(), workflow_id=str(self.spec.workflow.id))
+        init_params = InitParams(workflow_id=str(self.spec.workflow.id), graph_config=self.graph,
+                                 run_context={"tenant_id": self.spec.tenant_id, "app_id": str(self.spec.app.id),
+                                              "user_id": self.spec.user_ref, "invoke_from": self.spec.invoke_from},
+                                 call_depth=0)
+        services = RunServices(tenant_id=self.spec.tenant_id, app_id=str(self.spec.app.id), user_id=self.spec.user_ref,
+                               invoke_from=self.spec.invoke_from, memory=self.spec.chat.memory() if self.spec.chat else None)
+        from .human_input import HitlCallback
+
+        services.hitl = HitlCallback(self.spec, self)
+        factory = NodeFactory(graph_config=self.graph, init_params=init_params, runtime_state=runtime_state, services=services)
+        # A container run on its own is rooted at the iteration or loop node, which is no root type.
+        graph = Graph.init(
+            graph_config=self.graph, node_factory=factory, root_node_id=root or "", skip_validation=bool(self.spec.single_container)
+        )
+        engine = Engine(graph=graph, runtime_state=runtime_state, command_channel=RedisChannel(kv.client(), channel_key(self.task_id)),
+                        workers=settings.GRAPH_ENGINE_MAX_WORKERS, file_runtime=wfiles.FileRuntime())
+        engine.add_layer(
+            ExecutionLimitsLayer(max_steps=settings.WORKFLOW_MAX_EXECUTION_STEPS, max_time=settings.WORKFLOW_MAX_EXECUTION_TIME)
+        )
+        return engine
+
+    def llm_usage(self) -> dict:
+        """Usage of the run's model calls, summed (the message's usage in a chat run)."""
+        return jsonable(self.usage.model_dump())
+
+    def conversation_values(self) -> dict:
+        """Conversation variables as the run left them."""
+        out: dict = {}
+        if self.pool is None:
+            return out
+        for item in wvars.conversation_variables(self.spec.workflow):
+            segment = self.pool.get(("conversation", item["name"]))
+            if segment is not None:
+                out[item["name"]] = jsonable(segment.value)
+        return out
+
+    def rejected(self, error: str) -> Iterator[dict]:
+        """Inputs refused before the run starts: Dify answers a started and a failed event under one id
+        (the task id is the run id) and keeps no run."""
+        self.task_id = self.run_id
+        now = epoch(utcnow())
+        yield self.envelope(
+            "workflow_started",
+            {
+                "id": self.run_id,
+                "workflow_id": str(self.spec.workflow.id),
+                "inputs": jsonable(self.spec.inputs),
+                "created_at": now,
+                "reason": "initial",
+            },
+        )
+        yield self.envelope("workflow_finished", {
+            "id": self.run_id, "workflow_id": str(self.spec.workflow.id), "status": "failed", "outputs": None, "error": error,
+            "elapsed_time": 0.0, "total_tokens": 0, "total_steps": 0, "created_by": {}, "created_at": now, "finished_at": now,
+            "exceptions_count": 1, "files": []})
+
+    def events(self) -> Iterator[dict]:
+        graph_inputs_error = None
+        try:
+            start_inputs = validate_inputs(self.spec, self.graph)
+        except InputError as exc:
+            yield from self.rejected(exc.message)
+            return
+        sys_vars = system_variables(self.spec, self.run_id)
+        # sys.conversation_id is in the pool but not among the inputs a run records
+        record_inputs = {**start_inputs, **{f"sys.{k}": v for k, v in sys_vars.items() if k != "conversation_id"}}
+        self._create_run(record_inputs)
+        started_inputs = {k: v for k, v in record_inputs.items() if k != "sys.timestamp"}
+        if self.spec.chat is not None:
+            self.spec.chat.attach_run(self.run_id)
+        yield self.started_payload(started_inputs)
+        if graph_inputs_error:
+            yield from self._fail(graph_inputs_error)
+            return
+        try:
+            engine = self._engine(start_inputs)
+        except Exception as exc:  # noqa: BLE001 - a graph that cannot be built fails the run
+            yield from self._fail(str(exc))
+            return
+        layer = ResponseLayer()
+        engine.add_layer(layer)
+        layer.start(engine)
+
+        def events():
+            for _raw in engine.run():
+                yield from layer.drain()
+            yield from layer.finish()
+
+        with use_workflow_file_runtime(engine.file_runtime):
+            try:
+                for event in events():
+                    payload = self.handle(event)
+                    if payload is not None:
+                        if isinstance(payload, list):
+                            yield from payload
+                        else:
+                            yield payload
+            except Exception as exc:  # noqa: BLE001 - engine errors end the run as failed
+                if self.status == "running":
+                    self.status, self.error = "failed", str(exc)
+        if self.status == "paused":
+            return
+        self._finish_run()
+        if self.spec.chat is not None:
+            yield from self.spec.chat.finish(self)
+        yield self.finished_payload()
+
+    def _fail(self, error: str):
+        self.status, self.error, self.outputs = "failed", error, None
+        self.exceptions = 0
+        self._finish_run()
+        if self.spec.chat is not None:
+            yield from self.spec.chat.finish(self)
+        yield self.finished_payload()
+
+    def handle(self, event):  # noqa: C901 - one branch per engine event kind
+        if isinstance(event, ne.NodeRunRetryEvent):
+            return self.node_result(event, "retry", event.error, retry=True)
+        if isinstance(event, ne.NodeRunStartedEvent):
+            return self.node_started(event)
+        if isinstance(event, ne.NodeRunSucceededEvent):
+            return self.node_result(event, "succeeded")
+        if isinstance(event, ne.NodeRunExceptionEvent):
+            self.exceptions += 1
+            return self.node_result(event, "exception", event.error)
+        if isinstance(event, ne.NodeRunFailedEvent):
+            self.exceptions += 1
+            return self.node_result(event, "failed", event.error)
+        if isinstance(event, ne.NodeRunStreamChunkEvent):
+            if self.spec.chat is not None:
+                return self.spec.chat.chunk(self, event) if event.chunk else None  # a chat answer sends no empty chunks
+            return self.envelope("text_chunk", {"text": event.chunk, "from_variable_selector": list(event.selector)})
+        if isinstance(event, (ie.NodeRunIterationStartedEvent, ie.NodeRunIterationNextEvent, ie.NodeRunIterationSucceededEvent,
+                              ie.NodeRunIterationFailedEvent, le.NodeRunLoopStartedEvent, le.NodeRunLoopNextEvent,
+                              le.NodeRunLoopSucceededEvent, le.NodeRunLoopFailedEvent)):
+            return self.container_event(event)
+        if isinstance(event, ne.NodeRunPauseRequestedEvent):
+            return None
+        if isinstance(event, ge.GraphRunSucceededEvent):
+            self.status, self.outputs = "succeeded", dict(event.outputs or {})
+            self.files = output_files(self.outputs)
+        elif isinstance(event, ge.GraphRunPartialSucceededEvent):
+            self.status, self.outputs = "partial-succeeded", dict(event.outputs or {})
+            self.files = output_files(self.outputs)
+            self.exceptions = event.exceptions_count
+        elif isinstance(event, ge.GraphRunFailedEvent):
+            self.status, self.error = "failed", event.error
+            self.exceptions = event.exceptions_count
+        elif isinstance(event, ge.GraphRunAbortedEvent):
+            reason = event.reason or ""
+            self.error = reason if reason.startswith("Aborted") else (f"Aborted: {reason}" if reason else "Aborted")
+            self.status, self.outputs = "stopped", dict(event.outputs or {})
+            self._abort_running()
+        elif isinstance(event, ge.GraphRunPausedEvent):
+            from .human_input import paused
+
+            return paused(self, event)
+        return None
+
+    def _abort_running(self):
+        for info in self.execs.values():
+            row = info.row
+            if row.status == "running" and info.node_type not in HIDDEN_NODE_TYPES:
+                row.status, row.error = "failed", self.error
+                row.inputs = row.process_data = row.outputs = None
+                row.elapsed_time = time.perf_counter() - info.started
+                row.finished_at = utcnow().replace(microsecond=0)
+                row.save()
+
+
+# ------------------------------------------------------------------------------------- responses
+
+
+def sse(payload: dict) -> str:
+    return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
+
+
+def stream_response(stream: RunStream):
+    from django.http import StreamingHttpResponse
+
+    from core.http import live_stream
+
+    def body():
+        yield "event: ping\n\n"
+        for payload in stream.events():
+            yield sse(payload)
+
+    resp = StreamingHttpResponse(live_stream(body()), content_type="text/event-stream; charset=utf-8")
+    resp["Cache-Control"] = "no-cache"
+    resp["X-Accel-Buffering"] = "no"
+    return resp
+
+
+def run_blocking(stream: RunStream) -> dict:
+    last = None
+    for payload in stream.events():
+        last = payload
+    return last or {}

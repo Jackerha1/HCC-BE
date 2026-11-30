@@ -19,7 +19,9 @@ def outbox(monkeypatch):
 
 
 def code_in(outbox) -> str:
-    return re.search(r"\b(\d{6})\b", outbox[-1][2]).group(1)
+    match = re.search(r"\b(\d{6})\b", outbox[-1][2])
+    assert match is not None
+    return match.group(1)
 
 
 def b64(text):

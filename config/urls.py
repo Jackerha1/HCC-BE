@@ -4,6 +4,7 @@ from django.urls import path, re_path
 
 from apps.accounts import tokens as pat
 from apps.accounts import views as accounts
+from apps.applications import views as app_views
 from apps.datasets import documents as kdocs
 from apps.datasets import external as kext
 from apps.datasets import service_api as ksvc
@@ -14,6 +15,8 @@ from apps.plugins import endpoints as plugin_endpoints
 from apps.plugins import inner as plugin_inner
 from apps.plugins import views as plugins
 from apps.system import views as system
+from apps.workflows import service_api as wf_service
+from apps.workflows import views as wf
 from apps.workspaces import access_keys as keys
 from apps.workspaces import tags
 from apps.workspaces import views as workspaces
@@ -159,6 +162,9 @@ pi = plugin_inner
 INNER = [
     ("invoke/encrypt", pi.invoke_encrypt),
     ("invoke/llm", pi.invoke_llm),
+    ("invoke/llm/structured-output", pi.invoke_llm_structured_output),
+    ("invoke/parameter-extractor", pi.invoke_parameter_extractor),
+    ("invoke/question-classifier", pi.invoke_question_classifier),
     ("invoke/text-embedding", pi.invoke_text_embedding),
     ("invoke/multimodal-embedding", pi.invoke_multimodal_embedding),
     ("invoke/rerank", pi.invoke_rerank),
@@ -266,6 +272,80 @@ console += [
     (f"{EKA}/<uuid:external_knowledge_api_id>/use-check", m(GET=kext.api_use_check)),
 ]
 
+APP = "apps/<uuid:app_id>"
+DRAFT = f"{APP}/workflows/draft"
+console += [
+    ("apps", m(POST=app_views.app_create)),
+    (APP, m(GET=app_views.app_get, DELETE=app_views.app_delete)),
+    (f"{APP}/model-config", m(POST=app_views.model_config_save)),
+    (f"{APP}/convert-to-workflow", m(POST=app_views.convert_to_workflow)),
+    (f"{APP}/export", m(GET=wf.app_export)),
+    ("apps/imports", m(POST=wf.app_import)),
+    ("apps/imports/<str:import_id>/confirm", m(POST=wf.app_import_confirm)),
+    ("apps/imports/<uuid:app_id>/check-dependencies", m(GET=wf.app_import_check_dependencies)),
+    # draft
+    (DRAFT, m(GET=wf.draft_get, POST=wf.draft_sync)),
+    (f"{DRAFT}/features", m(POST=wf.draft_features)),
+    (f"{DRAFT}/run", m(POST=wf.draft_run)),
+    (f"{DRAFT}/nodes/<str:node_id>/run", m(POST=wf.draft_node_run)),
+    (f"{DRAFT}/nodes/<str:node_id>/last-run", m(GET=wf.node_last_run)),
+    (f"{DRAFT}/nodes/<str:node_id>/variables", m(GET=wf.node_variables, DELETE=wf.node_variables_delete)),
+    (f"{DRAFT}/iteration/nodes/<str:node_id>/run", m(POST=wf.iteration_run)),
+    (f"{DRAFT}/loop/nodes/<str:node_id>/run", m(POST=wf.loop_run)),
+    (f"{DRAFT}/variables", m(GET=wf.draft_variables, DELETE=wf.draft_variables_delete)),
+    (f"{DRAFT}/variables/<uuid:variable_id>", m(GET=wf.draft_variable_get, PATCH=wf.draft_variable_patch, DELETE=wf.draft_variable_delete)),
+    (f"{DRAFT}/variables/<uuid:variable_id>/reset", m(PUT=wf.draft_variable_reset)),
+    (f"{DRAFT}/system-variables", m(GET=wf.system_variables)),
+    (f"{DRAFT}/conversation-variables", m(GET=wf.conversation_variables_get, POST=wf.conversation_variables_set)),
+    (f"{DRAFT}/environment-variables", m(GET=wf.environment_variables_get, POST=wf.environment_variables_set)),
+    (f"{DRAFT}/runs/<uuid:run_id>/node-outputs", m(GET=wf.draft_run_node_outputs)),
+    (f"{DRAFT}/runs/<uuid:run_id>/node-outputs/events", m(GET=wf.draft_run_output_events)),
+    (f"{DRAFT}/runs/<uuid:run_id>/node-outputs/<str:node_id>", m(GET=wf.draft_run_node_output)),
+    (f"{DRAFT}/runs/<uuid:run_id>/node-outputs/<str:node_id>/<str:output_name>/preview", m(GET=wf.draft_run_output_preview)),
+    (f"{APP}/workflows/published/runs/<uuid:run_id>/node-outputs", m(GET=wf.published_run_node_outputs)),
+    (f"{APP}/workflows/published/runs/<uuid:run_id>/node-outputs/events", m(GET=wf.published_run_output_events)),
+    (f"{APP}/workflows/published/runs/<uuid:run_id>/node-outputs/<str:node_id>", m(GET=wf.published_run_node_output)),
+    (f"{APP}/workflows/published/runs/<uuid:run_id>/node-outputs/<str:node_id>/<str:output_name>/preview",
+     m(GET=wf.published_run_output_preview)),
+    (f"{APP}/workflows/default-workflow-block-configs", m(GET=wf.block_configs)),
+    (f"{APP}/workflows/default-workflow-block-configs/<str:block_type>", m(GET=wf.block_config)),
+    (f"{DRAFT}/human-input/nodes/<str:node_id>/form/preview", m(POST=wf.human_input_preview)),
+    (f"{DRAFT}/human-input/nodes/<str:node_id>/form/run", m(POST=wf.human_input_run)),
+    (f"{DRAFT}/human-input/nodes/<str:node_id>/delivery-test", m(POST=wf.human_input_delivery_test)),
+    (f"{APP}/advanced-chat/workflows/draft/human-input/nodes/<str:node_id>/form/preview", m(POST=wf.chat_human_input_preview)),
+    (f"{APP}/advanced-chat/workflows/draft/human-input/nodes/<str:node_id>/form/run", m(POST=wf.chat_human_input_run)),
+    (f"{DRAFT}/trigger/run", m(POST=wf.trigger_run)),
+    (f"{DRAFT}/trigger/run-all", m(POST=wf.trigger_run_all)),
+    (f"{DRAFT}/nodes/<str:node_id>/trigger/run", m(POST=wf.node_trigger_run)),
+    (f"{APP}/workflows/publish/evaluation", m(POST=wf.enterprise_only)),
+    (f"{APP}/workflows/convert-type", m(POST=wf.enterprise_only)),
+    ("apps/workflows/online-users", m(POST=wf.online_users)),
+    ("workflow/<uuid:run_id>/pause-details", m(GET=wf.pause_details)),
+    (f"{APP}/workflow-app-logs", m(GET=wf.workflow_app_logs)),
+    (f"{APP}/workflow/statistics/daily-conversations", m(GET=wf.statistics_daily_conversations)),
+    (f"{APP}/workflow/statistics/daily-terminals", m(GET=wf.statistics_daily_terminals)),
+    (f"{APP}/workflow/statistics/token-costs", m(GET=wf.statistics_token_costs)),
+    (f"{APP}/workflow/statistics/average-app-interactions", m(GET=wf.statistics_average_interactions)),
+    # chatflow debugger
+    (f"{APP}/advanced-chat/workflows/draft/run", m(POST=wf.chat_draft_run)),
+    (f"{APP}/advanced-chat/workflows/draft/iteration/nodes/<str:node_id>/run", m(POST=wf.chat_iteration_run)),
+    (f"{APP}/advanced-chat/workflows/draft/loop/nodes/<str:node_id>/run", m(POST=wf.chat_loop_run)),
+    (f"{APP}/advanced-chat/workflow-runs", m(GET=wf.chat_workflow_runs)),
+    (f"{APP}/advanced-chat/workflow-runs/count", m(GET=wf.chat_workflow_run_count)),
+    # versions
+    (f"{APP}/workflows/publish", m(GET=wf.publish_get, POST=wf.publish_post)),
+    (f"{APP}/workflows", m(GET=wf.versions)),
+    (f"{APP}/workflows/<uuid:workflow_id>", m(PATCH=wf.version_patch, DELETE=wf.version_delete)),
+    (f"{APP}/workflows/<uuid:workflow_id>/restore", m(POST=wf.version_restore)),
+    # runs
+    (f"{APP}/workflow-runs", m(GET=wf.workflow_runs)),
+    (f"{APP}/workflow-runs/count", m(GET=wf.workflow_run_count)),
+    (f"{APP}/workflow-runs/<uuid:run_id>", m(GET=wf.workflow_run_detail)),
+    (f"{APP}/workflow-runs/<uuid:run_id>/node-executions", m(GET=wf.workflow_run_node_executions)),
+    (f"{APP}/workflow-runs/<uuid:run_id>/node-executions/<str:node_execution_id>/children", m(GET=wf.workflow_run_children)),
+    (f"{APP}/workflow-runs/tasks/<str:task_id>/stop", m(POST=wf.workflow_task_stop)),
+]
+
 V1 = "v1/datasets"
 VDS = f"{V1}/<uuid:dataset_id>"
 VDOC = f"{VDS}/documents/<uuid:document_id>"
@@ -307,6 +387,7 @@ service = [
 
 urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [path(r, v) for r, v in service] + [
     path("v1/workspaces/current/models/model-types/<str:model_type>", m(GET=models_views.service_model_types)),
+    path("v1/workflows/run", m(POST=wf_service.workflow_run)),
     path("files/upload/for-plugin", m(POST=plugin_endpoints.upload_for_plugin)),
     *[path(f"inner/api/{route}", m(POST=view)) for route, view in INNER],
     path("files/<uuid:file_id>/file-preview", m(GET=files.file_preview)),

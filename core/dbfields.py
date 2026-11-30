@@ -126,3 +126,26 @@ def unique_index(name: str, field: str, opclass: str) -> models.UniqueConstraint
     constraint when an operator class is given; the column's default operator class is used so the
     index definition stays the plain one."""
     return models.UniqueConstraint(fields=[field], name=name, opclasses=[opclass])
+
+
+class Zero(Func):
+    """DEFAULT 0 on a double precision column (Django writes a float default as 0.0)."""
+
+    template = "0"
+    output_field = models.FloatField()
+
+
+@models.BooleanField.register_lookup
+class BooleanIs(models.Lookup):
+    """`<column> IS TRUE|FALSE`, the form Dify's partial index conditions use (Q(x=False) gives NOT x)."""
+
+    lookup_name = "is"
+
+    def as_sql(self, compiler, connection):
+        lhs, params = self.process_lhs(compiler, connection)
+        return f"{lhs} IS {'TRUE' if self.rhs else 'FALSE'}", params
+
+
+def unique_index_on(name: str, fields: list[str], opclasses: list[str]) -> models.UniqueConstraint:
+    """A multi-column `CREATE UNIQUE INDEX` (see unique_index)."""
+    return models.UniqueConstraint(fields=fields, name=name, opclasses=opclasses)

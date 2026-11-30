@@ -20,6 +20,7 @@ HCC-BE là bản viết lại backend của Dify 1.20.0 bằng Django 6.1.3. Đ�
 | `apps/indexing/` | Trích xuất file (`extract.py`), làm sạch (`clean.py`), cắt đoạn (`split.py`, `chunking.py`), số token GPT-2 (`tokens.py`), embedding và rerank qua daemon cùng bộ nhớ đệm embedding (`model_calls.py`), từ khóa jieba của chế độ `economy` (`keywords.py`), pipeline index một tài liệu (`runner.py`) |
 | `apps/retrieval/` | Tìm kiếm ngữ nghĩa, toàn văn, lai, từ khóa; rerank bằng model hoặc trọng số; lọc metadata; kiểm tra truy xuất |
 | `apps/vdb/weaviate.py` | Weaviate qua REST/GraphQL, cùng cách đặt tên class và thuộc tính như Dify |
+| `apps/workflows/` | Workflow chạy bằng `graphon` 0.8.0 (ghim commit `4fa22141`, như Dify): adapter runtime (`runtime/`: model qua daemon, sandbox cho code và template, HTTP qua SSRF proxy, file, tool `time`, node knowledge-retrieval), lượt chạy và SSE (`runner.py`), chatflow (`chat.py`), bản nháp và phiên bản (`drafts.py`), biến (`variables.py`), chạy riêng một node hoặc container (`single_node.py`, `containers.py`), xem đầu ra (`inspector.py`), log và thống kê (`monitoring.py`), Service API (`service_api.py`), DSL 0.7.0 (`dsl.py`), form human-input trong trình gỡ lỗi (`human_input.py`), node cho inner API (`inner_nodes.py`), task dọn log (`tasks.py`) |
 | `templates/mail/` | Nội dung mail (tiếng Anh, tiếng Việt), tự viết |
 | `docker/compose.dev.yaml` | Postgres 15, Redis 6, MinIO; profile `full` thêm Weaviate, sandbox, plugin daemon, squid |
 | `parity/` | Bộ đối chiếu với Dify, xem `parity/README.md` |
@@ -60,6 +61,18 @@ docker compose -f docker/compose.dev.yaml --profile full up -d plugin_daemon   #
 - HCC-BE gọi daemon tại `PLUGIN_DAEMON_URL` với khóa `PLUGIN_DAEMON_KEY`; daemon gọi lại inner API tại `DIFY_INNER_API_URL` với khóa `INNER_API_KEY_FOR_PLUGIN`. Mặc định của compose đi qua recorder của bộ đối chiếu (`5012`, `5011`); không chạy recorder thì đặt `PLUGIN_DAEMON_URL=http://localhost:5013` và `HCC_INNER_API_URL=http://host.docker.internal:8000`.
 - Plugin chỉ cài từ file `.difypkg` hoặc GitHub, không từ marketplace. Gói của các plugin đang dùng: `dify/docker/volumes/plugin_daemon/plugin_packages/` (chép vào `/app/storage/plugin_packages/` của daemon).
 - Credentials của provider được mã hóa bằng khóa của workspace. Workspace chép từ Dify mang theo khóa công khai; `parity import-state` chép cả khóa riêng (`privkeys/`).
+
+### Workflow
+
+```sh
+docker compose -f docker/compose.dev.yaml --profile full up -d sandbox ssrf_proxy
+```
+
+- Node code và template chạy trong `dify-sandbox` tại `CODE_EXECUTION_ENDPOINT` với khóa `CODE_EXECUTION_API_KEY` (dev: `hcc-dev-sandbox`). Khi chạy bộ đối chiếu thì đi qua cổng `5017` của recorder. Không chạy recorder thì dùng `http://localhost:8194`.
+- Node http-request, file từ URL ngoài và external knowledge API đi qua squid (`SSRF_PROXY_HTTP_URL`, `SSRF_PROXY_HTTPS_URL`, dev `http://localhost:3138`). Test xóa các biến này để gọi thẳng máy chủ cục bộ.
+- Lượt chạy và node execution chỉ lưu trong database: `WORKFLOW_NODE_EXECUTION_STORAGE=rdbms` và các `*_REPOSITORY` mặc định của Dify. Giá trị khác làm Django dừng lúc khởi động.
+- Lệnh dừng lượt chạy đi qua Redis (`workflow:<task_id>:commands`). Sự kiện SSE được gửi ngay khi có (`core.http.live_stream`).
+- Dọn log workflow: `WORKFLOW_LOG_CLEANUP_ENABLED=true` bật lịch beat `clean_workflow_runlogs_precise` (2:00 mỗi ngày). Lịch này xóa các lượt chạy cũ hơn `WORKFLOW_LOG_RETENTION_DAYS`, mỗi lần `WORKFLOW_LOG_CLEANUP_BATCH_SIZE` lượt.
 
 ## Kiểm tra
 

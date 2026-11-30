@@ -17,6 +17,7 @@ from apps.models import providers as P
 from apps.models import runtime
 from core import encryption, filesign
 from core.errors import ApiError
+from core.http import live_stream
 from core.payload import json_body
 
 from . import daemon
@@ -39,7 +40,7 @@ def _stream(chunks):
         except (DaemonError, ApiError) as exc:
             yield _lp([{"data": None, "error": getattr(exc, "message", str(exc))}])
 
-    return StreamingHttpResponse(frames(), content_type="text/event-stream; charset=utf-8")
+    return StreamingHttpResponse(live_stream(frames()), content_type="text/event-stream; charset=utf-8")
 
 
 def _answer(data):
@@ -172,6 +173,56 @@ def invoke_llm(request, body):
     if data["stream"]:
         return _stream(llm_chunk(c) for c in chunks)
     return _stream(llm_result_chunk(c) for c in chunks)
+
+
+@inner
+def invoke_llm_structured_output(request, body):
+    """A blocking model call whose answer must follow a JSON schema (one chunk with "structured_output")."""
+    from apps.workflows import inner_nodes
+
+    tenant_id, entry, credentials = _model(body, "llm", disabled_message=True)
+    schema = body.get("structured_output_schema") or {}
+    messages = [{k: v for k, v in m.items() if k in ("role", "content", "name") or v} for m in body.get("prompt_messages") or []]
+    params = dict(body.get("completion_params") or {})
+    if inner_nodes.native_structured_output(credentials):
+        params["json_schema"] = json.dumps(schema)
+    else:
+        messages = inner_nodes.structured_output_messages(schema, messages)
+    data = {"provider": entry.short, "model_type": "llm", "model": body.get("model"), "credentials": credentials,
+            "prompt_messages": messages, "model_parameters": params, "stop": body.get("stop"), "tools": body.get("tools"), "stream": False}
+
+    def chunks():
+        for chunk in _dispatch_stream(tenant_id, entry, "llm/invoke", body.get("user_id"), data):
+            out = llm_result_chunk(chunk)
+            out["structured_output"] = inner_nodes.parse_structured_output((out["delta"].get("message") or {}).get("content") or "")
+            yield out
+
+    return _stream(chunks())
+
+
+def _node_call(body, build):
+    from apps.workflows import inner_nodes
+
+    tenant_id = body.get("tenant_id")
+    try:
+        result = inner_nodes.run_node(tenant_id, plugin_user(tenant_id, body.get("user_id")), build(body), body.get("query") or "")
+    except Exception as exc:  # noqa: BLE001 - the plugin sees the node's error
+        return _failed(str(exc))
+    return _answer(result)
+
+
+@inner
+def invoke_parameter_extractor(request, body):
+    from apps.workflows import inner_nodes
+
+    return _node_call(body, inner_nodes.parameter_extractor_data)
+
+
+@inner
+def invoke_question_classifier(request, body):
+    from apps.workflows import inner_nodes
+
+    return _node_call(body, inner_nodes.question_classifier_data)
 
 
 USAGE_TIMINGS = {"time_to_first_token": None, "time_to_generate": None}

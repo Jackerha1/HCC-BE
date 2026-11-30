@@ -1,0 +1,224 @@
+{
+ "_note": "Default node configurations the workflow editor starts a new node from, as Dify 1.20.0 answers GET .../workflows/default-workflow-block-configs (flow s, recorded 2026-11-30). The http-request timeouts are filled from settings when served. variants: the config answered for ?q={\"code_language\": \"javascript\"}.",
+ "blocks": [
+  {
+   "model": {
+    "prompt_templates": {
+     "completion_model": {
+      "conversation_histories_role": {
+       "assistant_prefix": "Assistant",
+       "user_prefix": "Human"
+      },
+      "stop": [
+       "Human:"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "config": {
+    "prompt_templates": {
+     "chat_model": {
+      "prompts": [
+       {
+        "edition_type": "basic",
+        "role": "system",
+        "text": "You are a helpful AI assistant."
+       }
+      ]
+     },
+     "completion_model": {
+      "conversation_histories_role": {
+       "assistant_prefix": "Assistant",
+       "user_prefix": "Human"
+      },
+      "prompt": {
+       "edition_type": "basic",
+       "text": "Here are the chat histories between human and assistant, inside <histories></histories> XML tags.\n\n<histories>\n{{#histories#}}\n</histories>\n\n\nHuman: {{#sys.query#}}\n\nAssistant:"
+      },
+      "stop": [
+       "Human:"
+      ]
+     }
+    }
+   },
+   "type": "llm"
+  },
+  {
+   "config": {
+    "instructions": ""
+   },
+   "type": "question-classifier"
+  },
+  {
+   "config": {
+    "debug_mode": {
+     "channels": [],
+     "enabled": false
+    },
+    "default_value": null,
+    "desc": null,
+    "error_strategy": null,
+    "form_content": "",
+    "inputs": [],
+    "message_template": {
+     "body": "A request is waiting for your review. Please review the details and submit your decision to continue. Review and respond: {{#url#}}",
+     "subject": "Action required"
+    },
+    "recipients_spec": [],
+    "retry_config": {
+     "max_retries": 0,
+     "retry_enabled": false,
+     "retry_interval": 0
+    },
+    "timeout": 36,
+    "timeout_unit": "hour",
+    "title": "",
+    "type": "human-input",
+    "user_actions": [],
+    "version": "2"
+   },
+   "type": "human-input"
+  },
+  {
+   "config": {
+    "code": "\ndef main(arg1: str, arg2: str):\n    return {\n        \"result\": arg1 + arg2,\n    }\n",
+    "code_language": "python3",
+    "outputs": {
+     "result": {
+      "children": null,
+      "type": "string"
+     }
+    },
+    "variables": [
+     {
+      "value_selector": [],
+      "variable": "arg1"
+     },
+     {
+      "value_selector": [],
+      "variable": "arg2"
+     }
+    ]
+   },
+   "type": "code"
+  },
+  {
+   "config": {
+    "authorization": {
+     "type": "no-auth"
+    },
+    "body": {
+     "type": "none"
+    },
+    "method": "get",
+    "ssl_verify": true,
+    "timeout": {
+     "connect": 10,
+     "max_connect_timeout": 10,
+     "max_read_timeout": 600,
+     "max_write_timeout": 600,
+     "read": 600,
+     "write": 600
+    }
+   },
+   "retry_config": {
+    "max_retries": 3,
+    "retry_enabled": true,
+    "retry_interval": 2.0
+   },
+   "type": "http-request"
+  },
+  {
+   "config": {
+    "frequency": "daily",
+    "mode": "visual",
+    "timezone": "UTC",
+    "visual_config": {
+     "monthly_days": [
+      1
+     ],
+     "on_minute": 0,
+     "time": "12:00 AM",
+     "weekdays": [
+      "sun"
+     ]
+    }
+   },
+   "type": "trigger-schedule"
+  },
+  {
+   "config": {
+    "event_name": "",
+    "event_parameters": {},
+    "plugin_id": "",
+    "plugin_unique_identifier": "",
+    "provider_id": "",
+    "subscription_id": "",
+    "title": ""
+   },
+   "type": "plugin"
+  },
+  {
+   "config": {
+    "async_mode": true,
+    "body": [],
+    "content_type": "application/json",
+    "headers": [],
+    "method": "get",
+    "params": [],
+    "response_body": "",
+    "status_code": 200,
+    "timeout": 30
+   },
+   "type": "webhook"
+  },
+  {
+   "config": {
+    "error_handle_mode": "terminated",
+    "flatten_output": true,
+    "is_parallel": false,
+    "parallel_nums": 10
+   },
+   "type": "iteration"
+  },
+  {
+   "config": {
+    "template": "{{ arg1 }}",
+    "variables": [
+     {
+      "value_selector": [],
+      "variable": "arg1"
+     }
+    ]
+   },
+   "type": "template-transform"
+  }
+ ],
+ "variants": {
+  "code:javascript": {
+   "config": {
+    "code": "\nfunction main({arg1, arg2}) {\n    return {\n        result: arg1 + arg2\n    }\n}\n",
+    "code_language": "javascript",
+    "outputs": {
+     "result": {
+      "children": null,
+      "type": "string"
+     }
+    },
+    "variables": [
+     {
+      "value_selector": [],
+      "variable": "arg1"
+     },
+     {
+      "value_selector": [],
+      "variable": "arg2"
+     }
+    ]
+   },
+   "type": "code"
+  }
+ }
+}
