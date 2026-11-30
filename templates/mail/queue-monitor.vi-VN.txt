@@ -1,0 +1,2 @@
+Cảnh báo hàng đợi index kho tri thức
+Hàng đợi index "{{ queue }}" đang có {{ size }} task chờ, vượt ngưỡng cảnh báo {{ threshold }}.

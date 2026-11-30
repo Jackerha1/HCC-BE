@@ -1,0 +1,4 @@
+Một số tài liệu trong kho tri thức đã bị tắt
+Một số tài liệu trong kho tri thức của bạn đã bị tắt vì kho không được dùng trong {{ days }} ngày:
+{% for item in datasets %}- {{ item.name }}: {{ item.count }} tài liệu
+{% endfor %}Khi cần dùng lại, hãy bật các tài liệu này ở trang kho tri thức.

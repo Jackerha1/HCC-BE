@@ -4,6 +4,10 @@ from django.urls import path, re_path
 
 from apps.accounts import tokens as pat
 from apps.accounts import views as accounts
+from apps.datasets import documents as kdocs
+from apps.datasets import external as kext
+from apps.datasets import service_api as ksvc
+from apps.datasets import views as kviews
 from apps.files import views as files
 from apps.models import views as models_views
 from apps.plugins import endpoints as plugin_endpoints
@@ -199,7 +203,109 @@ console += [
     ("workspaces/current/models/model-types/<str:model_type>", m(GET=mv.model_types)),
 ]
 
-urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [
+DS = "datasets/<uuid:dataset_id>"
+EKA = "datasets/external-knowledge-api"
+DOC = f"{DS}/documents/<uuid:document_id>"
+SEG = f"{DOC}/segments/<uuid:segment_id>"
+kv_, kd = kviews, kdocs
+console += [
+    ("datasets", m(GET=kv_.dataset_list, POST=kv_.dataset_create)),
+    ("datasets/init", m(POST=kv_.dataset_init)),
+    ("datasets/indexing-estimate", m(POST=kv_.indexing_estimate)),
+    ("datasets/process-rule", m(GET=kv_.process_rule)),
+    ("datasets/retrieval-setting", m(GET=kv_.retrieval_setting)),
+    ("datasets/retrieval-setting/<str:vector_type>", m(GET=kv_.retrieval_setting)),
+    ("datasets/api-base-info", m(GET=kv_.api_base_info)),
+    ("datasets/metadata/built-in", m(GET=kv_.built_in_metadata)),
+    ("datasets/batch_import_status/<uuid:job_id>", m(GET=kd.batch_import_status)),
+    (DS, m(GET=kv_.dataset_get, PATCH=kv_.dataset_update, DELETE=kv_.dataset_delete)),
+    (f"{DS}/api-keys/<str:status>", m(POST=kv_.dataset_api_status)),
+    (f"{DS}/use-check", m(GET=kv_.dataset_use_check)),
+    (f"{DS}/related-apps", m(GET=kv_.dataset_related_apps)),
+    (f"{DS}/error-docs", m(GET=kv_.dataset_error_docs)),
+    (f"{DS}/auto-disable-logs", m(GET=kv_.dataset_auto_disable_logs)),
+    (f"{DS}/indexing-status", m(GET=kv_.dataset_indexing_status)),
+    (f"{DS}/permission-part-users", m(GET=kv_.dataset_permission_users)),
+    (f"{DS}/queries", m(GET=kv_.dataset_queries)),
+    (f"{DS}/retry", m(POST=kv_.dataset_retry)),
+    (f"{DS}/metadata", m(GET=kd.metadata_get, POST=kd.metadata_create)),
+    (f"{DS}/metadata/built-in/<str:action>", m(POST=kd.metadata_built_in)),
+    (f"{DS}/metadata/<uuid:metadata_id>", m(PATCH=kd.metadata_update, DELETE=kd.metadata_delete)),
+    (f"{DS}/batch/<str:batch>/indexing-status", m(GET=kd.batch_indexing_status)),
+    (f"{DS}/batch/<str:batch>/indexing-estimate", m(GET=kd.batch_indexing_estimate)),
+    (f"{DS}/documents", m(GET=kd.document_list, POST=kv_.documents_create, DELETE=kd.documents_delete)),
+    (f"{DS}/documents/download-zip", m(POST=kd.documents_download_zip)),
+    (f"{DS}/documents/metadata", m(POST=kd.documents_metadata)),
+    (f"{DS}/documents/status/<str:action>/batch", m(PATCH=kd.documents_status_batch)),
+    (DOC, m(GET=kd.document_get, DELETE=kd.document_delete)),
+    (f"{DOC}/rename", m(POST=kd.document_rename)),
+    (f"{DOC}/indexing-status", m(GET=kd.document_indexing_status)),
+    (f"{DOC}/indexing-estimate", m(GET=kd.document_indexing_estimate)),
+    (f"{DOC}/processing/<str:action>", m(PATCH=kd.document_processing)),
+    (f"{DOC}/download", m(GET=kd.document_download)),
+    (f"{DOC}/summary-status", m(GET=kd.document_summary_status)),
+    (f"{DOC}/pipeline-execution-log", m(GET=kd.document_pipeline_log)),
+    (f"{DOC}/website-sync", m(GET=kd.document_website_sync)),
+    (f"{DOC}/metadata", m(PUT=kd.document_metadata_put)),
+    (f"{DOC}/segment", m(POST=kd.segment_create)),
+    (f"{DOC}/segment/<str:action>", m(PATCH=kd.segment_status)),
+    (f"{DOC}/segments", m(GET=kd.segment_list, DELETE=kd.segments_delete)),
+    (f"{DOC}/segments/batch_import", m(POST=kd.segments_batch_import)),
+    (SEG, m(PATCH=kd.segment_update, DELETE=kd.segment_delete)),
+    (f"{SEG}/child_chunks", m(GET=kd.child_chunk_list, POST=kd.child_chunk_create, PATCH=kd.child_chunks_update)),
+    (f"{SEG}/child_chunks/<uuid:child_chunk_id>", m(PATCH=kd.child_chunk_update, DELETE=kd.child_chunk_delete)),
+    (f"{DS}/hit-testing", m(POST=kv_.hit_testing)),
+    (f"{DS}/external-hit-testing", m(POST=kext.external_hit_testing)),
+    (f"{DS}/documents/generate-summary", m(POST=kv_.generate_summary)),
+    (f"{DS}/knowledge-fs-upgrades", m(GET=kv_.knowledge_fs_upgrade, POST=kv_.knowledge_fs_upgrade)),
+    (f"{DS}/knowledge-fs-upgrades/<str:job_id>", m(GET=kv_.knowledge_fs_upgrade_job, POST=kv_.knowledge_fs_upgrade_job)),
+    ("datasets/knowledge-fs-upgrade-jobs", m(GET=kv_.knowledge_fs_upgrade_jobs)),
+    ("datasets/external", m(POST=kext.external_dataset_create)),
+    ("datasets/external-knowledge-api", m(GET=kext.api_list, POST=kext.api_create)),
+    (f"{EKA}/<uuid:external_knowledge_api_id>", m(GET=kext.api_get, PATCH=kext.api_update, DELETE=kext.api_delete)),
+    (f"{EKA}/<uuid:external_knowledge_api_id>/use-check", m(GET=kext.api_use_check)),
+]
+
+V1 = "v1/datasets"
+VDS = f"{V1}/<uuid:dataset_id>"
+VDOC = f"{VDS}/documents/<uuid:document_id>"
+VSEG = f"{VDOC}/segments/<uuid:segment_id>"
+ks = ksvc
+service = [
+    (V1, m(GET=ks.dataset_list, POST=ks.dataset_create)),
+    (f"{V1}/tags", m(GET=ks.tags, POST=ks.tags, PATCH=ks.tags, DELETE=ks.tags)),
+    (f"{V1}/tags/binding", m(POST=ks.tag_binding)),
+    (f"{V1}/tags/unbinding", m(POST=ks.tag_unbinding)),
+    (VDS, m(GET=ks.dataset_get, PATCH=ks.dataset_update, DELETE=ks.dataset_delete)),
+    (f"{VDS}/tags", m(GET=ks.dataset_tags)),
+    (f"{VDS}/document/create-by-text", m(POST=ks.create_by_text)),
+    (f"{VDS}/document/create_by_text", m(POST=ks.create_by_text)),
+    (f"{VDS}/document/create-by-file", m(POST=ks.create_by_file)),
+    (f"{VDS}/document/create_by_file", m(POST=ks.create_by_file)),
+    (f"{VDS}/documents", m(GET=ks.document_list)),
+    (f"{VDS}/documents/download-zip", m(POST=ks.documents_download_zip)),
+    (f"{VDS}/documents/metadata", m(POST=ks.documents_metadata)),
+    (f"{VDS}/documents/status/<str:action>", m(PATCH=ks.documents_status)),
+    (f"{VDS}/documents/<str:batch>/indexing-status", m(GET=ks.batch_status)),
+    (VDOC, m(GET=ks.document_get, PATCH=ks.document_update, DELETE=ks.document_delete)),
+    (f"{VDOC}/download", m(GET=ks.document_download)),
+    (f"{VDOC}/update-by-text", m(POST=ks.update_by_text)),
+    (f"{VDOC}/update_by_text", m(POST=ks.update_by_text)),
+    (f"{VDOC}/update-by-file", m(POST=ks.update_by_file)),
+    (f"{VDOC}/update_by_file", m(POST=ks.update_by_file)),
+    (f"{VDOC}/segments", m(GET=ks.segment_list, POST=ks.segment_create)),
+    (VSEG, m(GET=ks.segment_get, POST=ks.segment_update, DELETE=ks.segment_delete)),
+    (f"{VSEG}/child_chunks", m(GET=ks.child_chunk_list, POST=ks.child_chunk_create)),
+    (f"{VSEG}/child_chunks/<uuid:child_chunk_id>", m(PATCH=ks.child_chunk_update, DELETE=ks.child_chunk_delete)),
+    (f"{VDS}/hit-testing", m(POST=ks.retrieve)),
+    (f"{VDS}/retrieve", m(POST=ks.retrieve)),
+    (f"{VDS}/metadata", m(GET=ks.metadata_get, POST=ks.metadata_create)),
+    (f"{VDS}/metadata/built-in", m(GET=ks.metadata_built_in_list)),
+    (f"{VDS}/metadata/built-in/<str:action>", m(POST=ks.metadata_built_in)),
+    (f"{VDS}/metadata/<uuid:metadata_id>", m(PATCH=ks.metadata_update, DELETE=ks.metadata_delete)),
+]
+
+urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [path(r, v) for r, v in service] + [
     path("v1/workspaces/current/models/model-types/<str:model_type>", m(GET=models_views.service_model_types)),
     path("files/upload/for-plugin", m(POST=plugin_endpoints.upload_for_plugin)),
     *[path(f"inner/api/{route}", m(POST=view)) for route, view in INNER],

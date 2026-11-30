@@ -269,6 +269,37 @@ ALIYUN_CLOUDBOX_ID = env_str("ALIYUN_CLOUDBOX_ID", None)
 TENCENT_COS_SCHEME = env_str("TENCENT_COS_SCHEME", None)
 HUAWEI_OBS_PATH_STYLE = env_bool("HUAWEI_OBS_PATH_STYLE", False)
 
+# --------------------------------------------------------------------------- knowledge base
+# Same names and defaults as Dify 1.20.0 (DataSetConfig, IndexingConfig, RagEtlConfig,
+# KeywordStoreConfig, VectorStoreConfig, WeaviateConfig, DatasetQueueMonitorConfig).
+CHILD_CHUNKS_PREVIEW_NUMBER = env_int("CHILD_CHUNKS_PREVIEW_NUMBER", 50)
+CREATE_TIDB_SERVICE_JOB_ENABLED = env_bool("CREATE_TIDB_SERVICE_JOB_ENABLED", False)
+DATASET_DESCRIPTION_MAX_LENGTH = env_int("DATASET_DESCRIPTION_MAX_LENGTH", 400)
+DATASET_MAX_SEGMENTS_PER_REQUEST = env_int("DATASET_MAX_SEGMENTS_PER_REQUEST", 0)
+DATASET_OPERATOR_ENABLED = env_bool("DATASET_OPERATOR_ENABLED", False)
+DSL_EXPORT_ENCRYPT_DATASET_ID = env_bool("DSL_EXPORT_ENCRYPT_DATASET_ID", True)
+INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH = env_int("INDEXING_MAX_SEGMENTATION_TOKENS_LENGTH", 4000)
+KEYWORD_DATA_SOURCE_TYPE = env_str("KEYWORD_DATA_SOURCE_TYPE", "database")
+KEYWORD_STORE = env_str("KEYWORD_STORE", "jieba")
+PLAN_PRO_CLEAN_DAY_SETTING = env_int("PLAN_PRO_CLEAN_DAY_SETTING", 7)
+PLAN_SANDBOX_CLEAN_DAY_SETTING = env_int("PLAN_SANDBOX_CLEAN_DAY_SETTING", 30)
+PLAN_SANDBOX_CLEAN_MESSAGE_DAY_SETTING = env_int("PLAN_SANDBOX_CLEAN_MESSAGE_DAY_SETTING", 30)
+QUEUE_MONITOR_ALERT_EMAILS = env_str("QUEUE_MONITOR_ALERT_EMAILS", None)
+QUEUE_MONITOR_INTERVAL = env_float("QUEUE_MONITOR_INTERVAL", 30)
+QUEUE_MONITOR_THRESHOLD = env_int("QUEUE_MONITOR_THRESHOLD", 200)
+SCARF_NO_ANALYTICS = env_str("SCARF_NO_ANALYTICS", "false")
+TIDB_SERVERLESS_NUMBER = env_int("TIDB_SERVERLESS_NUMBER", 500)
+UNSTRUCTURED_API_KEY = env_str("UNSTRUCTURED_API_KEY", "")
+UNSTRUCTURED_API_URL = env_str("UNSTRUCTURED_API_URL", None)
+VECTOR_INDEX_NAME_PREFIX = env_str("VECTOR_INDEX_NAME_PREFIX", "Vector_index")
+VECTOR_STORE = env_str("VECTOR_STORE", None)
+VECTOR_STORE_WHITELIST_ENABLE = env_bool("VECTOR_STORE_WHITELIST_ENABLE", False)
+WEAVIATE_API_KEY = env_str("WEAVIATE_API_KEY", None)
+WEAVIATE_BATCH_SIZE = env_int("WEAVIATE_BATCH_SIZE", 100)
+WEAVIATE_ENDPOINT = env_str("WEAVIATE_ENDPOINT", None)
+WEAVIATE_GRPC_ENDPOINT = env_str("WEAVIATE_GRPC_ENDPOINT", None)
+WEAVIATE_TOKENIZATION = env_str("WEAVIATE_TOKENIZATION", "word")
+
 # --------------------------------------------------------------------------- HTTP and SSRF
 API_COMPRESSION_ENABLED = env_bool("API_COMPRESSION_ENABLED", False)
 COOKIE_DOMAIN = env_str("COOKIE_DOMAIN", "")
@@ -519,6 +550,35 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK = env_bool("ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK", True)
 # Periodic jobs, each with the switch Dify uses for it.
 CELERY_BEAT_SCHEDULE: dict = {}
+ENABLE_CLEAN_EMBEDDING_CACHE_TASK = env_bool("ENABLE_CLEAN_EMBEDDING_CACHE_TASK", False)
+ENABLE_CLEAN_UNUSED_DATASETS_TASK = env_bool("ENABLE_CLEAN_UNUSED_DATASETS_TASK", False)
+ENABLE_DATASETS_QUEUE_MONITOR = env_bool("ENABLE_DATASETS_QUEUE_MONITOR", False)
+ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK = env_bool("ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK", False)
+
+
+def _knowledge_beat() -> dict:
+    from datetime import timedelta
+
+    from celery.schedules import crontab
+
+    day = f"*/{CELERY_BEAT_SCHEDULER_TIME}"
+    entries = {}
+    if ENABLE_CLEAN_EMBEDDING_CACHE_TASK:
+        entries["clean_embedding_cache_task"] = {"task": "schedule.clean_embedding_cache_task.clean_embedding_cache_task",
+                                                 "schedule": crontab(minute="0", hour="2", day_of_month=day)}
+    if ENABLE_CLEAN_UNUSED_DATASETS_TASK:
+        entries["clean_unused_datasets_task"] = {"task": "schedule.clean_unused_datasets_task.clean_unused_datasets_task",
+                                                 "schedule": crontab(minute="0", hour="3", day_of_month=day)}
+    if ENABLE_DATASETS_QUEUE_MONITOR:
+        entries["datasets-queue-monitor"] = {"task": "schedule.queue_monitor_task.queue_monitor_task",
+                                             "schedule": timedelta(minutes=QUEUE_MONITOR_INTERVAL or 30)}
+    if ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK:
+        entries["mail_clean_document_notify_task"] = {"task": "schedule.mail_clean_document_notify_task.mail_clean_document_notify_task",
+                                                      "schedule": crontab(minute="0", hour="10", day_of_week="1")}
+    return entries
+
+
+CELERY_BEAT_SCHEDULE.update(_knowledge_beat())
 if ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK and MARKETPLACE_ENABLED:
     from celery.schedules import crontab
 
@@ -574,6 +634,8 @@ INSTALLED_APPS = [
     "apps.datasets",
     "apps.plugins",
     "apps.models",
+    "apps.indexing",
+    "apps.vdb",
 ]
 MIDDLEWARE = [
     "core.middleware.ApiResponseMiddleware",

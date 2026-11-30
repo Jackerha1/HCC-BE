@@ -16,6 +16,10 @@ HCC-BE là bản viết lại backend của Dify 1.20.0 bằng Django 6.1.3. Đ�
 | `apps/plugins/` | Client gọi plugin daemon (`daemon.py`), định hình dữ liệu daemon theo hợp đồng console (`entities.py`), route plugin và endpoint, inner API cho daemon gọi ngược (`inner.py`), upload file của plugin |
 | `apps/models/` | Bảng provider của workspace, credentials (mã hóa), model tùy chỉnh, model mặc định, load balancing, model theo loại, model runtime qua daemon (`runtime.py`) |
 | `core/encryption.py` | Mã hóa credentials theo cặp khóa RSA của workspace (khóa công khai ở `tenants.encrypt_public_key`, khóa riêng ở `privkeys/<tenant>/private.pem` trong kho lưu trữ) |
+| `apps/datasets/` | Kho tri thức: bảng dataset, document, segment, child chunk, process rule, metadata, query, external knowledge; route console (`views.py`, `documents.py`, `external.py`), Service API `/v1/datasets` (`service_api.py`), định hình response (`fields.py`), task Celery (`tasks.py`) |
+| `apps/indexing/` | Trích xuất file (`extract.py`), làm sạch (`clean.py`), cắt đoạn (`split.py`, `chunking.py`), số token GPT-2 (`tokens.py`), embedding và rerank qua daemon cùng bộ nhớ đệm embedding (`model_calls.py`), từ khóa jieba của chế độ `economy` (`keywords.py`), pipeline index một tài liệu (`runner.py`) |
+| `apps/retrieval/` | Tìm kiếm ngữ nghĩa, toàn văn, lai, từ khóa; rerank bằng model hoặc trọng số; lọc metadata; kiểm tra truy xuất |
+| `apps/vdb/weaviate.py` | Weaviate qua REST/GraphQL, cùng cách đặt tên class và thuộc tính như Dify |
 | `templates/mail/` | Nội dung mail (tiếng Anh, tiếng Việt), tự viết |
 | `docker/compose.dev.yaml` | Postgres 15, Redis 6, MinIO; profile `full` thêm Weaviate, sandbox, plugin daemon, squid |
 | `parity/` | Bộ đối chiếu với Dify, xem `parity/README.md` |
@@ -29,12 +33,22 @@ export HCC_ENV_FILE=local-dev.vars
 uv sync
 uv run python manage.py migrate
 uv run uvicorn config.asgi:application --port 8000
-uv run celery -A config worker -l info      # task gửi mail, xóa tài khoản
+uv run celery -A config worker -l info      # task gửi mail, xóa tài khoản, index tài liệu
 ```
 
 Lần đầu, mở `POST /console/api/setup` để tạo chủ workspace (hoặc nạp dữ liệu từ Dify bằng `parity/bin/parity import-state`).
 
 Trên máy 16 GB, stack này và stack Docker của Dify chạy lần lượt, không chạy cùng lúc.
+
+### Kho tri thức
+
+```sh
+docker compose -f docker/compose.dev.yaml --profile full up -d weaviate
+```
+
+- Weaviate `1.39.13` (cùng bản với Dify), REST ở `127.0.0.1:8089`, khóa `hcc-dev-weaviate`. Trong `local-dev.vars`: `VECTOR_STORE=weaviate`, `WEAVIATE_ENDPOINT=http://localhost:8089`, `WEAVIATE_API_KEY=hcc-dev-weaviate`.
+- Index tài liệu chạy bằng Celery: cần chạy worker (lệnh ở trên) thì tài liệu mới qua được trạng thái `waiting`.
+- Embedding và rerank đi qua plugin daemon với model của workspace; số token của đoạn đếm bằng tokenizer GPT-2 (`tiktoken`, lần đầu tải file mã hóa và lưu đệm).
 
 ### Plugin daemon
 

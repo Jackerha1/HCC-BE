@@ -57,3 +57,16 @@ class EndUser(models.Model):
         db_table = "end_users"
         indexes = [index("end_user_session_id_idx", "session_id", "type"),
                    index("end_user_tenant_session_id_idx", "tenant_id", "session_id", "type")]
+
+
+class AppDatasetJoin(models.Model):
+    """Which knowledge bases an app uses (written when an app's config or workflow is saved)."""
+
+    id = uuid_pk()
+    app_id = models.UUIDField()
+    dataset_id = models.UUIDField()
+    created_at = stamp(precision=6)
+
+    class Meta:
+        db_table = "app_dataset_joins"
+        indexes = [index("app_dataset_join_app_dataset_idx", "dataset_id", "app_id")]

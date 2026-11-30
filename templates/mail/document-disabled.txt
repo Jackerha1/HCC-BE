@@ -1,0 +1,4 @@
+Knowledge documents were disabled
+Some documents in your knowledge bases were disabled because the knowledge bases were not used for {{ days }} days:
+{% for item in datasets %}- {{ item.name }}: {{ item.count }} document(s)
+{% endfor %}Enable them again on the knowledge base page when you need them.
