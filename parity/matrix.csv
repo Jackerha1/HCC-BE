@@ -2473,8 +2473,8 @@ job-c2e7fa691a,job,task,tasks.evaluation_task.run_evaluation,evaluation,9,,not-s
 job-49e58ec9dd,job,task,tasks.generate_summary_index_task.generate_summary_index_task,datasets,4,,in-progress,no
 job-34b5a32aaf,job,task,tasks.human_input_im_card_tasks.update_human_input_im_card_task,human-input,7,,not-started,no
 job-2035e9f0c3,job,task,tasks.im_contact_sync_tasks.reconcile_im_contacts_task,background-jobs,9,,not-started,no
-job-25a90a4bf2,job,task,tasks.initialize_created_app_rbac_access_task.initialize_created_app_rbac_access_task,apps,6,,in-progress,no
-job-2c3efcd491,job,task,tasks.initialize_created_app_rbac_access_task.sync_joined_workspace_member_rbac_access_task,apps,6,,in-progress,no
+job-25a90a4bf2,job,task,tasks.initialize_created_app_rbac_access_task.initialize_created_app_rbac_access_task,apps,6,,untestable,no
+job-2c3efcd491,job,task,tasks.initialize_created_app_rbac_access_task.sync_joined_workspace_member_rbac_access_task,apps,6,,untestable,no
 job-b739e18d2f,job,task,tasks.install_default_plugins_task.configure_default_models_task,plugins,3,,in-progress,yes
 job-4ddb2c79e8,job,task,tasks.install_default_plugins_task.install_default_plugins_task,plugins,3,,in-progress,yes
 job-5a44df980c,job,task,tasks.knowledge_fs_agent_investigation_tasks.capture_agent_knowledge_investigation_task,knowledge-fs,,,out-of-scope,no
@@ -2514,7 +2514,7 @@ job-7692b96b98,job,task,tasks.rag_pipeline.rag_pipeline_run_task.rag_pipeline_ru
 job-b7faaa1d23,job,task,tasks.recover_document_indexing_task.recover_document_indexing_task,datasets,4,,in-progress,no
 job-45ebdab92d,job,task,tasks.refresh_billing_vector_space_task.refresh_billing_vector_space_task,background-jobs,9,,not-started,no
 job-9a41793235,job,task,tasks.regenerate_summary_index_task.regenerate_summary_index_task,datasets,4,,in-progress,no
-job-6ffe6b21c3,job,task,tasks.remove_app_and_related_data_task.cleanup_app_network_access_group_binding_task,apps,6,,in-progress,no
+job-6ffe6b21c3,job,task,tasks.remove_app_and_related_data_task.cleanup_app_network_access_group_binding_task,apps,6,,untestable,no
 job-e7ee0d4a74,job,task,tasks.remove_app_and_related_data_task.remove_app_and_related_data_task,apps,6,,in-progress,no
 job-8aa954173c,job,task,tasks.remove_document_from_index_task.remove_document_from_index_task,datasets,4,,parity-pass,no
 job-e45f6ead9a,job,task,tasks.retry_document_indexing_task.retry_document_indexing_task,datasets,4,,parity-pass,no
