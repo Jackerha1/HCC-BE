@@ -16,6 +16,13 @@ from apps.workflows import truncation
 from core import hs256
 from core.errors import ApiError
 
+@pytest.fixture(autouse=True)
+def _no_model_providers(monkeypatch):
+    """No plugin daemon runs in the tests: the workspaces offer no model, so a new basic app starts
+    without one (the model list is what the daemon would answer)."""
+    monkeypatch.setattr("apps.models.views.models_by_type", lambda tenant_id, model_type: [])
+
+
 FORM = [{"text-input": {"label": "Tên", "variable": "name", "required": True, "max_length": 5, "default": ""}},
         {"select": {"label": "Kiểu", "variable": "tone", "required": False, "options": ["ngắn", "dài"], "default": ""}},
         {"number": {"label": "Số", "variable": "n", "required": False, "default": ""}}]
