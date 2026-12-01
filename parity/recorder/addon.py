@@ -216,7 +216,13 @@ class ParityRecorder:
 
     def responseheaders(self, flow: http.HTTPFlow):
         info = flow.metadata.get("parity") or flow.metadata.get("parity_side")
-        if not info or not flow.response:
+        if not flow.response:
+            return
+        if not info:
+            # Outside a recording an event stream still has to pass through as it comes (an MCP
+            # client waits for the first event of a stream that never ends).
+            if flow.response.headers.get("content-type", "").startswith("text/event-stream"):
+                flow.response.stream = True
             return
         if "direction" in info or flow.response.headers.get("content-type", "").startswith("text/event-stream"):
             chunks = info["chunks"] = []

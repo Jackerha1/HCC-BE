@@ -202,8 +202,88 @@ def _keyword_table(row: dict) -> dict:
     return row
 
 
+def execute(profile_name: str, statement: str) -> str:
+    """Run a SQL statement on the target's database (data preparation for a job step)."""
+    return _psql(PROFILES[profile_name], statement.rstrip().rstrip(";") + ";\n")
+
+
+# ------------------------------------------------------------------ table rows and mail (Phase 7)
+
+MAIL_API = os.environ.get("PARITY_FAKE_SMTP", "http://127.0.0.1:8095")
+UUID_TEXT = re.compile(r"[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}", re.I)
+SAFE_NAME = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
+def _parse_text(value):
+    if isinstance(value, str) and value[:1] in ("{", "["):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
+
+
+# Row keys that differ between two runs creating the same rows: they do not decide the order (yd rec-2:
+# two trigger logs swapped places by their elapsed_time).
+UNORDERED_KEYS = ("elapsed_time",)
+
+
+def _row_key(row: dict) -> str:
+    """Rows are ordered by their content with ids, tokens and timings blanked out: two runs create the same
+    rows with different random ids and tokens, and the order decides how ids are numbered when compared."""
+    plain = {k: v for k, v in row.items() if "token" not in k and k not in UNORDERED_KEYS} if isinstance(row, dict) else row
+    return UUID_TEXT.sub("<id>", json.dumps(plain, ensure_ascii=False, sort_keys=True, default=str))
+
+
+def _rows(profile, selectors: list[dict]) -> list[dict]:
+    """Scope `rows`: [{"table", "column", "ids", "columns"?, "count"?}] -> the rows of each table whose
+    column is one of the ids (only `columns` when given; only the number of rows with count=true)."""
+    out = []
+    for sel in selectors:
+        table, column = sel["table"], sel.get("column", "id")
+        if not (SAFE_NAME.match(table) and SAFE_NAME.match(column)) or not all(SAFE_NAME.match(c) for c in sel.get("columns") or []):
+            raise ValueError(f"bad table selector {sel}")
+        ids = [str(i) for i in sel.get("ids") or []]
+        literal = "ARRAY[" + ",".join("'" + i.replace("'", "''") + "'" for i in ids) + "]::text[]"
+        where = f"where t.{column}::text = any({literal})"
+        if sel.get("count"):
+            sql = f"select count(*) from public.{table} t {where};\n"
+            out.append({"table": table, "column": column, "count": int(_psql(profile, sql).strip() or 0)})
+            continue
+        projected = "to_jsonb(t)" if not sel.get("columns") else "jsonb_build_object(" + ", ".join(
+            f"'{c}', t.{c}" for c in sel["columns"]) + ")"
+        sql = f"select coalesce(json_agg({projected}), '[]'::json) from public.{table} t {where};\n"
+        rows = [_flatten({k: _parse_text(v) for k, v in r.items()}) for r in json.loads(_psql(profile, sql) or "[]")]
+        out.append({"table": table, "column": column, "rows": sorted(rows, key=_row_key)})
+    return out
+
+
+def _mail(recipients) -> list[dict]:
+    """Scope `mail`: messages the fake SMTP server caught (all, or those to one of the recipients)."""
+    import httpx
+
+    messages = httpx.get(f"{MAIL_API}/messages", timeout=10).json()
+    if isinstance(recipients, list):
+        wanted = {r.lower() for r in recipients}
+        messages = [m for m in messages if wanted & {t.lower() for t in m.get("to") or []}]
+    return sorted(messages, key=_row_key)
+
+
+def reset_mail():
+    import httpx
+
+    httpx.post(f"{MAIL_API}/reset", timeout=10)
+
+
 def snapshot(profile_name: str, scope: dict) -> dict:
     profile = PROFILES[profile_name]
+    if "datasets" not in scope and ("rows" in scope or "mail" in scope):
+        data: dict = {}
+        if scope.get("rows"):
+            data["rows"] = _rows(profile, scope["rows"])
+        if "mail" in scope:
+            data["mail"] = _mail(scope["mail"])
+        return data
     dataset_ids = [str(i) for i in scope.get("datasets") or []]
     data = _query(profile, dataset_ids)
     for key, value in list(data.items()):
@@ -260,7 +340,8 @@ def canonical(snap: dict) -> dict:
     keyword table refers to chunks by position instead of index node id, so neither depends on the
     order in which ids are numbered. Process rules created in the same second with the same settings
     differ only by id; they are ordered by the first document that uses them (k rec-2 replay into
-    HCC-BE: the database returned two such rules in either order)."""
+    HCC-BE: the database returned two such rules in either order). Scoped rows are ordered again by
+    content without timings."""
     labels = _node_labels(snap)
     first_use: dict[str, int] = {}
     for doc in snap.get("documents") or []:
@@ -278,6 +359,9 @@ def canonical(snap: dict) -> dict:
     for vectors in snap.get("weaviate") or []:
         if vectors.get("objects"):
             vectors["objects"] = sorted(vectors["objects"], key=order)
+    for table_rows in snap.get("rows") or []:  # recordings taken before the order ignored timings
+        if isinstance(table_rows.get("rows"), list):
+            table_rows["rows"] = sorted(table_rows["rows"], key=_row_key)
     for row in snap.get("dataset_keyword_tables") or []:
         table = ((row.get("keyword_table") or {}).get("__data__") or {}).get("table")
         if isinstance(table, dict):
@@ -291,4 +375,4 @@ def profile_for(target: str) -> str:
     return "hcc" if ":8000" in target else "dify"
 
 
-__all__ = ["PROFILES", "snapshot", "settled_snapshot", "canonical", "profile_for", "Path"]
+__all__ = ["PROFILES", "snapshot", "settled_snapshot", "canonical", "profile_for", "execute", "reset_mail", "Path"]

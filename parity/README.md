@@ -196,6 +196,37 @@ Luồng `w` cần `model-proxy` ở chế độ `record`, vì prompt của HCC-B
 
 Luồng c và `offline-check` cần kho tri thức GPLX của Dify trên đích: `export-state` xuất cả hàng của documents, segments, child chunks và class Weaviate (kèm vector), `import-state` nạp lại theo thứ tự Dify đánh chỉ mục. Vài child chunk có văn bản giống hệt nhau (bảng biểu mẫu) nên hòa điểm; khi chúng ở các segment khác nhau, thứ tự do Weaviate quyết định. Câu 8 của bộ nghiệm thu (lệ phí hộ chiếu, ngoài kho) rơi vào trường hợp này: chính Dify đã cho 2 thứ tự ngữ cảnh khác nhau ở các lần chạy.
 
+## Tool, MCP, agent, trigger, human input (Phase 7)
+
+6 luồng mới, kịch bản ở `flows/`: `ya-tools`, `yb-mcp`, `yc-agent`, `yd-triggers`, `ye-human-input`, `yf-jobs`. Cả 6 chạy ở workspace B và trả workspace về trạng thái đầu (không plugin, không tool provider, không liên hệ human input).
+
+Công cụ mới:
+- **Bước "chạy job"** (`paritylib/jobs.py`): `jobs.job(c, "<tên task Celery>", env={...})` chạy task theo tên ở đích, đồng bộ (`task.apply()`): Dify trong `docker-worker-1`, HCC-BE bằng `uv run`. `env` chỉ áp cho tiến trình đó (ví dụ bật một job dọn dẹp). `jobs.sql(c, "...")` chuẩn bị dữ liệu cho job ở cả hai bên (đẩy thời điểm về quá khứ).
+- **Ảnh chụp theo bảng** (`paritylib/state.py`): `c.state(label, rows=[{"table", "column", "ids", "columns"?, "count"?}], mail=[địa chỉ])`. Dòng được xếp theo nội dung đã che id và token.
+- **Máy chủ giả:** `fake-mcp/server.py` (cổng 8094, recorder chuyển qua cổng phụ 5019 `tool->mcp`; streamable HTTP, HTTP+SSE, khóa header, OAuth có đăng ký client động và PKCE, mã cấp quyền bằng `state`), `fake-smtp/server.py` (SMTP 8025, HTTP 8095 để đọc thư), spec OpenAPI trên `fake-http` (`/openapi/parity.json`, `/api/weather`, `/api/sum`).
+- **Gói plugin** từ `HCC/plugin-packages` (ký bằng khóa của bộ đối chiếu; `docker/workflow-sides.yaml` và `docker/compose.dev.yaml` cho daemon tin khóa công khai). Sau khi cài, action `wait-runtime` chờ daemon báo runtime của plugin chạy ổn định 15 giây.
+- `sides up` còn đặt mail của Dify sang SMTP giả.
+- Replay gửi thân JSON gọn như httpx (webhook lưu nguyên request). Biến riêng của luồng được áp trước biến chung. `PARITY_STATE_WAIT` (giây) rút ngắn thời gian chờ ảnh chụp, `PARITY_VERBOSE=1` in từng bước khi replay.
+- Luật `own_content` và `own_body_requests`: nhãn, mô tả, tác giả, icon của 4 tool dựng sẵn, nhãn tool, chữ của form credentials tool `api` chỉ so sự có mặt, vì HCC-BE tự viết.
+
+Quy trình ghi (Dify đang chạy):
+
+```sh
+bin/parity up recorder model-proxy fake-http fake-mcp fake-smtp && bin/parity sides up
+bin/parity record ya-tools --recording rec-1   # tương tự yb..yf; mỗi luồng 2 lần, tự replay vào Dify phải đạt 100%
+```
+
+Phát lại vào HCC-BE (Dify đã dừng, `import-state` xong; worker nghe `-Q celery,workflow_team`; mail của HCC-BE đặt `MAIL_TYPE=smtp SMTP_SERVER=127.0.0.1 SMTP_PORT=8025 SMTP_USE_TLS=false MAIL_DEFAULT_SEND_FROM=parity@hcc.test` để tới SMTP giả):
+
+```sh
+bin/parity up recorder --profile hcc && bin/parity up model-proxy --mode replay
+bin/parity reseal-credentials --target http://localhost:8000 && bin/parity reset-plugins --target http://localhost:8000
+bin/parity replay ya-tools,yb-mcp,yc-agent,yd-triggers,ye-human-input,yf-jobs --target http://localhost:8000 --host localhost --mark-phase 7
+```
+
+- Recorder luôn cho stream `text/event-stream` đi qua ngay, kể cả khi không ghi (client MCP chờ sự kiện đầu của stream SSE không bao giờ đóng).
+- So ảnh chụp: dòng được xếp lại theo nội dung không tính `elapsed_time`. Luật `yd-triggers` bỏ qua `Connection`, `X-Forwarded-For`, `X-Forwarded-Proto` của request webhook (do nginx của Dify thêm hoặc bỏ).
+
 ## Kiểm kê (ma trận đối chiếu)
 
 - `inventory/extract-routes.py`:

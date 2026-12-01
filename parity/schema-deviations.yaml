@@ -24,3 +24,11 @@ deviations:
       References knowledge_fs_control_spaces, a KnowledgeFS table that arrives in Phase 8. The
       control_space_id column and its CHECK constraint already match; the foreign key is added with
       the table.
+
+  - table: tool_published_apps
+    kind: constraint
+    item: tool_published_apps_app_id_fkey
+    reason: >-
+      HCC-BE neither reads nor writes tool_published_apps (no route of Dify 1.20.0 that the parity
+      flows exercise uses it; workflow tools live in tool_workflow_providers). With no rows, the missing
+      foreign key changes nothing.

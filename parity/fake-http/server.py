@@ -12,6 +12,12 @@ The node reaches it through the backend's SSRF proxy and the recorder side port 
   GET  /slow?seconds=N       waits N seconds (at most 30), then 200 JSON
   GET  /files/report.txt     200 text/plain with Content-Disposition (the node returns it as a file)
   GET  /files/pixel.png      200 image/png, a 1x1 picture
+  GET  /openapi/parity.json  an OpenAPI 3.0 document for `api` tool providers (servers: the recorder
+                             side port as the backend reaches it); /openapi/swagger.json is the same
+                             API as Swagger 2.0, /openapi/broken.json is not a valid document
+  GET  /api/weather?city=    200 JSON (operation getWeather of that document)
+  POST /api/sum              200 JSON {"sum": a + b} for a JSON body {a, b} (operation sumNumbers)
+  The /api/* answers include the Authorization and X-Parity-Key headers the call carried.
 
 Run:   uv run python fake-http/server.py --port 8093     (or `bin/parity up fake-http`)
 """
@@ -71,6 +77,77 @@ async def pixel(request: Request):
     return Response(PIXEL, media_type="image/png")
 
 
+# The address the backend uses for the fake API (SSRF proxy -> recorder side port 5018 -> this server).
+API_BASE = "http://host.docker.internal:5018"
+WEATHER = {"Hà Nội": 21, "Huế": 25, "Cần Thơ": 30}
+
+
+def openapi_document() -> dict:
+    return {
+        "openapi": "3.0.1",
+        "info": {"title": "Parity API", "description": "API mẫu cho tool loại api.", "version": "1.0.0"},
+        "servers": [{"url": API_BASE}],
+        "paths": {
+            "/api/weather": {"get": {
+                "operationId": "getWeather", "summary": "Nhiệt độ của một thành phố",
+                "parameters": [{"name": "city", "in": "query", "required": True, "description": "Tên thành phố",
+                                "schema": {"type": "string"}}],
+                "responses": {"200": {"description": "OK"}}}},
+            "/files/pixel.png": {"get": {
+                "operationId": "getPixel", "summary": "Một ảnh 1x1",
+                "responses": {"200": {"description": "OK", "content": {"image/png": {}}}}}},
+            "/api/sum": {"post": {
+                "operationId": "sumNumbers", "summary": "Cộng hai số",
+                "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                    "type": "object", "required": ["a", "b"],
+                    "properties": {"a": {"type": "number", "description": "Số thứ nhất"},
+                                   "b": {"type": "number", "description": "Số thứ hai"}}}}}},
+                "responses": {"200": {"description": "OK"}}}},
+        },
+    }
+
+
+def swagger_document() -> dict:
+    return {
+        "swagger": "2.0",
+        "info": {"title": "Parity API", "description": "API mẫu (Swagger 2.0).", "version": "1.0.0"},
+        "host": API_BASE.split("://", 1)[1], "basePath": "/", "schemes": ["http"],
+        "paths": {"/api/weather": {"get": {"operationId": "getWeather", "summary": "Nhiệt độ của một thành phố",
+                                           "parameters": [{"name": "city", "in": "query", "required": True, "type": "string",
+                                                           "description": "Tên thành phố"}],
+                                           "responses": {"200": {"description": "OK"}}}}},
+    }
+
+
+async def openapi(request: Request):
+    name = request.path_params["name"]
+    if name == "parity.json":
+        return JSONResponse(openapi_document())
+    if name == "swagger.json":
+        return JSONResponse(swagger_document())
+    if name == "broken.json":
+        return Response('{"openapi": "3.0.1", "paths": ', media_type="application/json")
+    return JSONResponse({"error": "not found"}, status_code=404)
+
+
+def _auth(request: Request) -> dict:
+    return {k: v for k, v in sorted(request.headers.items()) if k in ("authorization", "x-parity-key")}
+
+
+async def weather(request: Request):
+    city = request.query_params.get("city", "")
+    return JSONResponse({"city": city, "temperature": WEATHER.get(city), "unit": "C", "auth": _auth(request)})
+
+
+async def total(request: Request):
+    try:
+        body = await request.json()
+        value = float(body["a"]) + float(body["b"])
+    except (ValueError, KeyError, TypeError):
+        return JSONResponse({"error": "a and b must be numbers"}, status_code=400)
+    return JSONResponse({"sum": int(value) if value.is_integer() else value, "auth": _auth(request)})
+
+
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 app = Starlette(routes=[
     Route("/echo/{rest:path}", echo, methods=METHODS),
@@ -80,6 +157,9 @@ app = Starlette(routes=[
     Route("/slow", slow),
     Route("/files/report.txt", report),
     Route("/files/pixel.png", pixel),
+    Route("/openapi/{name}", openapi),
+    Route("/api/weather", weather),
+    Route("/api/sum", total, methods=["POST"]),
 ])
 
 

@@ -40,6 +40,14 @@ variables:
     # File reference handed to plugins: "dify-file-ref:" + base64 of {"record_id": <new uuid>}, so the
     # uuid is hidden from the uuid pattern (report parity-261129-1928-j-plugin-invoke).
     pattern: 'dify-file-ref:[A-Za-z0-9+/]+=*'
+  - name: oauthstate
+    # OAuth `state` the backend puts in an authorization URL (random per request, yb rec-1 / self-replay);
+    # learned, so the replayed callback carries the target's own state. The fake authorization server
+    # hands the state back as the code as well.
+    pattern: '(?<=[?&]state=)[A-Za-z0-9_\-]{16,}'
+  - name: pkce
+    # PKCE code challenge in an authorization URL: S256 of a random verifier (yb oauth:start).
+    pattern: '(?<=[?&]code_challenge=)[A-Za-z0-9_\-]{16,}'
 
 # Values replaced by a fixed marker and never compared.
 volatile:
@@ -109,6 +117,41 @@ compare_headers:
   - content-disposition
   - location
   - set-cookie
+
+# The four built-in tool providers (audio, code, time, webscraper) and the tool label categories:
+# provider and tool names, parameter names, types, forms, required flags, defaults and option values
+# are the contract and are compared. Labels, descriptions, the author shown and the icons are Dify's
+# own wording and pictures, which the clean-room rules do not let HCC-BE copy: HCC-BE writes its own,
+# so they are compared for presence only (plan Phase 7, Validation Session 11; lawyer review pending
+# with the other licence points). A built-in provider is a dict with type builtin, no plugin and an
+# empty plugin identifier (plugin providers carry theirs, api providers null).
+own_content:
+  - where: {type: builtin, plugin_id: null, plugin_unique_identifier: ""}
+    keys: [author, label, description, human_description, llm_description, placeholder]
+  - request: "GET /console/api/workspaces/current/tool-provider/builtin/audio/tools"
+    keys: [author, label, description, human_description, llm_description, placeholder]
+  - request: "GET /console/api/workspaces/current/tool-provider/builtin/code/tools"
+    keys: [author, label, description, human_description, llm_description, placeholder]
+  - request: "GET /console/api/workspaces/current/tool-provider/builtin/time/tools"
+    keys: [author, label, description, human_description, llm_description, placeholder]
+  - request: "GET /console/api/workspaces/current/tool-provider/builtin/webscraper/tools"
+    keys: [author, label, description, human_description, llm_description, placeholder]
+  - request: "GET /console/api/workspaces/current/tool-labels"
+    keys: [label, icon]
+  # The credential form of an `api` provider (api/schema): field names, types, defaults and option values
+  # are compared; the help texts, placeholders and option labels are each backend's own wording. Only
+  # these form fields carry a `url` key, so tool parameters (from the user's document) stay compared.
+  - where: {name: auth_type, url: null}
+    keys: [label, placeholder, help]
+  - where: {name: api_key_header, url: null}
+    keys: [label, placeholder, help]
+  - where: {name: api_key_value, url: null}
+    keys: [label, placeholder, help]
+own_body_requests:
+  - "GET /console/api/workspaces/current/tool-provider/builtin/audio/icon"
+  - "GET /console/api/workspaces/current/tool-provider/builtin/code/icon"
+  - "GET /console/api/workspaces/current/tool-provider/builtin/time/icon"
+  - "GET /console/api/workspaces/current/tool-provider/builtin/webscraper/icon"
 
 # Per-flow additions.
 flows:
@@ -182,12 +225,23 @@ flows:
         # time on 2026-11-29, so replays after midnight there see 2026-11-30 (HCC-BE replay at 12:10
         # +07). The counts per day are still compared.
         keys: ["data[].date"]
+    side_optional:
+      # A new app takes the first predefined LLM of the workspace, read from the provider list cached per
+      # plugin generation, as in flows t and u: whether creating one reaches the daemon depends on earlier
+      # runs (s rec-1 replay into HCC-BE 2026-12-01 16:49, convert-to-workflow: two model schema calls).
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
   t-basic-apps:
     ignore_requests:
       # The advanced prompt templates are Dify's own wording; HCC-BE words them itself (Validation Session
       # 14). The placeholders and the shape of the answer are still compared.
       - request: "GET /console/api/app/prompt-templates"
         keys: ["text"]
+      - request: "GET /console/api/apps/*/statistics/*"
+        steps: ["chat:statistics"]
+        # The day of the rows is the day the flow runs, as in flow s (t recorded 2026-11-30, replayed into
+        # HCC-BE on 2026-12-01). The counts per day are still compared.
+        keys: ["data[].date"]
     side_optional:
       # The plugin list behind a DSL export is cached by Dify (t rec-1: no daemon call); HCC-BE asks.
       - step: "export"
@@ -273,6 +327,64 @@ flows:
         keys: ["graph.nodes", "graph.edges"]
       - request: "POST /console/api/workflow-generate/stream"
         keys: ["data.graph.nodes", "data.graph.edges", "data.nodes", "data.start_inputs"]
+  ya-tools:
+    # The http-request node that downloads a file answers through squid like in flow q: date, via and
+    # cache-status come from the proxy and the clock (ya rec-1 self-replay: date 05:27:46 / 05:28:06).
+    ignore_keys: ["*headers.date", "*headers.via", "*headers.cache-status"]
+    # Tool labels: Dify answers them in two orders for the same request (an api provider keeps the
+    # order sent, a workflow provider sorts them: ya rec-1 ["weather", "utilities"] / ["travel", "weather"]);
+    # which labels a tool has is what the console uses.
+    set_compare: ["*labels"]
+    sse_unordered_requests:
+      # Dify's draft run sends the tool nodes' text chunks late: they arrive together while the slow
+      # workflow-tool node runs (ya rec-1: the chunks of weekday, code, scrape, weather all after
+      # node_started of sentence), so their place among the node events depends on timing.
+      - request: "POST /console/api/apps/*/workflows/draft/run"
+        steps: ["node:run"]
+  yb-mcp:
+    volatile:
+      - name: oauthsecret
+        # PKCE code verifier and the authorization code (the fake server returns the state as the code) in
+        # the token request the backend sends: random per run (yb rec-1 self-replay, side POST /token).
+        pattern: '^[A-Za-z0-9_\-]{43,128}$'
+  yc-agent:
+    # time_cost: seconds a tool call took in the agent log (yc rec-1 self-replay 0.00057 / 0.000346).
+    # delta.index: chunk counter of the model stream the daemon sends back; the daemon groups the
+    # plugin's chunks into frames by timing, so the counter of a frame varies (yc rec-1 self-replay: the
+    # tool-call frame 14 / 17 for the same cached answer).
+    ignore_keys: ["time_cost", "*delta.index"]
+    volatile:
+      - name: agentclock
+        # The agent node's text output carries its log rounds as Python text, with the round's duration and
+        # monotonic start/end clock ('elapsed_time': 0.2576..., 'started_at': 190436.93..., yc rec-1
+        # self-replay: 0.2459..., 190741.85...).
+        pattern: "(?<='elapsed_time': )[0-9.e-]+|(?<='started_at': )[0-9.]+|(?<='finished_at': )[0-9.]+"
+  yd-triggers:
+    # Request headers a webhook run keeps (webhook_headers, webhook_data.headers): Dify's API sits behind
+    # its nginx, which adds X-Forwarded-For / X-Forwarded-Proto and drops the hop-by-hop Connection header
+    # (yd rec-1); a target reached directly sees the client's Connection and no forwarding headers. They
+    # come from the proxy in front, not from the app.
+    ignore_keys: ["*headers.Connection", "*headers.X-Forwarded-For", "*headers.X-Forwarded-Proto"]
+    variables:
+      - name: webhook
+        # Webhook id of a trigger-webhook node: 24 random letters and digits, in the webhook URLs and the
+        # webhook rows (yd rec-1 tNQHcy403laPrFJHTkpTzJKD, ClS383WId-PrqIBkzxqqR0yd); learned, so replayed calls use the target's id.
+        pattern: '(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*[a-z])[A-Za-z0-9_-]{24}(?![A-Za-z0-9_-])'
+  ye-human-input:
+    # Form deadline: now + the node's timeout (as in flow s). The recipients' access tokens in the
+    # state rows are secrets (the recorder redacts them by key); the same tokens are compared where
+    # they travel: the form links in the mail and the token routes.
+    ignore_keys: ["expiration_time", "access_token"]
+    variables:
+      - name: formtoken
+        # Token of a version-1 form (web app and mail link /form/<token>): 22 random letters and digits
+        # (ye rec-1 lqlOpTxpnYxATsofKDv1Jz); learned from the mail, so the replay opens the target's form.
+        pattern: '(?<![A-Za-z0-9_-])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{22}(?![A-Za-z0-9_-])'
+    volatile:
+      - name: runclock
+        # /v1/workflows/run/<id> answers the run's inputs as JSON text, with the run's start time inside
+        # (ye rec-2 self-replay: "sys.timestamp": 1796110249 / 1796110382).
+        pattern: '(?<="sys\.timestamp": )\d{10}'
   c-chatflow:
     # The cloned GPLX dataset is shared by every run, so retrieval counters keep growing
     # (hit_count 2 recorded vs 6 replayed, report parity-261129-1557).

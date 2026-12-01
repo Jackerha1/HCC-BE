@@ -23,23 +23,27 @@ DRIVERS = ROOT / "drivers"
 FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-import", "e-foundation", "f-isolation",
          "h-plugins", "i-model-providers", "j-plugin-invoke", "k-knowledge-crud", "l-knowledge-hierarchical", "m-knowledge-retrieval",
          "n-knowledge-service-api", "o-external-knowledge", "p-knowledge-extras", "q-workflow-nodes", "r-chatflow-runtime",
-         "s-workflow-management", "t-basic-apps", "u-service-api", "v-web-app", "w-generators", "x-annotations"]
+         "s-workflow-management", "t-basic-apps", "u-service-api", "v-web-app", "w-generators", "x-annotations",
+         "ya-tools", "yb-mcp", "yc-agent", "yd-triggers", "ye-human-input", "yf-jobs"]
 EXTRA_FLOWS = ["z-smoke-public", "g-root-endpoints"]  # not part of `all`: checks the harness itself without credentials
 RECORDER_PORT, PROXY_PORT, EXTERNAL_KB_PORT, FAKE_HTTP_PORT = 8090, 8091, 8092, 8093
+FAKE_MCP_PORT, FAKE_SMTP_PORT, FAKE_SMTP_HTTP_PORT = 8094, 8025, 8095
 # Side ports of the recorder: the backend calls the plugin daemon through 5012, the daemon calls the
 # backend's inner API through 5011, a plugin sends files to the backend's /files URL through 5016,
 # the backend runs code in the sandbox through 5017 and the http-request node calls the fake HTTP
-# server through 5018 (see recorder/addon.py and `parity sides`).
-SIDE_PORTS = {"api->daemon": 5012, "daemon->api": 5011, "plugin->api": 5016, "api->sandbox": 5017, "node->http": 5018}
+# server through 5018, and MCP tool providers reach the fake MCP server through 5019 (see
+# recorder/addon.py and `parity sides`).
+SIDE_PORTS = {"api->daemon": 5012, "daemon->api": 5011, "plugin->api": 5016, "api->sandbox": 5017, "node->http": 5018,
+              "tool->mcp": 5019}
 # Where each recorder port forwards to. Dify's api, plugin_daemon and sandbox ports are not published,
 # so for Dify a bridge container (parity-bridge, `parity sides up`) exposes them on 15001, 15002, 15194.
 PROFILES = {
     "dify": {"client": "http://localhost:80", "api->daemon": "http://localhost:15002", "daemon->api": "http://localhost:15001",
              "plugin->api": "http://localhost:80", "api->sandbox": "http://localhost:15194",
-             "node->http": f"http://localhost:{FAKE_HTTP_PORT}"},
+             "node->http": f"http://localhost:{FAKE_HTTP_PORT}", "tool->mcp": f"http://localhost:{FAKE_MCP_PORT}"},
     "hcc": {"client": "http://localhost:8000", "api->daemon": "http://localhost:5013", "daemon->api": "http://localhost:8000",
             "plugin->api": "http://localhost:8000", "api->sandbox": "http://localhost:8194",
-            "node->http": f"http://localhost:{FAKE_HTTP_PORT}"},
+            "node->http": f"http://localhost:{FAKE_HTTP_PORT}", "tool->mcp": f"http://localhost:{FAKE_MCP_PORT}"},
 }
 BRIDGE = {"name": "parity-bridge", "image": "alpine/socat:1.8.0.3", "network": "docker_default",
           "ports": {15002: "plugin_daemon:5002", 15001: "api:5001", 15194: "sandbox:8194"},
@@ -66,8 +70,12 @@ SERVICES = {
     "recorder": _recorder_cmd,
     "external-kb": lambda args: [sys.executable, str(ROOT / "external-kb" / "server.py"), "--port", str(EXTERNAL_KB_PORT)],
     "fake-http": lambda args: [sys.executable, str(ROOT / "fake-http" / "server.py"), "--port", str(FAKE_HTTP_PORT)],
+    "fake-mcp": lambda args: [sys.executable, str(ROOT / "fake-mcp" / "server.py"), "--port", str(FAKE_MCP_PORT)],
+    "fake-smtp": lambda args: [sys.executable, str(ROOT / "fake-smtp" / "server.py"), "--port", str(FAKE_SMTP_PORT),
+                               "--http-port", str(FAKE_SMTP_HTTP_PORT)],
 }
-PORTS = {"model-proxy": PROXY_PORT, "recorder": RECORDER_PORT, "external-kb": EXTERNAL_KB_PORT, "fake-http": FAKE_HTTP_PORT}
+PORTS = {"model-proxy": PROXY_PORT, "recorder": RECORDER_PORT, "external-kb": EXTERNAL_KB_PORT, "fake-http": FAKE_HTTP_PORT,
+         "fake-mcp": FAKE_MCP_PORT, "fake-smtp": FAKE_SMTP_PORT}
 
 
 @dataclass
@@ -575,8 +583,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="parity")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("up", help="start model-proxy (8091), recorder (8090), external-kb (8092), fake-http (8093) in the background")
-    p.add_argument("services", nargs="*", help="model-proxy, recorder, external-kb, fake-http (default: all)")
+    p = sub.add_parser("up", help="start model-proxy (8091), recorder (8090), external-kb (8092), fake-http (8093), fake-mcp (8094), fake-smtp (8025/8095) in the background")
+    p.add_argument("services", nargs="*", help="model-proxy, recorder, external-kb, fake-http, fake-mcp, fake-smtp (default: all)")
     p.add_argument("--mode", default="record", choices=["record", "replay", "passthrough"])
     p.add_argument("--upstream", default="https://openrouter.ai/api/v1")
     p.set_defaults(func=cmd_up)

@@ -27,7 +27,7 @@ from . import state as state_mod
 from .redact import PLACEHOLDER, Redactor, load_vault
 
 POLL_INTERVAL = 2.0
-STATE_WAIT = 90.0  # seconds a state check waits for the target's background tasks to reach the recorded state
+STATE_WAIT = float(__import__("os").environ.get("PARITY_STATE_WAIT", "90"))  # seconds a state check waits for the target's background tasks to reach the recorded state
 MAX_GAP = 30.0  # seconds; longest recorded client think time replay waits before a request
 
 
@@ -206,7 +206,9 @@ def _body_payload(body: dict, bindings: Bindings):
     kind = body.get("kind")
     if kind == "json":
         value = json.loads(body["order"]) if "order" in body else body["value"]
-        return {"content": json.dumps(bindings.apply(value), ensure_ascii=False).encode()}
+        # Written as the drivers' client (httpx) writes JSON: compact, UTF-8. A webhook trigger keeps the raw
+        # request (its Content-Length shows in the run inputs, flow yd).
+        return {"content": json.dumps(bindings.apply(value), ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()}
     if kind == "text":
         return {"content": bindings.apply(body["value"]).encode()}
     if kind == "form":
@@ -380,6 +382,8 @@ class Replayer:
                 result.attempts += 1
                 time.sleep(state_mod.SETTLE_INTERVAL)
             result.diffs = self._state_diff(expected, actual, probe=False)
+            if __import__("os").environ.get("PARITY_VERBOSE") and result.diffs:
+                print("    state diffs:", result.diffs[:3], flush=True)
             result.ok = not result.diffs
             if result.ok:
                 self.bindings.learn(expected, actual)
@@ -612,8 +616,12 @@ class Replayer:
             for name in [n for n, r in background.items() if step is None or r["exchange"].get("step", "") != step]:
                 results.append(self._join_async(background.pop(name)))
 
+        verbose = bool(__import__("os").environ.get("PARITY_VERBOSE"))
         for group in self._groups():
             final = group[-1]
+            if verbose:
+                what = final.get("label") or final.get("name") or (final.get("request") or {}).get("path", "")
+                print(f"  #{final.get('seq')} {final.get('type')} [{final.get('step', '')}] {what}"[:160], flush=True)
             join(final.get("step", ""))  # a background run is joined once the flow has left its step
             if final.get("type") == "exchange" and final.get("async"):
                 time.sleep(min(final.get("gap_ms", 0) / 1000, MAX_GAP))

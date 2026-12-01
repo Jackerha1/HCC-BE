@@ -44,7 +44,8 @@ import yaml
 from . import config
 
 LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers", "side_optional",
-             "set_compare_requests", "ignore_requests", "sse_unordered_requests", "shape_requests", "sse_keep_requests")
+             "set_compare_requests", "ignore_requests", "sse_unordered_requests", "shape_requests", "sse_keep_requests",
+             "own_content", "own_body_requests")
 
 
 def load_rules(flow: str | None = None) -> dict:
@@ -52,7 +53,9 @@ def load_rules(flow: str | None = None) -> dict:
     rules = {key: list(data.get(key) or []) for key in LIST_KEYS}
     for key, extra in ((data.get("flows") or {}).get(flow or "", {}) or {}).items():
         if key in LIST_KEYS:
-            rules[key] += list(extra or [])
+            # A flow's own variables go first: they are more specific than the global ones (a 24-character
+            # webhook id would otherwise be cut by the 16-character code pattern).
+            rules[key] = list(extra or []) + rules[key] if key == "variables" else rules[key] + list(extra or [])
     rules["variable_res"] = [(v["name"], re.compile(v["pattern"])) for v in rules["variables"]]
     rules["volatile_res"] = [(v["name"], re.compile(v["pattern"])) for v in rules["volatile"]]
     rules["any_variable"] = re.compile("|".join(f"(?:{v['pattern']})" for v in rules["variables"])) if rules["variables"] else None
@@ -100,19 +103,31 @@ def _ignored(path: str, key: str, globs) -> bool:
     return False
 
 
-def _walk(value, canon: Canon, rules, path=""):
+def _own_keys(value: dict, rules) -> set:
+    """Keys whose values are each backend's own wording (labels, descriptions, author of the built-in tools):
+    compared for presence only, in the matching dict and everything under it. A rule applies to a dict
+    holding all of its `where` values; a rule with `request` (see for_request) applies to a whole answer."""
+    own = set()
+    for rule in rules.get("own_content") or []:
+        if "where" in rule and all(value.get(k) == v for k, v in rule["where"].items()):
+            own.update(rule["keys"])
+    return own
+
+
+def _walk(value, canon: Canon, rules, path="", own: frozenset = frozenset()):
     if isinstance(value, dict):
         out = {}
+        own = own | _own_keys(value, rules) if rules.get("own_content") else own
         # Sorted keys: fixtures are stored with sorted keys while live responses keep server order,
         # and <name:N> numbering must follow the same traversal on both sides.
         for key, item in sorted(value.items()):
             child = f"{path}.{key}" if path else key
             if _ignored(child, key, rules["ignore_keys"]):
                 continue
-            out[canon.text(key)] = _walk(item, canon, rules, child)
+            out[canon.text(key)] = "<own-content>" if key in own else _walk(item, canon, rules, child, own)
         return out
     if isinstance(value, list):
-        items = [_walk(item, canon, rules, f"{path}[]") for item in value]
+        items = [_walk(item, canon, rules, f"{path}[]", own) for item in value]
         if any(fnmatch.fnmatchcase(path, glob) for glob in rules["set_compare"]):
             items.sort(key=lambda x: json.dumps(x, sort_keys=True, ensure_ascii=False))
         return items
@@ -162,11 +177,11 @@ def normalize_body(body: dict, canon: Canon, rules) -> dict:
         if rules.get("sse_unordered") and len(events) > 2:
             # Sort before numbering ids, on content with ids masked, so both sides number them in the same order.
             events = [events[0], *sorted(events[1:-1], key=_unordered_key), events[-1]]
-        return {"kind": "sse", "events": [_walk(e, canon, rules) for e in events]}
+        return {"kind": "sse", "events": [_walk(e, canon, rules, own=rules.get("own_root", frozenset())) for e in events]}
     if kind == "lp":
         return {"kind": "lp", "events": [_walk(e, canon, rules) for e in body["events"]]}
     if kind in ("json", "form"):
-        return {"kind": kind, "value": _walk(body["value"], canon, rules)}
+        return {"kind": kind, "value": _walk(body["value"], canon, rules, own=rules.get("own_root", frozenset()))}
     if kind == "multipart":
         return {"kind": "multipart", "parts": [_walk(p, canon, rules) for p in body["parts"]]}
     if kind == "text":
@@ -186,16 +201,19 @@ def for_request(rules, method: str, path: str, step: str = "") -> dict:
     def applies(rule) -> bool:
         return fnmatch.fnmatchcase(line, rule["request"]) and any(fnmatch.fnmatchcase(step or "", s) for s in rule.get("steps") or ["*"])
 
+    own_body = any(fnmatch.fnmatchcase(line, glob) for glob in rules.get("own_body_requests") or [])
+    own_root = frozenset(k for rule in rules.get("own_content") or [] if "request" in rule and applies(rule) for k in rule["keys"])
     extra = [p for rule in rules["set_compare_requests"] if applies(rule) for p in rule["paths"]]
     ignored = [k for rule in rules["ignore_requests"] if applies(rule) for k in rule["keys"]]
     unordered = any(applies(rule) for rule in rules["sse_unordered_requests"])
     shaped = [rule for rule in rules["shape_requests"] if applies(rule)]
     keep_all = any(applies(rule) for rule in rules["sse_keep_requests"])
-    if not extra and not ignored and not unordered and not shaped and not keep_all:
+    if not extra and not ignored and not unordered and not shaped and not keep_all and not own_body and not own_root:
         return rules
     shape = [k for rule in shaped for k in rule.get("keep") or []] if shaped else None
     return {**rules, "set_compare": rules["set_compare"] + extra, "ignore_keys": rules["ignore_keys"] + ignored, "sse_unordered": unordered,
-            "shape": shape, "sse_drop_events": [] if keep_all else rules["sse_drop_events"]}
+            "shape": shape, "sse_drop_events": [] if keep_all else rules["sse_drop_events"], "own_body": own_body,
+            "own_root": own_root}
 
 
 def normalize_response(response: dict, canon: Canon, rules) -> dict:
@@ -213,6 +231,9 @@ def normalize_response(response: dict, canon: Canon, rules) -> dict:
         headers[name] = value
     if rules.get("shape") is not None and not 200 <= int(response["status"]) < 300:
         rules = {**rules, "shape": None}  # errors keep their exact message
+    if rules.get("own_body") and 200 <= int(response["status"]) < 300:
+        # A body that is each backend's own content (the icon of a built-in tool): only its kind is compared.
+        return {"status": response["status"], "headers": headers, "body": {"kind": response["body"].get("kind"), "own": True}}
     return {"status": response["status"], "headers": headers, "body": normalize_body(response["body"], canon, rules)}
 
 
