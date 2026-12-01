@@ -79,7 +79,7 @@ config-c7dde32c55,config,setting,ARCHIVE_STORAGE_ENDPOINT,platform-extras,9,,not
 config-e9cd962add,config,setting,ARCHIVE_STORAGE_EXPORT_BUCKET,platform-extras,9,,not-started,no
 config-ee6fb34c22,config,setting,ARCHIVE_STORAGE_REGION,platform-extras,9,,not-started,no
 config-38e1bc0386,config,setting,ARCHIVE_STORAGE_SECRET_KEY,platform-extras,9,,not-started,no
-config-1c02def0ba,config,setting,ASYNC_WORKFLOW_SCHEDULER_GRANULARITY,triggers,7,,in-progress,no
+config-1c02def0ba,config,setting,ASYNC_WORKFLOW_SCHEDULER_GRANULARITY,triggers,7,,untestable,no
 config-d9a42be392,config,setting,ATTACHMENT_IMAGE_DOWNLOAD_TIMEOUT,foundation-config,2,,parity-pass,no
 config-d3ac73dfde,config,setting,ATTACHMENT_IMAGE_FILE_SIZE_LIMIT,foundation-config,2,,parity-pass,no
 config-6921ef20af,config,setting,AZURE_BLOB_ACCOUNT_KEY,foundation-config,2,,untestable,no
@@ -451,7 +451,7 @@ config-feb4ee5bc7,config,setting,MATRIXONE_METRIC,vdb,,,out-of-scope,no
 config-548970d10b,config,setting,MATRIXONE_PASSWORD,vdb,,,out-of-scope,no
 config-0fc06013e9,config,setting,MATRIXONE_PORT,vdb,,,out-of-scope,no
 config-ee6ca70318,config,setting,MATRIXONE_USER,vdb,,,out-of-scope,no
-config-887c2f45db,config,setting,MAX_SUBMIT_COUNT,human-input,7,,in-progress,no
+config-887c2f45db,config,setting,MAX_SUBMIT_COUNT,human-input,7,,untestable,no
 config-ddae02ad46,config,setting,MAX_VARIABLE_SIZE,workflows,6,,parity-pass,no
 config-4733093c5a,config,setting,MILVUS_ANALYZER_PARAMS,vdb,,,out-of-scope,no
 config-7dbe13839f,config,setting,MILVUS_DATABASE,vdb,,,out-of-scope,no
@@ -718,7 +718,7 @@ config-f4736e1728,config,setting,TELEMETRY_FALLBACK_ENDPOINT,tracing,9,,not-star
 config-6b6dc02324,config,setting,TELEMETRY_HEARTBEAT_INTERVAL_MINUTES,tracing,9,,not-started,no
 config-285270281b,config,setting,TELEMETRY_TIMEOUT_SECONDS,tracing,9,,not-started,no
 config-550a052214,config,setting,TEMPLATE_TRANSFORM_MAX_LENGTH,workflows,5,,parity-pass,no
-config-41a1c8f059,config,setting,TENANT_ISOLATED_TASK_CONCURRENCY,triggers,7,,in-progress,no
+config-41a1c8f059,config,setting,TENANT_ISOLATED_TASK_CONCURRENCY,triggers,7,,untestable,no
 config-5425769704,config,setting,TENCENT_COS_BUCKET_NAME,foundation-config,2,,untestable,no
 config-9b7dee8ee5,config,setting,TENCENT_COS_CUSTOM_DOMAIN,foundation-config,2,,untestable,no
 config-a695c57e08,config,setting,TENCENT_COS_REGION,foundation-config,2,,untestable,no
@@ -2412,7 +2412,7 @@ job-243aa95c17,job,beat,knowledge_fs_upgrade_recovery,knowledge-fs,,,out-of-scop
 job-154f9cc0d7,job,beat,mail_clean_document_notify_task,datasets,4,,in-progress,no
 job-09637e2fad,job,beat,reconcile_application_traces,tracing,9,,not-started,no
 job-1ef9d53af9,job,task,resume_app_execution,human-input,7,ye-human-input,parity-pass,no
-job-3ecc179008,job,task,resume_workflow_execution,human-input,7,,not-started,no
+job-3ecc179008,job,task,resume_workflow_execution,human-input,7,,untestable,no
 job-adf86f82f8,job,task,schedule.check_upgradable_plugin_task.check_upgradable_plugin_task,plugins,3,,in-progress,yes
 job-012b840755,job,task,schedule.clean_embedding_cache_task.clean_embedding_cache_task,datasets,4,,in-progress,no
 job-e97b3d29aa,job,task,schedule.clean_messages.clean_messages,apps,,,out-of-scope,no
