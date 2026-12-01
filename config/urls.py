@@ -4,6 +4,8 @@ from django.urls import path, re_path
 
 from apps.accounts import tokens as pat
 from apps.accounts import views as accounts
+from apps.agents import logs as agent_logs
+from apps.agents import strategies as agent_strategies
 from apps.annotations import views as annotations
 from apps.applications import console as app_console
 from apps.applications import views as app_views
@@ -13,6 +15,9 @@ from apps.datasets import external as kext
 from apps.datasets import service_api as ksvc
 from apps.datasets import views as kviews
 from apps.files import views as files
+from apps.human_input import views as hi
+from apps.human_input import workspace as hiv2
+from apps.mcp import views as mcp_views
 from apps.models import views as models_views
 from apps.plugins import endpoints as plugin_endpoints
 from apps.plugins import inner as plugin_inner
@@ -20,6 +25,8 @@ from apps.plugins import views as plugins
 from apps.service_api import views as svc
 from apps.service_api.auth import app_api
 from apps.system import views as system
+from apps.tools import views as tools
+from apps.triggers import views as triggers
 from apps.web_api import views as web
 from apps.workflows import service_api as wf_service
 from apps.workflows import views as wf
@@ -371,6 +378,9 @@ console += [
     (f"{DRAFT}/human-input/nodes/<str:node_id>/form/preview", m(POST=wf.human_input_preview)),
     (f"{DRAFT}/human-input/nodes/<str:node_id>/form/run", m(POST=wf.human_input_run)),
     (f"{DRAFT}/human-input/nodes/<str:node_id>/delivery-test", m(POST=wf.human_input_delivery_test)),
+    (f"{DRAFT}/human-input/nodes/<str:node_id>/message-template/test", m(POST=wf.human_input_message_template_test)),
+    (f"{APP}/advanced-chat/workflows/draft/human-input/nodes/<str:node_id>/message-template/test",
+     m(POST=wf.chat_human_input_message_template_test)),
     (f"{APP}/advanced-chat/workflows/draft/human-input/nodes/<str:node_id>/form/preview", m(POST=wf.chat_human_input_preview)),
     (f"{APP}/advanced-chat/workflows/draft/human-input/nodes/<str:node_id>/form/run", m(POST=wf.chat_human_input_run)),
     (f"{DRAFT}/trigger/run", m(POST=wf.trigger_run)),
@@ -379,7 +389,6 @@ console += [
     (f"{APP}/workflows/publish/evaluation", m(POST=wf.enterprise_only)),
     (f"{APP}/workflows/convert-type", m(POST=wf.enterprise_only)),
     ("apps/workflows/online-users", m(POST=wf.online_users)),
-    ("workflow/<uuid:run_id>/pause-details", m(GET=wf.pause_details)),
     (f"{APP}/workflow-app-logs", m(GET=wf.workflow_app_logs)),
     (f"{APP}/workflow/statistics/daily-conversations", m(GET=wf.statistics_daily_conversations)),
     (f"{APP}/workflow/statistics/daily-terminals", m(GET=wf.statistics_daily_terminals)),
@@ -444,7 +453,108 @@ service = [
     (f"{VDS}/metadata/<uuid:metadata_id>", m(PATCH=ks.metadata_update, DELETE=ks.metadata_delete)),
 ]
 
+TP = "workspaces/current/tool-provider"
+TRP = "workspaces/current/trigger-provider/<path:provider>"
+HI = "workspaces/current/human-input/v2"
+BT = f"{TP}/builtin/<path:provider>"
+console += [
+    ("workspaces/current/tool-providers", m(GET=tools.tool_providers)),
+    ("workspaces/current/tools/<str:kind>", m(GET=tools.tools_of_kind)),
+    ("workspaces/current/tool-labels", m(GET=tools.tool_labels)),
+    (f"{BT}/credential/info", m(GET=tools.credential_info)),
+    (f"{BT}/info", m(GET=tools.builtin_info)),
+    (f"{BT}/tools", m(GET=tools.builtin_tools)),
+    (f"{BT}/icon", m(GET=tools.builtin_icon)),
+    (f"{BT}/credentials", m(GET=tools.credentials)),
+    (f"{BT}/credential/schema/<path:credential_type>", m(GET=tools.credential_schema)),
+    (f"{BT}/add", m(POST=tools.credential_add)),
+    (f"{BT}/update", m(POST=tools.credential_update)),
+    (f"{BT}/delete", m(POST=tools.credential_delete)),
+    (f"{BT}/default-credential", m(POST=tools.default_credential)),
+    (f"{BT}/oauth/client-schema", m(GET=tools.oauth_client_schema)),
+    (f"{BT}/oauth/custom-client", m(GET=tools.oauth_custom_client, POST=tools.oauth_custom_client, DELETE=tools.oauth_custom_client)),
+    ("oauth/plugin/<path:provider>/tool/authorization-url", m(GET=tools.oauth_authorization_url)),
+    ("oauth/plugin/<path:provider>/tool/callback", m(GET=tools.oauth_callback)),
+    (f"{TP}/api/remote", m(GET=tools.api_remote)),
+    (f"{TP}/api/schema", m(POST=tools.api_schema)),
+    (f"{TP}/api/test/pre", m(POST=tools.api_test)),
+    (f"{TP}/api/add", m(POST=tools.api_add)),
+    (f"{TP}/api/get", m(GET=tools.api_get)),
+    (f"{TP}/api/tools", m(GET=tools.api_tools_list)),
+    (f"{TP}/api/update", m(POST=tools.api_update)),
+    (f"{TP}/api/delete", m(POST=tools.api_delete)),
+    (f"{TP}/workflow/create", m(POST=tools.workflow_create)),
+    (f"{TP}/workflow/update", m(POST=tools.workflow_update)),
+    (f"{TP}/workflow/delete", m(POST=tools.workflow_delete)),
+    (f"{TP}/workflow/get", m(GET=tools.workflow_get)),
+    (f"{TP}/workflow/tools", m(GET=tools.workflow_tools_list)),
+    (f"{TP}/mcp", m(POST=tools.mcp_provider, PUT=tools.mcp_provider, DELETE=tools.mcp_provider)),
+    (f"{TP}/mcp/auth", m(POST=tools.mcp_auth)),
+    (f"{TP}/mcp/tools/<path:provider_id>", m(GET=tools.mcp_tools)),
+    (f"{TP}/mcp/update/<path:provider_id>", m(GET=tools.mcp_update)),
+    ("mcp/oauth/callback", m(GET=tools.mcp_oauth_callback)),
+    ("apps/<uuid:app_id>/server", m(GET=mcp_views.server, POST=mcp_views.server, PUT=mcp_views.server)),
+    ("apps/<uuid:app_id>/server/refresh", m(POST=mcp_views.server_refresh)),
+    ("apps/<uuid:app_id>/agent/logs", m(GET=agent_logs.agent_logs)),
+    ("form/human_input/<str:token>", m(GET=hi.console_form, POST=hi.console_form)),
+    ("form/human-input/v2/<str:token>", m(GET=hi.v2_console_form, POST=hi.v2_console_form)),
+    ("workflow/<uuid:run_id>/pause-details", m(GET=hi.pause_details)),
+    ("workflow/<uuid:run_id>/events", m(GET=hi.run_events)),
+    (f"{HI}/channel-providers", m(GET=hiv2.channel_providers)),
+    (f"{HI}/channels", m(GET=hiv2.channels)),
+    (f"{HI}/test-channels", m(GET=hiv2.channels)),
+    (f"{HI}/channels/email", m(POST=hiv2.email_channel)),
+    (f"{HI}/channels/email/test", m(POST=hiv2.email_channel)),
+    (f"{HI}/channels/email/<str:channel_id>/test", m(POST=hiv2.email_channel)),
+    (f"{HI}/channels/email/<str:channel_id>", m(GET=hiv2.email_channel, PUT=hiv2.email_channel, DELETE=hiv2.email_channel)),
+    (f"{HI}/channels/im", m(POST=hiv2.im_channels)),
+    (f"{HI}/channels/im/test", m(POST=hiv2.im_channel_test)),
+    (f"{HI}/channels/im/<str:channel_id>/replacement", m(POST=hiv2.im_channel_replacement)),
+    (f"{HI}/channels/im/<str:channel_id>/test", m(POST=hiv2.im_channel_check)),
+    (f"{HI}/channels/im/<str:channel_id>", m(GET=hiv2.im_channel, PUT=hiv2.im_channel, DELETE=hiv2.im_channel)),
+    (f"{HI}/contacts", m(GET=hiv2.contacts)),
+    (f"{HI}/contacts/batch", m(GET=hiv2.contacts_batch)),
+    (f"{HI}/contacts/external", m(POST=hiv2.external_contacts)),
+    (f"{HI}/contacts/external/<str:contact_id>", m(PATCH=hiv2.external_contact)),
+    (f"{HI}/contacts/remove", m(POST=hiv2.remove_contacts)),
+    (f"{HI}/contacts/platform", m(POST=hiv2.not_in_edition)),
+    (f"{HI}/organization-candidates", m(GET=hiv2.not_in_edition)),
+    (f"{HI}/contacts/<str:contact_id>/im-bindings", m(PUT=hiv2.im_bindings, DELETE=hiv2.im_bindings)),
+    (f"{HI}/contacts/<str:contact_id>/im-override", m(PUT=hiv2.im_override, DELETE=hiv2.im_override)),
+    (f"{HI}/contacts/<str:contact_id>", m(GET=hiv2.contact)),
+    (f"{HI}/contact-options", m(GET=hiv2.contact_options)),
+    (f"{HI}/contact-options/batch", m(GET=hiv2.contact_options_batch)),
+    (f"{HI}/im-identities", m(GET=hiv2.im_identities)),
+    (f"{HI}/im-sync-runs", m(POST=hiv2.im_sync_runs)),
+    (f"{HI}/im-sync-runs/latest", m(GET=hiv2.im_sync_runs)),
+    (f"{HI}/im-sync-runs/latest/results", m(GET=hiv2.im_sync_results)),
+    (f"{HI}/node-data-migration", m(POST=hiv2.node_data_migration)),
+    ("workspaces/current/agent-providers", m(GET=agent_strategies.agent_providers)),
+    ("workspaces/current/agent-provider/<path:provider>", m(GET=agent_strategies.agent_provider)),
+    ("apps/<uuid:app_id>/workflows/triggers/webhook", m(GET=triggers.webhook_info)),
+    ("apps/<uuid:app_id>/triggers", m(GET=triggers.app_triggers)),
+    ("apps/<uuid:app_id>/trigger-enable", m(POST=triggers.trigger_enable)),
+    ("workspaces/current/triggers", m(GET=triggers.plugin_triggers)),
+    (f"{TRP}/info", m(GET=triggers.provider_info)),
+    (f"{TRP}/icon", m(GET=triggers.provider_icon)),
+    (f"{TRP}/oauth/client", m(GET=triggers.provider_oauth_client, POST=triggers.provider_oauth_client,
+                               DELETE=triggers.provider_oauth_client)),
+    (f"{TRP}/subscriptions/list", m(GET=triggers.subscriptions_list)),
+    (f"{TRP}/subscriptions/oauth/authorize", m(GET=triggers.oauth_authorize)),
+    (f"{TRP}/subscriptions/builder/create", m(POST=triggers.builder_create)),
+    (f"{TRP}/subscriptions/builder/logs/<path:subscription_builder_id>", m(GET=triggers.builder_missing)),
+    (f"{TRP}/subscriptions/builder/update/<path:subscription_builder_id>", m(POST=triggers.builder_missing)),
+    (f"{TRP}/subscriptions/builder/verify-and-update/<path:subscription_builder_id>", m(POST=triggers.builder_missing)),
+    (f"{TRP}/subscriptions/builder/build/<path:subscription_builder_id>", m(POST=triggers.builder_missing)),
+    (f"{TRP}/subscriptions/builder/<path:subscription_builder_id>", m(GET=triggers.builder_missing)),
+    (f"{TRP}/subscriptions/verify/<path:subscription_id>", m(POST=triggers.subscription_verify)),
+    ("workspaces/current/trigger-provider/<path:subscription_id>/subscriptions/update", m(POST=triggers.subscription_change)),
+    ("workspaces/current/trigger-provider/<path:subscription_id>/subscriptions/delete", m(POST=triggers.subscription_change)),
+    ("oauth/plugin/<path:provider>/trigger/callback", m(GET=triggers.plugin_oauth_callback)),
+]
+
 service += [
+    ("v1/form/human_input/<str:token>", m(GET=hi.service_form)),
     ("v1/", m(GET=svc.root)),
     ("v1/info", m(GET=svc.info)),
     ("v1/parameters", m(GET=svc.parameters)),
@@ -510,6 +620,15 @@ webapp = [
     ("workflows/run", m(POST=web.workflow_run)),
     ("workflows/tasks/<str:task_id>/stop", m(POST=web.workflow_stop)),
     ("workflow/<str:task_id>/events", m(GET=web.workflow_events)),
+    ("form/human_input/<str:token>", m(GET=hi.web_form, POST=hi.web_form)),
+    ("form/human_input/<str:token>/upload-token", m(POST=hi.web_upload_token)),
+    ("human-input-forms/files", m(POST=hi.form_files)),
+    ("form/human-input/v2/public/<str:token>", m(GET=hi.v2_public)),
+    ("form/human-input/v2/public/<str:token>/access-request", m(POST=hi.v2_access_request)),
+    ("form/human-input/v2/public/<str:token>/upload-token", m(POST=hi.v2_public)),
+    ("form/human-input/v2/<str:token>", m(GET=hi.v2_web_form, POST=hi.v2_web_form)),
+    ("human-input/v2/files", m(POST=hi.v2_files)),
+    ("human-input/v2/files/remote", m(POST=hi.v2_files)),
     ("files/upload", m(POST=web.file_upload)),
     ("remote-files/upload", m(POST=web.remote_upload)),
     ("remote-files/<path:url>", m(GET=web.remote_info)),
@@ -525,6 +644,12 @@ urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + 
     path("files/<uuid:file_id>/file-preview", m(GET=files.file_preview)),
     path("files/<uuid:file_id>/image-preview", m(GET=files.image_preview)),
     path("files/workspaces/<uuid:workspace_id>/webapp-logo", m(GET=files.webapp_logo)),
+    path("mcp/server/<str:server_code>/mcp", mcp_views.endpoint),
+    path("files/tools/<uuid:file_id>.<str:extension>", m(GET=tools.tool_file)),
+    path("callbacks/human-input/v2/im/<str:provider>", m(POST=hiv2.im_callback)),
+    path("triggers/webhook/<str:webhook_id>", triggers.webhook),
+    path("triggers/webhook-debug/<str:webhook_id>", triggers.webhook_debug),
+    path("triggers/plugin/<str:endpoint_id>", triggers.plugin_endpoint),
     path("health", m(GET=system.health)),
     path("threads", m(GET=system.threads)),
     path("db-pool-stat", m(GET=system.db_pool_stat)),

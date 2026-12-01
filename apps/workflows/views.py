@@ -3,6 +3,7 @@ Dify 1.20.0's /console/api/apps/<app_id>/workflows..., /workflow-runs..., /advan
 
 import json
 from datetime import timedelta
+from typing import Literal
 
 from django.db.models import F
 from pydantic import BaseModel, ConfigDict, Field
@@ -192,7 +193,8 @@ class RunListQuery(BaseModel):
     last_id: str | None = None
     limit: int = Field(default=20, ge=1, le=100)
     status: str | None = None
-    triggered_from: str | None = None
+    # Trigger runs (webhook, schedule) are not listed here: other values answer 422 (yd-triggers).
+    triggered_from: Literal["debugging", "app-run"] | None = None
 
 
 def _runs(app, triggered_from: str | None, status: str | None):
@@ -297,7 +299,8 @@ def workflow_run_node_executions(request, ctx, app_id, run_id):
     run = _run(app, run_id)
     graph = json.loads(run.graph or "{}")
     rows = WorkflowNodeExecution.objects.filter(workflow_run_id=run.id).order_by("index", F("finished_at").asc(nulls_last=True))
-    return ok({"data": [fields.node_execution(r, listed=True, graph=graph) for r in rows]})
+    cache: dict = {}  # one daemon lookup per plugin tool and listing
+    return ok({"data": [fields.node_execution(r, listed=True, graph=graph, cache=cache) for r in rows]})
 
 
 @console
@@ -310,7 +313,8 @@ def workflow_run_children(request, ctx, app_id, run_id, node_execution_id):
         raise not_found("Node execution not found")
     graph = json.loads(run.graph or "{}")
     rows = WorkflowNodeExecution.objects.filter(triggered_from_node_execution_id=str(node_execution_id)).order_by("index")
-    return ok({"data": [fields.node_execution(r, listed=True, graph=graph) for r in rows]})
+    cache: dict = {}  # one daemon lookup per plugin tool and listing
+    return ok({"data": [fields.node_execution(r, listed=True, graph=graph, cache=cache) for r in rows]})
 
 
 @console
@@ -489,7 +493,11 @@ def publish_post(request, ctx, app_id):
     app = workflow_app(ctx, app_id)
     payload = body(request, PublishPayload)
     version = drafts.publish(app, ctx.account.id, payload.marked_name, payload.marked_comment)
-    return ok({"result": "success", "created_at": epoch(version.created_at)})
+    out = {"result": "success", "created_at": epoch(version.created_at)}
+    warning = drafts.skipped_branch_warning(json.loads(version.graph or "{}"))
+    if warning:
+        out["warning"] = warning
+    return ok(out)
 
 
 class VersionsQuery(BaseModel):
@@ -701,27 +709,44 @@ class TriggerRunAllPayload(BaseModel):
 
 @console
 def trigger_run(request, ctx, app_id):
-    """Trigger nodes are not part of HCC-BE: the payload is checked as Dify checks it, then no trigger node is found."""
-    workflow_app(ctx, app_id, ("workflow",))
+    """Listen for the trigger node's next event (webhook debug calls); run the draft with it once it came."""
+    from apps.triggers.views import draft_trigger_run
+
+    app = workflow_app(ctx, app_id, ("workflow",))
     payload = body(request, TriggerRunPayload)
-    raise ApiError(400, "invalid_param", f"unable to create event poller for node {payload.node_id}")
+    _require_trigger_nodes(app, [payload.node_id])
+    return draft_trigger_run(ctx, app, [payload.node_id])
+
+
+def _require_trigger_nodes(app, node_ids: list):
+    from apps.triggers.services import TRIGGER_TYPES
+
+    draft = drafts.require_draft(app)
+    nodes = {n.get("id"): (n.get("data") or {}).get("type") for n in json.loads(draft.graph).get("nodes") or []}
+    for node_id in node_ids:
+        if node_id not in nodes:
+            raise not_found("Node not found")
+        if nodes[node_id] not in TRIGGER_TYPES:
+            raise ApiError(400, "invalid_param", f"unable to create event poller for node type {nodes[node_id]}")
 
 
 @console
 def trigger_run_all(request, ctx, app_id):
-    workflow_app(ctx, app_id, ("workflow",))
-    body(request, TriggerRunAllPayload)
-    raise ApiError(400, "invalid_param", "no trigger node to run")
+    from apps.triggers.views import draft_trigger_run
+
+    app = workflow_app(ctx, app_id, ("workflow",))
+    payload = body(request, TriggerRunAllPayload)
+    _require_trigger_nodes(app, payload.node_ids)
+    return draft_trigger_run(ctx, app, payload.node_ids)
 
 
 @console
 def node_trigger_run(request, ctx, app_id, node_id):
+    from apps.triggers.views import draft_trigger_run
+
     app = workflow_app(ctx, app_id, ("workflow",))
-    draft = drafts.require_draft(app)
-    node = next((n for n in json.loads(draft.graph).get("nodes") or [] if n.get("id") == node_id), None)
-    if node is None:
-        raise not_found("Node not found")
-    raise ApiError(400, "invalid_param", f"unable to create event poller for node type {(node.get('data') or {}).get('type')}")
+    _require_trigger_nodes(app, [node_id])
+    return draft_trigger_run(ctx, app, [node_id])
 
 
 class OnlineUsersPayload(BaseModel):
@@ -740,16 +765,6 @@ def enterprise_only(request, ctx, app_id):
     """Routes Dify registers for its paid editions (publish evaluation, convert type): a JSON 404."""
     workflow_app(ctx, app_id)
     raise not_found()
-
-
-@console
-def pause_details(request, ctx, run_id):
-    """Where a run is paused. Runs pause only at human-input forms (Phase 7); a run that never paused
-    answers {"paused_nodes": []} (flow s)."""
-    run = WorkflowRun.objects.filter(id=run_id, tenant_id=ctx.tenant.id).first()
-    if run is None:
-        raise not_found("Workflow run not found")
-    return ok({"paused_nodes": []})
 
 
 # ------------------------------------------------------------------------------------- DSL
@@ -883,3 +898,30 @@ def human_input_delivery_test(request, ctx, app_id, node_id):
     payload = body(request, DeliveryTestPayload, style="pydantic")
     human_input.delivery_test(_human_graph(ctx, app_id, ("workflow",)), node_id, payload.delivery_method_id)
     return ok({"result": "success"})
+
+
+class MessageTemplateTestRequest(BaseModel):
+    """The message-template test of a human-input node (v2 channels): `channel` is required and no other
+    key than `inputs` is taken (ye: delivery_method_id answers extra_forbidden)."""
+
+    model_config = ConfigDict(extra="forbid")
+    channel: str
+    inputs: dict = {}
+
+
+def _message_template_test(request, ctx, app_id, node_id, modes):
+    from . import human_input
+
+    body(request, MessageTemplateTestRequest, style="pydantic")
+    human_input.node_data(_human_graph(ctx, app_id, modes), node_id)
+    raise ApiError(400, "invalid_param", "Channel not found.")
+
+
+@console
+def human_input_message_template_test(request, ctx, app_id, node_id):
+    return _message_template_test(request, ctx, app_id, node_id, ("workflow",))
+
+
+@console
+def chat_human_input_message_template_test(request, ctx, app_id, node_id):
+    return _message_template_test(request, ctx, app_id, node_id, ("advanced-chat",))

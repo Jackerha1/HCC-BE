@@ -524,15 +524,25 @@ def _conversation(app, conversation_id) -> Conversation:
     return conversation
 
 
+def _delete_own(ctx, app, conversation_id):
+    """The console deletes only the account's own conversations (debugger runs); one an end user started
+    is "not found" (yf: a Service API conversation answers 404, t: a debugger one 204)."""
+    from apps.applications.tasks import delete_conversation
+
+    conversation = _conversation(app, conversation_id)
+    if str(conversation.from_account_id or "") != str(ctx.account.id):
+        raise ApiError(404, "conversation_not_found", "The conversation was not found for this user and app.")
+    delete_conversation(conversation)
+    return no_content()
+
+
 @console
 def chat_conversation(request, ctx, app_id, conversation_id):
     app = get_app(ctx, app_id)
-    conversation = _conversation(app, conversation_id)
     if request.method == "DELETE":
         require_editor(ctx)
-        conversation.is_deleted = True
-        conversation.save(update_fields=["is_deleted"])
-        return no_content()
+        return _delete_own(ctx, app, conversation_id)
+    conversation = _conversation(app, conversation_id)
     if conversation.read_at is None:
         Conversation.objects.filter(id=conversation.id).update(read_at=utcnow_seconds(), read_account_id=ctx.account.id)
     return ok(views_msg.console_chat_detail(conversation))
@@ -548,12 +558,10 @@ def completion_conversations(request, ctx, app_id):
 @console
 def completion_conversation(request, ctx, app_id, conversation_id):
     app = get_app(ctx, app_id)
-    conversation = _conversation(app, conversation_id)
     if request.method == "DELETE":
         require_editor(ctx)
-        conversation.is_deleted = True
-        conversation.save(update_fields=["is_deleted"])
-        return no_content()
+        return _delete_own(ctx, app, conversation_id)
+    conversation = _conversation(app, conversation_id)
     return ok(views_msg.console_completion_detail(conversation))
 
 

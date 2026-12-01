@@ -4,6 +4,8 @@ chat apps, and turning a basic chat app into a chatflow [Hợp đồng: paths, f
 import json
 import secrets
 import string
+from enum import StrEnum
+from typing import Literal
 
 from django.db import transaction
 from pydantic import BaseModel, ConfigDict
@@ -15,7 +17,7 @@ from core.payload import body, json_body
 from core.timefmt import utcnow, utcnow_seconds
 
 from . import fields
-from .models import App, AppModelConfig, Site
+from .models import App, AppModelConfig, InstalledApp, Site
 
 MODES = ("chat", "agent-chat", "advanced-chat", "workflow", "completion")
 CODE_CHARS = string.ascii_letters + string.digits
@@ -126,6 +128,7 @@ def create(ctx, *, name: str, mode: str, description: str = "", icon_type=None, 
                             description=None, default_language=getattr(ctx.account, "interface_language", None) or "en-US",
                             customize_token_strategy="not_allow", code=site_code(), custom_disclaimer="", created_by=account_id,
                             updated_by=account_id, use_icon_as_answer_icon=use_icon_as_answer_icon)
+        InstalledApp.objects.create(tenant_id=ctx.tenant.id, app_id=app.id, app_owner_tenant_id=ctx.tenant.id, position=0)
     return app
 
 
@@ -161,11 +164,27 @@ def app_delete(request, ctx, app_id):
     return no_content()
 
 
+class PlanningStrategy(StrEnum):
+    """Agent strategies of an app's agent_mode (the class name shows in the validation message)."""
+
+    ROUTER = "router"
+    REACT_ROUTER = "react_router"
+    REACT = "react"
+    FUNCTION_CALL = "function_call"
+
+
+class AgentModePayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    strategy: PlanningStrategy | Literal["cot", "function-calling", ""] | None = None
+
+
 class AppModelConfigPayload(BaseModel):
-    """The editor's model config: only the model is required; every other key is kept as sent."""
+    """The editor's model config: only the model is required, agent_mode.strategy is one of the known
+    names (yc: "unknown" answers both choices' errors); every other key is kept as sent."""
 
     model_config = ConfigDict(extra="allow")
     model: dict
+    agent_mode: AgentModePayload | None = None
 
 
 @console

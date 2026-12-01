@@ -235,9 +235,10 @@ def installed_ids(request, ctx):
 
 
 def builtin_tool_providers(tenant_id) -> list:
-    """Tool providers built into the backend (not plugins). The built-in tools arrive with the tool
-    runtime (Phase 7); until then the list is empty."""
-    return []
+    """Tool providers built into the backend (not plugins): audio, code, time, webscraper."""
+    from apps.tools import builtin
+
+    return [builtin.provider_entity(p) for p in builtin.PROVIDERS.values()]
 
 
 @console

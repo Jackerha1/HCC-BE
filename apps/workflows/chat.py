@@ -141,10 +141,11 @@ class ChatContext:
                                               ensure_ascii=False)
         message.updated_at = utcnow().replace(microsecond=0)
         message.save()
+        # A chatflow's conversation keeps dialogue_count 0 (yf: three answered conversations, all 0); the
+        # count the run sees as sys.dialogue_count comes from the messages.
         conversation = self.conversation
-        conversation.dialogue_count = self.dialogue_count
         conversation.updated_at = utcnow().replace(microsecond=0)
-        conversation.save(update_fields=["dialogue_count", "updated_at"])
+        conversation.save(update_fields=["updated_at"])
         self.keep_variables(stream.conversation_values())
         self.keep_citations(resources)
         metadata = {"annotation_reply": None, "retriever_resources": resources, "usage": usage, "reasoning": {}}

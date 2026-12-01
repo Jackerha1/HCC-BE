@@ -147,6 +147,17 @@ def unique_index(name: str, field: str, opclass: str) -> models.UniqueConstraint
     return models.UniqueConstraint(fields=[field], name=name, opclasses=[opclass])
 
 
+class WholeNumber(Func):
+    """DEFAULT <n> on a double precision column, written as Dify writes it (Django writes 30.0)."""
+
+    output_field = models.FloatField()
+
+    def __init__(self, value: int, **extra):
+        super().__init__(**extra)
+        self.value = int(value)
+        self.template = str(self.value)
+
+
 class Zero(Func):
     """DEFAULT 0 on a double precision column (Django writes a float default as 0.0)."""
 

@@ -103,8 +103,14 @@ services:
       PLUGIN_MAX_EXECUTION_TIMEOUT: "600"
       MAX_PLUGIN_PACKAGE_SIZE: "52428800"
       PIP_MIRROR_URL: ""
+      # Packages signed with the local key of HCC/plugin-packages (dify-official-plugins built locally,
+      # no marketplace) are accepted; signature checks stay on.
+      THIRD_PARTY_SIGNATURE_VERIFICATION_ENABLED: "true"
+      THIRD_PARTY_SIGNATURE_VERIFICATION_PUBLIC_KEYS: /app/keys/hcc-local.public.pem
     ports: ["127.0.0.1:5013:5002", "127.0.0.1:5003:5003"]
-    volumes: [plugin_daemon:/app/storage]
+    volumes:
+      - plugin_daemon:/app/storage
+      - ../../plugin-packages/keys/hcc-local.public.pem:/app/keys/hcc-local.public.pem:ro
     depends_on:
       postgres: {condition: service_started}
       redis: {condition: service_started}

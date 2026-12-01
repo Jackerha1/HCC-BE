@@ -47,16 +47,16 @@ def _creator(role: str, created_by) -> tuple[dict | None, dict | None]:
     return account_brief(created_by) or None, None
 
 
-def _extras(row: WorkflowNodeExecution, graph: dict | None = None) -> dict:
+def _extras(row: WorkflowNodeExecution, graph: dict | None = None, cache: dict | None = None) -> dict:
     if row.node_type == "tool" and graph:
+        from apps.tools.runtime import node_extras
+
         node = next((n for n in graph.get("nodes", []) if n.get("id") == row.node_id), None)
-        data = (node or {}).get("data") or {}
-        if data.get("provider_type") == "builtin":
-            return {"icon": f"/console/api/workspaces/current/tool-provider/builtin/{data.get('provider_id')}/icon"}
+        return node_extras(str(row.tenant_id), (node or {}).get("data") or {}, cache)
     return {}
 
 
-def node_execution(row: WorkflowNodeExecution, *, listed: bool = False, graph: dict | None = None) -> dict:
+def node_execution(row: WorkflowNodeExecution, *, listed: bool = False, graph: dict | None = None, cache: dict | None = None) -> dict:
     account, end_user = _creator(row.created_by_role, row.created_by)
     metadata = _json(row.execution_metadata, {}) or {}
     if listed or row.workflow_run_id is not None:  # executions of a run carry their container ids (null at the top level)
@@ -75,7 +75,7 @@ def node_execution(row: WorkflowNodeExecution, *, listed: bool = False, graph: d
         "error": row.error,
         "elapsed_time": row.elapsed_time,
         "execution_metadata": metadata,
-        "extras": _extras(row, graph),
+        "extras": _extras(row, graph, cache),
         "created_at": epoch(row.created_at),
         "created_by_role": row.created_by_role,
         "created_by_account": account,
@@ -101,7 +101,7 @@ def run_list_item(run: WorkflowRun) -> dict:
 def run_detail(run: WorkflowRun) -> dict:
     account, end_user = _creator(run.created_by_role, run.created_by)
     return {"id": str(run.id), "version": run.version, "graph": _json(run.graph, {}), "inputs": _json(run.inputs, {}),
-            "status": run.status, "outputs": _json(run.outputs), "error": run.error, "elapsed_time": run.elapsed_time,
+            "status": run.status, "outputs": _json(run.outputs, {}), "error": run.error, "elapsed_time": run.elapsed_time,
             "total_tokens": run.total_tokens, "total_steps": run.total_steps, "created_by_role": run.created_by_role,
             "created_by_account": account, "created_by_end_user": end_user, "created_at": epoch(run.created_at),
             "finished_at": epoch(run.finished_at), "exceptions_count": run.exceptions_count}

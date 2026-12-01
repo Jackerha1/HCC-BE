@@ -50,7 +50,7 @@ from graphon.nodes.variable_assigner.v2.node import VariableAssignerNode as Assi
 from graphon.runtime.init_params import InitParams
 from graphon.runtime.runtime_state import RuntimeState
 
-from . import files, http, llm, sandbox, tools
+from . import agent, files, http, llm, sandbox, tools, triggers
 from .knowledge import KnowledgeRetrievalNode, KnowledgeRetrievalNodeData
 
 
@@ -65,6 +65,19 @@ class RunServices:
     memory: Any = None  # conversation memory of a chat run (PromptMessageMemory)
     hitl: Any = None  # human-input callback
     extras: dict = field(default_factory=dict)
+
+
+class FormNode(HumanInputNode):
+    """graphon's human-input node, telling the form callback its execution id (a version-1 form takes it as id)."""
+
+    def _run(self):
+        from apps.human_input.forms import EXECUTION_ID
+
+        token = EXECUTION_ID.set(self.execution_id)
+        try:
+            yield from super()._run()
+        finally:
+            EXECUTION_ID.reset(token)
 
 
 def code_limits() -> CodeNodeLimits:
@@ -105,6 +118,10 @@ class NodeFactory:
 
     def node_class(self, data: Mapping[str, Any]) -> type[Node]:
         node_type = data["type"]
+        if node_type in triggers.NODE_CLASSES:
+            return triggers.NODE_CLASSES[node_type]
+        if node_type == "agent":
+            return agent.AgentNode
         if node_type == BuiltinNodeTypes.KNOWLEDGE_RETRIEVAL:
             return KnowledgeRetrievalNode
         if node_type == BuiltinNodeTypes.LEGACY_VARIABLE_AGGREGATOR:
@@ -123,7 +140,11 @@ class NodeFactory:
     def validate_node(self, node_config) -> NodeExecutionType:
         data = _payload(node_config["data"])
         node_cls = self.node_class(data)
-        if node_cls is KnowledgeRetrievalNode:
+        if issubclass(node_cls, triggers.TriggerNode):
+            triggers.TriggerNodeData.model_validate(data)
+        elif node_cls is agent.AgentNode:
+            agent.AgentNodeData.model_validate(data)
+        elif node_cls is KnowledgeRetrievalNode:
             KnowledgeRetrievalNodeData.model_validate(data)
         elif node_cls is VariableAggregatorNode:
             VariableAggregatorNodeData.model_validate({**data, "type": BuiltinNodeTypes.VARIABLE_AGGREGATOR})
@@ -141,6 +162,10 @@ class NodeFactory:
         node_cls = self.node_class(data)
         base: dict[str, Any] = {"node_id": node_id, "init_params": self.init_params, "runtime_state": self.runtime_state}
         s = self.services
+        if isinstance(node_cls, type) and issubclass(node_cls, triggers.TriggerNode):
+            return node_cls(data=triggers.TriggerNodeData.model_validate(data), **base)
+        if node_cls is agent.AgentNode:
+            return agent.AgentNode(data=agent.AgentNodeData.model_validate(data), **base, services=s)
         if node_cls is TemplateTransformNode:
             return TemplateTransformNode(data=TemplateTransformNodeData.model_validate(data), **base,
                                          jinja2_template_renderer=sandbox.SandboxJinja2Renderer(),
@@ -176,7 +201,7 @@ class NodeFactory:
         if node_cls is DocumentExtractorNode:
             return DocumentExtractorNode(data=node_cls.validate_node_data(node_config["data"]), **base, http_client=http.SsrfHttpClient())
         if node_cls is HumanInputNode:
-            return HumanInputNode(data=node_cls.validate_node_data(node_config["data"]), **base, hitl_callback=s.hitl)
+            return FormNode(data=node_cls.validate_node_data(node_config["data"]), **base, hitl_callback=s.hitl)
         if node_cls is KnowledgeRetrievalNode:
             return KnowledgeRetrievalNode(data=KnowledgeRetrievalNodeData.model_validate(data), **base, services=s)
         if node_cls is AssignerV1:

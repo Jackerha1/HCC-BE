@@ -422,3 +422,22 @@ class TraceAppConfig(models.Model):
         # Dify has a unique index, not a constraint; naming the default opclasses makes Django create an index
         constraints = [models.UniqueConstraint(fields=["app_id", "tracing_provider"], name="trace_app_config_app_provider_uq",
                                                opclasses=["uuid_ops", "text_ops"])]
+
+
+class InstalledApp(models.Model):
+    """An app as the workspace's Explore page lists it; every app gets one when it is created and loses it
+    when it is removed (yf: one row per new app, none after the removal job)."""
+
+    id = uuid_pk()
+    tenant_id = models.UUIDField()
+    app_id = models.UUIDField()
+    app_owner_tenant_id = models.UUIDField()
+    position = models.IntegerField()
+    is_pinned = flag(False)
+    last_used_at = NaiveDateTimeField(null=True)
+    created_at = stamp()
+
+    class Meta:
+        db_table = "installed_apps"
+        indexes = [index("installed_app_app_id_idx", "app_id"), index("installed_app_tenant_id_idx", "tenant_id")]
+        constraints = [unique("unique_tenant_app", "tenant_id", "app_id")]

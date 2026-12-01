@@ -2,15 +2,18 @@
 
 - remove_app_and_related_data_task: after an app is deleted, everything kept for it goes (site,
   configs, keys, conversations and messages with their feedback, files, citations and agent rounds,
-  annotations, stars, tracing configs, end users, workflows and their runs)
-- delete_conversation_related_data / sweep_deleted_conversations (beat "conversation_cleanup_sweeper",
-  every CONVERSATION_CLEANUP_TASK_INTERVAL minutes when ENABLE_CONVERSATION_CLEANUP_TASK): conversations
-  deleted through the APIs are only marked; the sweeper removes them with their messages, at most
-  CONVERSATION_CLEANUP_BATCH_SIZE per run
+  annotations, stars, tracing configs, end users, the Explore entry, workflows and their runs, triggers
+  with their schedule plans and logs)
+- delete_conversation_related_data: a conversation deleted through the APIs is marked at once and removed
+  with its messages by this job
+- sweep_deleted_conversations (beat "conversation_cleanup_sweeper", every CONVERSATION_CLEANUP_TASK_INTERVAL
+  minutes when ENABLE_CONVERSATION_CLEANUP_TASK): removes marked conversations the job left behind, at
+  most CONVERSATION_CLEANUP_BATCH_SIZE per run
 - clean_messages (beat when ENABLE_CLEAN_MESSAGES): keeps SANDBOX_EXPIRED_RECORDS_RETENTION_DAYS of
   messages for workspaces on the sandbox plan, which only exists with billing; the community edition
   has no plan, so nothing is removed
-- batch_update_api_token_last_used: API keys get last_used_at at once here, so there is nothing to flush
+- batch_update_api_token_last_used (beat every API_TOKEN_LAST_USED_UPDATE_INTERVAL minutes): writes the
+  API key uses kept in Redis to api_tokens.last_used_at
 - the RBAC and network-access-group tasks belong to the enterprise edition: they do nothing
 """
 
@@ -33,6 +36,14 @@ def delete_messages(message_ids: list) -> None:
         model.objects.filter(message_id__in=message_ids).delete()
     MessageAnnotation.objects.filter(message_id__in=message_ids).update(message_id=None, conversation_id=None)
     Message.objects.filter(id__in=message_ids).delete()
+
+
+def delete_conversation(conversation) -> None:
+    """A deleted conversation leaves every list at once and is removed with its messages by the worker
+    (yf: after DELETE /v1/conversations/<id> the row and its messages are gone)."""
+    conversation.is_deleted = True
+    conversation.save(update_fields=["is_deleted"])
+    delete_conversation_related_data.delay(str(conversation.id))
 
 
 @shared_task(name="tasks.delete_conversation_task.delete_conversation_related_data")
@@ -65,14 +76,31 @@ def remove_app_and_related_data_task(tenant_id: str, app_id: str):
     from apps.workflows import models as wm
     from apps.workspaces.models import ApiToken
 
-    from .models import AppDatasetJoin, AppModelConfig, AppStar, Conversation, EndUser, Message, PinnedConversation, Site, TraceAppConfig
+    from .models import (
+        AppDatasetJoin,
+        AppModelConfig,
+        AppStar,
+        Conversation,
+        EndUser,
+        InstalledApp,
+        Message,
+        PinnedConversation,
+        Site,
+        TraceAppConfig,
+    )
 
     delete_messages(list(Message.objects.filter(app_id=app_id).values_list("id", flat=True)))
     for model in (Conversation, PinnedConversation, MessageAnnotation, AppAnnotationHitHistory, AppAnnotationSetting, AppStar,
-                  TraceAppConfig, Site, AppModelConfig, AppDatasetJoin, EndUser, wm.Workflow, wm.WorkflowRun, wm.WorkflowNodeExecution,
-                  wm.WorkflowAppLog, wm.WorkflowDraftVariable, wm.WorkflowConversationVariable, wm.WorkflowVersionCounter):
+                  TraceAppConfig, Site, AppModelConfig, AppDatasetJoin, EndUser, InstalledApp, wm.Workflow, wm.WorkflowRun,
+                  wm.WorkflowNodeExecution, wm.WorkflowAppLog, wm.WorkflowDraftVariable, wm.WorkflowConversationVariable,
+                  wm.WorkflowVersionCounter):
         model.objects.filter(app_id=app_id).delete()
     ApiToken.objects.filter(app_id=app_id).delete()
+    from apps.triggers import models as tm
+
+    for trigger_model in (tm.AppTrigger, tm.WorkflowWebhookTrigger, tm.WorkflowSchedulePlan, tm.WorkflowTriggerLog,
+                          tm.WorkflowPluginTrigger):
+        trigger_model.objects.filter(app_id=app_id).delete()
 
 
 @shared_task(name="tasks.remove_app_and_related_data_task.cleanup_app_network_access_group_binding_task")
@@ -102,4 +130,22 @@ def clean_messages() -> int:
 
 @shared_task(name="schedule.update_api_token_last_used_task.batch_update_api_token_last_used")
 def batch_update_api_token_last_used() -> int:
-    return 0  # last_used_at is written when the key is used
+    from datetime import UTC, datetime
+
+    import redis
+
+    from apps.service_api.auth import LAST_USED_KEY
+    from apps.workspaces.models import ApiToken
+    from core import kv
+
+    source = kv.key(LAST_USED_KEY)
+    work = f"{source}:flushing"
+    try:
+        kv.client().rename(source, work)  # uses arriving meanwhile start a new hash
+    except redis.ResponseError:
+        return 0  # no key was used since the last run
+    used = kv.client().hgetall(work)
+    for token_id, at in used.items():
+        ApiToken.objects.filter(id=token_id).update(last_used_at=datetime.fromtimestamp(int(at), UTC).replace(tzinfo=None))
+    kv.client().delete(work)
+    return len(used)

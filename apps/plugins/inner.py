@@ -153,6 +153,16 @@ def llm_chunk(chunk: dict) -> dict:
     return {"delta": delta, "model": chunk.get("model"), "prompt_messages": [], "system_fingerprint": chunk.get("system_fingerprint", "")}
 
 
+def _message(m: dict) -> dict:
+    """A prompt message passed on to the model plugin without its empty extras; an assistant message keeps
+    its tool call list, empty or not (the daemon would send a missing one as null, which the model
+    plugin refuses: an agent strategy's ReAct rounds, yc)."""
+    out = {k: v for k, v in m.items() if k in ("role", "content", "name") or v}
+    if m.get("role") == "assistant":
+        out["tool_calls"] = m.get("tool_calls") or []
+    return out
+
+
 @inner
 def invoke_llm(request, body):
     tenant_id, entry, credentials = _model(body, "llm", disabled_message=True)
@@ -161,9 +171,7 @@ def invoke_llm(request, body):
         "model_type": "llm",
         "model": body.get("model"),
         "credentials": credentials,
-        "prompt_messages": [
-            {k: v for k, v in m.items() if k in ("role", "content", "name") or v} for m in body.get("prompt_messages") or []
-        ],
+        "prompt_messages": [_message(m) for m in body.get("prompt_messages") or []],
         "model_parameters": body.get("completion_params") or {},
         "stop": body.get("stop"),
         "tools": body.get("tools"),
@@ -182,7 +190,7 @@ def invoke_llm_structured_output(request, body):
 
     tenant_id, entry, credentials = _model(body, "llm", disabled_message=True)
     schema = body.get("structured_output_schema") or {}
-    messages = [{k: v for k, v in m.items() if k in ("role", "content", "name") or v} for m in body.get("prompt_messages") or []]
+    messages = [_message(m) for m in body.get("prompt_messages") or []]
     params = dict(body.get("completion_params") or {})
     if inner_nodes.native_structured_output(credentials):
         params["json_schema"] = json.dumps(schema)
@@ -330,6 +338,8 @@ def invoke_summary(request, body):
 @inner
 def invoke_tool(request, body):
     tenant_id, provider_id, tool = body.get("tenant_id"), body.get("provider") or "", body.get("tool")
+    if (body.get("tool_type") or "builtin") != "builtin":
+        return _runtime_tool(body)
     plugin_id, _, short = provider_id.rpartition("/")
     try:
         found = daemon.request("GET", tenant_id, "management/tool", params={"provider": short, "plugin_id": plugin_id})
@@ -354,6 +364,39 @@ def invoke_tool(request, body):
         tenant_id, "dispatch/tool/invoke", payload, plugin_id=plugin_id, plugin_unique_identifier=found.get("plugin_unique_identifier")
     )
     return _stream(_tool_message(c) for c in chunks)
+
+
+def _runtime_tool(body):
+    """An api, workflow or MCP tool a plugin calls (an agent strategy): run here, its messages streamed
+    back in the daemon's tool message shape."""
+    from apps.tools import runtime as tools_rt
+
+    tenant_id = str(body.get("tenant_id"))
+    try:
+        target = tools_rt.resolve(tenant_id, str(body.get("tool_type")), str(body.get("provider") or ""), str(body.get("tool") or ""))
+    except tools_rt.ToolMissing as exc:
+        raise ApiError(400, "invalid_param", str(exc)) from exc
+    ctx = tools_rt.CallContext(tenant_id=tenant_id, user_id=str(body.get("user_id") or ""), app_id=body.get("app_id"),
+                               invoke_from="service-api")
+    return _stream(_runtime_messages(target, dict(body.get("tool_parameters") or {}), ctx))
+
+
+def _runtime_messages(target, parameters: dict, ctx):
+    from apps.tools import runtime as tools_rt
+
+    try:
+        for kind, value in tools_rt.invoke(target, parameters, ctx):
+            if kind == "text":
+                yield {"type": "text", "message": {"text": value}, "meta": None}
+            elif kind == "json":
+                yield {"type": "json", "message": {"json_object": value, "suppress_output": False}, "meta": None}
+            elif kind == "link":
+                yield {"type": "link", "message": {"text": value}, "meta": None}
+            elif kind == "variable":
+                yield {"type": "variable", "message": {"variable_name": value[0], "variable_value": value[1], "stream": False},
+                       "meta": None}
+    except tools_rt.ToolInvokeError as exc:
+        raise ApiError(400, "invalid_param", str(exc)) from exc
 
 
 def _tool_message(chunk: dict) -> dict:

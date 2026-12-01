@@ -15,6 +15,7 @@ Measured on Dify 1.20.0 (flows c, q, r, s):
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime
 
 from django.db import transaction
@@ -79,6 +80,9 @@ def save_draft(app, account_id, *, graph: dict, features: dict, conversation_var
         draft.environment_variables = json.dumps(wvars.store_environment(draft, environment_variables), ensure_ascii=False)
     draft.updated_at = now
     draft.save()
+    from apps.triggers.services import sync_webhooks
+
+    sync_webhooks(app, graph, account_id)
     return draft
 
 
@@ -119,6 +123,9 @@ def publish(app, account_id, marked_name: str | None, marked_comment: str | None
         app.updated_by, app.updated_at = account_id, utcnow_seconds()
         app.save(update_fields=["workflow_id", "updated_by", "updated_at"])
         sync_dataset_joins(app, json.loads(version.graph))
+        from apps.triggers.services import on_publish
+
+        on_publish(app, version)
     return version
 
 
@@ -168,8 +175,90 @@ def detail(workflow: Workflow) -> dict:
         "created_at": epoch(workflow.created_at),
         "updated_by": account_brief(workflow.updated_by) if workflow.updated_by else None,
         "updated_at": epoch(workflow.updated_at),
-        "tool_published": False,
+        "tool_published": _tool_published(workflow),
         "environment_variables": wvars.masked_environment(workflow),
         "conversation_variables": conversation if isinstance(conversation, list) else [],
         "rag_pipeline_variables": _json(workflow.rag_pipeline_variables, []) or [],
     }
+
+
+def _tool_published(workflow: Workflow) -> bool:
+    """Whether the app is offered as a workflow tool (published versions only)."""
+    if workflow.version == "draft":
+        return False
+    from apps.tools.models import WorkflowToolProvider
+
+    return WorkflowToolProvider.objects.filter(app_id=workflow.app_id).exists()
+
+
+SELECTOR_KEYS = ("value_selector", "variable_selector")
+TEMPLATE_REF = re.compile(r"\{\{#([a-zA-Z0-9_]+)\.[a-zA-Z0-9_.]+#\}\}")
+MERGING_TYPES = ("variable-aggregator", "variable-assigner")
+
+
+def _references(data, nodes: set) -> list[str]:
+    """Node ids a node's data reads from (selectors and {{#node.var#}} templates), in order."""
+    out: list[str] = []
+
+    def walk(value, key=None):
+        if isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, k)
+        elif isinstance(value, list):
+            if key in SELECTOR_KEYS and value and isinstance(value[0], str):
+                out.append(value[0])
+            else:
+                for item in value:
+                    walk(item)
+        elif isinstance(value, str):
+            out.extend(TEMPLATE_REF.findall(value))
+
+    walk(data)
+    return [r for r in dict.fromkeys(out) if r in nodes]
+
+
+def skipped_branch_warning(graph: dict) -> str | None:
+    """Publishing warns about references to nodes a branch may skip: a node read by another node it does
+    not always run before (ye: "end" reading the three outputs of a human-input node's branches)."""
+    nodes = {n["id"]: n for n in graph.get("nodes") or [] if not (n.get("parentId") or (n.get("data") or {}).get("isInIteration")
+                                                                   or (n.get("data") or {}).get("isInLoop"))}
+    roots = [i for i, n in nodes.items() if (n.get("data") or {}).get("type") in ("start", "trigger-webhook", "trigger-schedule",
+                                                                                  "trigger-plugin")]
+    if not roots:
+        return None
+    preds: dict[str, set] = {i: set() for i in nodes}
+    succs: dict[str, list] = {i: [] for i in nodes}
+    for edge in graph.get("edges") or []:
+        if edge.get("source") in nodes and edge.get("target") in nodes:
+            preds[edge["target"]].add(edge["source"])
+            succs[edge["source"]].append(edge["target"])
+    reachable, todo = set(roots), list(roots)
+    while todo:
+        for nxt in succs[todo.pop()]:
+            if nxt not in reachable:
+                reachable.add(nxt)
+                todo.append(nxt)
+    dom = {i: ({i} if i in roots else set(reachable)) for i in reachable}
+    changed = True
+    while changed:
+        changed = False
+        for i in reachable:
+            if i in roots:
+                continue
+            incoming = [dom[p] for p in preds[i] if p in reachable]
+            new = ({i} | set.intersection(*incoming)) if incoming else {i}
+            if new != dom[i]:
+                dom[i], changed = new, True
+    pairs = []
+    for node_id, node in nodes.items():
+        data = node.get("data") or {}
+        if node_id not in reachable or data.get("type") in MERGING_TYPES:
+            continue
+        for ref in _references(data, set(nodes)):
+            if ref != node_id and ref in reachable and ref not in dom[node_id]:
+                pairs.append(f'"{data.get("title") or node_id}" ← "{(nodes[ref].get("data") or {}).get("title") or ref}"')
+    if not pairs:
+        return None
+    pairs.reverse()
+    return (f"{len(pairs)} variable references may read a skipped branch output. Use a Variable Aggregator or a default value — "
+            + "; ".join(pairs) + ".")

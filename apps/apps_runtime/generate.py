@@ -501,38 +501,17 @@ class Run:
         yield self.end_event()
 
     def _agent(self, llm):
-        """An agent app without tools: one function-call round answered at once."""
-        self.thought = MessageAgentThought.objects.create(
-            message_id=self.message.id, position=1, thought="", tool="", tool_input="", observation="", tool_labels_str="{}",
-            tool_meta_str="{}", message_files="[]", created_by_role=self.spec.caller.role, created_by=self.spec.caller.user_id,
-            currency="USD", latency=0)
-        yield self.thought_event()
+        """An agent app: function calling over its tools (apps.agents.chat_runner)."""
+        from apps.agents.chat_runner import FunctionCallAgent
+
         try:
-            result = llm.invoke_llm(prompt_messages=self.prompt, model_parameters=llm.parameters, tools=None, stop=llm.stop, stream=False)
-        except Exception as exc:  # noqa: BLE001 - surfaced as an error event
+            agent = FunctionCallAgent(self, llm)
+        except Exception as exc:  # noqa: BLE001 - a tool that cannot be found ends the answer like a model error
             self.status, self.error = "error", str(exc)
             self._finish()
             yield {"event": "error", **self.base(), "status": 400, "code": "completion_request_error", "message": str(exc)}
             return
-        content = result.message.content if result.message else ""
-        text = content if isinstance(content, str) else "".join(getattr(p, "data", "") for p in content or [])
-        self.usage = result.usage
-        self.answer_parts = [text]
-        yield {"event": "agent_message", **self.base(), "answer": text}
-        thought = self.thought
-        thought.thought = text
-        thought.answer = text
-        thought.message = json.dumps([m.model_dump(mode="json") for m in self.prompt], ensure_ascii=False)
-        usage = result.usage
-        if usage is not None:
-            thought.message_token, thought.answer_token, thought.tokens = usage.prompt_tokens, usage.completion_tokens, usage.total_tokens
-            thought.message_unit_price, thought.answer_unit_price = usage.prompt_unit_price, usage.completion_unit_price
-            thought.message_price_unit, thought.answer_price_unit = usage.prompt_price_unit, usage.completion_price_unit
-            thought.total_price, thought.latency = usage.total_price, usage.latency
-        thought.save()
-        yield self.thought_event()
-        self._finish()
-        yield self.end_event()
+        yield from agent.events()
 
     def thought_event(self) -> dict:
         thought = self.thought
@@ -540,7 +519,8 @@ class Run:
         base = self.base()
         return {"event": "agent_thought", "conversation_id": base.get("conversation_id"), "message_id": base["message_id"],
                 "created_at": base["created_at"], "task_id": self.task_id, "id": str(thought.id), "position": thought.position,
-                "thought": thought.thought or "", "observation": thought.observation or "", "tool": thought.tool or "", "tool_labels": {},
+                "thought": thought.thought or "", "observation": thought.observation or "", "tool": thought.tool or "",
+                "tool_labels": json.loads(thought.tool_labels_str or "{}"),
                 "tool_input": thought.tool_input or "", "message_files": []}
 
     # ------------------------------------------------------------ persistence

@@ -6,7 +6,8 @@ optional .<language>.txt variant). Sending runs in Celery tasks (apps.accounts.t
 import logging
 import smtplib
 import ssl
-from email.message import EmailMessage
+from email.message import EmailMessage, Message
+from email.mime.text import MIMEText
 
 import httpx
 from django.conf import settings
@@ -30,16 +31,21 @@ def render(template: str, language: str | None, context: dict) -> tuple[str, str
     return subject.strip(), body.lstrip("\n")
 
 
-def send(to: str, subject: str, body: str):
+def send(to: str, subject: str, body: str, html: str | None = None):
+    """Send one message: plain text, or HTML only when `html` is given (human-input form mail)."""
     if not is_configured():
         logger.warning("mail is not configured (MAIL_TYPE unset); not sending '%s' to %s", subject, to)
         return
     sender = settings.MAIL_DEFAULT_SEND_FROM or ""
     if settings.MAIL_TYPE == "smtp":
         host, port = settings.SMTP_SERVER or "", settings.SMTP_PORT or 465
-        message = EmailMessage()
+        message: Message
+        if html is not None:  # an HTML part as given (EmailMessage would end it with a newline)
+            message = MIMEText(html, "html", "utf-8")
+        else:
+            message = EmailMessage()
+            message.set_content(body)
         message["From"], message["To"], message["Subject"] = sender, to, subject
-        message.set_content(body)
         if settings.SMTP_USE_TLS and not settings.SMTP_OPPORTUNISTIC_TLS:
             server: smtplib.SMTP = smtplib.SMTP_SSL(
                 host,
@@ -61,7 +67,7 @@ def send(to: str, subject: str, body: str):
         resp = httpx.post(
             url,
             headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
-            json={"from": sender, "to": [to], "subject": subject, "text": body},
+            json={"from": sender, "to": [to], "subject": subject, **({"html": html} if html is not None else {"text": body})},
             timeout=10,
         )
         resp.raise_for_status()
@@ -73,7 +79,7 @@ def send(to: str, subject: str, body: str):
                 "personalizations": [{"to": [{"email": to}]}],
                 "from": {"email": sender},
                 "subject": subject,
-                "content": [{"type": "text/plain", "value": body}],
+                "content": [{"type": "text/html", "value": html} if html is not None else {"type": "text/plain", "value": body}],
             },
             timeout=10,
         )

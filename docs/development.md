@@ -38,7 +38,7 @@ export HCC_ENV_FILE=local-dev.vars
 uv sync
 uv run python manage.py migrate
 uv run uvicorn config.asgi:application --port 8000
-uv run celery -A config worker -l info      # task gửi mail, xóa tài khoản, index tài liệu
+uv run celery -A config worker -l info -Q celery,workflow_team   # mail, xóa tài khoản, index tài liệu, lượt chạy trigger, chạy tiếp lượt tạm dừng
 ```
 
 Lần đầu, mở `POST /console/api/setup` để tạo chủ workspace (hoặc nạp dữ liệu từ Dify bằng `parity/bin/parity import-state`).
@@ -83,7 +83,8 @@ docker compose -f docker/compose.dev.yaml --profile full up -d sandbox ssrf_prox
 - Lượt trả lời có thể dừng bằng Redis (`generate_task_stopped:<task_id>`). Khi dừng, stream đóng lời gọi model và `message_end` mang usage bằng 0, như Dify.
 - Lượt chạy workflow dừng ngay khi thấy cờ dừng (`workflow_stop:<task_id>`), không chờ graphon tắt các luồng con.
 - Giá trị lớn của workflow (đầu vào, đầu ra của node, biến nháp) bị cắt theo `WORKFLOW_VARIABLE_TRUNCATION_MAX_SIZE`, `WORKFLOW_VARIABLE_TRUNCATION_STRING_LENGTH`, `WORKFLOW_VARIABLE_TRUNCATION_ARRAY_LENGTH`. Bản đầy đủ lưu thành file, tải qua `full_content` (`apps/workflows/truncation.py`). Biến dài hơn `MAX_VARIABLE_SIZE` bị từ chối.
-- Hội thoại bị xóa qua API chỉ được đánh dấu. Lịch beat `conversation_cleanup_sweeper` (`ENABLE_CONVERSATION_CLEANUP_TASK`, mỗi `CONVERSATION_CLEANUP_TASK_INTERVAL` phút) xóa hẳn chúng cùng tin nhắn.
+- Xóa hội thoại (Service API, web app, console) đánh dấu ngay rồi giao task `delete_conversation_related_data` xóa hẳn cùng tin nhắn. Console chỉ xóa hội thoại của chính tài khoản (debugger). Lịch beat `conversation_cleanup_sweeper` (`ENABLE_CONVERSATION_CLEANUP_TASK`, mỗi `CONVERSATION_CLEANUP_TASK_INTERVAL` phút) dọn các hội thoại đã đánh dấu mà task chưa xóa.
+- Lần dùng API key được ghi vào hash Redis `api_token_last_used`; `last_used_at` chỉ có sau lịch beat `batch_update_api_token_last_used` (mỗi `API_TOKEN_LAST_USED_UPDATE_INTERVAL` phút), như Dify.
 - Không có model mặc định cho workspace thì không đặt tên hội thoại bằng model: tên là câu hỏi, cắt như Dify (Service API 50 ký tự, debugger và web app 20 ký tự).
 - Số lượt trả lời chạy cùng lúc của một app (`apps/apps_runtime/ratelimit.py`): `max_active_requests` của app, nếu không có thì `APP_DEFAULT_ACTIVE_REQUESTS`; `APP_MAX_ACTIVE_REQUESTS` khác 0 thì chặn trên. Mỗi lượt giữ một chỗ trong hash Redis `app_active_requests:<app_id>` từ trước khi tạo hội thoại tới khi kết thúc. App đầy thì trả 400 `invalid_param`.
 - Kiểm duyệt đầu ra khi stream: gom chữ tới `MODERATION_BUFFER_SIZE` ký tự rồi kiểm tra và gửi một sự kiện `message`. Trúng từ khóa thì gửi `message_replace` với câu thay thế. Nếu trúng trước khi hết câu trả lời thì kết thúc như lệnh dừng, nhưng vẫn đọc hết stream của model. Chế độ blocking kiểm tra từng đoạn `MODERATION_NON_STREAM_SEGMENT_SIZE` ký tự.
@@ -91,6 +92,15 @@ docker compose -f docker/compose.dev.yaml --profile full up -d sandbox ssrf_prox
 - Client stream ngắt kết nối: lượt trả lời của app cơ bản dừng tại đó và tin nhắn giữ nguyên như lúc tạo (câu trả lời rỗng, 0 token), như Dify. Lượt chạy workflow vẫn chạy hết (`core.http.live_stream`, tham số `on_gone`).
 - Node của graphon chạy trong các thread worker. `ConnectionLayer` (`apps/workflows/runner.py`) trả kết nối database của thread về pool sau mỗi node, nếu không pool (`SQLALCHEMY_POOL_SIZE` + `SQLALCHEMY_MAX_OVERFLOW`) sẽ cạn sau vài chục lượt chạy.
 - Node knowledge-retrieval của workflow gộp child chunk về segment cha như hit testing (`apps.retrieval.search.by_segment`): dataset parent-child trả segment cha, điểm là điểm cao nhất của các con.
+
+### Tool, MCP, agent, trigger, human input
+
+- Tool dựng sẵn (`apps/tools/builtin.py`: time, code, webscraper, audio) là bản của HCC-BE, nhãn và mô tả tự viết. Tool plugin chạy qua daemon; tool `api` từ OpenAPI (`apps/tools/openapi.py`), tool workflow và tool MCP (`apps/tools/mcp_client.py`: streamable HTTP và HTTP+SSE, OAuth có PKCE và đăng ký client động). File tool sinh ra mở qua `/files/tools/<id>.<ext>` có chữ ký.
+- MCP server của app: `/mcp/server/<code>/mcp` (`apps/mcp`).
+- App agent-chat chạy function calling qua daemon (`apps/agents/chat_runner.py`); log ở `/console/api/apps/<id>/agent/logs`. Node `agent` của workflow gọi chiến lược của plugin (`dispatch/agent_strategy/invoke`); plugin gọi lại model và tool qua inner API.
+- Trigger (`apps/triggers`): webhook `/triggers/webhook/<id>` (chạy nền ở hàng `workflow_team`, ghi `workflow_trigger_logs`), webhook debug khi draft đang nghe, lịch chạy qua beat `poll_workflow_schedules`. Trigger plugin chưa có: các route của nó trả như Dify khi không có plugin nào.
+- Human input (`apps/human_input`, `apps/workflows/human_input.py`): lượt chạy tới node human-input thì tạo form, gửi mail (task `dispatch_human_input_email_task`) và tạm dừng; trạng thái engine lưu trong storage (`workflow_pauses`). Trả lời form (console, web app, Service API theo token) giao task `resume_app_execution` chạy tiếp từ trạng thái đó; beat `human_input_form_timeout.check_and_resume` cho form quá hạn đi nhánh `__timeout`. Kênh email và IM của human input v2 bản Community chưa có, như Dify.
+- Mail của human input là HTML (`core.mail.send(html=...)`), link form là `<APP_WEB_URL>/form/<token>`.
 
 ## Kiểm tra
 

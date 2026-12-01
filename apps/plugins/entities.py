@@ -183,11 +183,16 @@ def category(src: dict) -> str:
     return "extension"
 
 
-def tool_provider(src: dict | None, plugin_id: str | None) -> dict | None:
-    """The `tool` part of a declaration: the provider without its tool list, tagged with the plugin."""
+def tool_provider(src: dict | None, plugin_id: str | None, items: str = "tools") -> dict | None:
+    """The `tool` (or `agent_strategy`) part of a declaration: the provider without its item list, tagged
+    with the plugin (an agent strategy provider with null: yc upload)."""
     if src is None:
         return None
-    return {**{k: v for k, v in src.items() if k != "tools"}, "plugin_id": plugin_id}
+    out = {**{k: v for k, v in src.items() if k != items}, "plugin_id": plugin_id}
+    identity = out.get("identity")
+    if isinstance(identity, dict):
+        out["identity"] = {**identity, **{k: i18n4(identity[k]) for k in ("label", "description") if isinstance(identity.get(k), dict)}}
+    return out
 
 
 def declaration(src: dict | None, plugin_id: str | None = None) -> dict | None:
@@ -212,7 +217,7 @@ def declaration(src: dict | None, plugin_id: str | None = None) -> dict | None:
         "tool": tool_provider(src.get("tool"), plugin_id),
         "model": model_provider(src.get("model")),
         "endpoint": src.get("endpoint"),
-        "agent_strategy": src.get("agent_strategy"),
+        "agent_strategy": tool_provider(src.get("agent_strategy"), None, "strategies"),
         "datasource": src.get("datasource"),
         "trigger": src.get("trigger"),
         "meta": {"version": meta.get("version"), "minimum_dify_version": meta.get("minimum_dify_version")},

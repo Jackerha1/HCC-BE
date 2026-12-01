@@ -187,6 +187,8 @@ def chat_messages(request, ctx: AppContext):
     user = end_user(app, payload.user)
     if app.mode == "advanced-chat":
         return _chatflow(request, app, user, payload)
+    if app.mode == "agent-chat" and payload.response_mode != "streaming":
+        raise ApiError(400, "invalid_param", "Agent Chat App does not support blocking mode")
     run = gen.Run(gen.Spec(app=app, config=run_config(app), caller=gen.Caller("service-api", end_user=user), query=payload.query,
                            inputs=payload.inputs, files=payload.files or [], conversation_id=payload.conversation_id or None,
                            auto_generate_name=payload.auto_generate_name))
@@ -320,9 +322,9 @@ def conversation_delete(request, ctx: AppContext, conversation_id):
     require_chat(ctx.app)
     user = end_user(ctx.app, (json_body(request) or {}).get("user"))
     conversation = find_conversation(ctx.app, user, conversation_id)
-    conversation.is_deleted = True
-    conversation.updated_at = utcnow_seconds()
-    conversation.save(update_fields=["is_deleted", "updated_at"])
+    from apps.applications.tasks import delete_conversation
+
+    delete_conversation(conversation)
     return no_content()
 
 

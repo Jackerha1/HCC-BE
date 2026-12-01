@@ -191,3 +191,15 @@ def sse_text(event: dict) -> str:
     if event == {"event": "ping"}:
         return "event: ping\n\n"
     return "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
+
+
+def redirect_page(location: str, status: int = 302) -> HttpResponse:
+    """A redirect with the small HTML page Flask/Werkzeug sends with it (Dify's redirects carry it)."""
+    from html import escape
+
+    target = escape(location)
+    page = ("<!doctype html>\n<html lang=en>\n<title>Redirecting...</title>\n<h1>Redirecting...</h1>\n"
+            f"<p>You should be redirected automatically to the target URL: <a href=\"{target}\">{target}</a>. If not, click the link.\n")
+    resp = HttpResponse(page, status=status, content_type="text/html; charset=utf-8")
+    resp["Location"] = location
+    return resp

@@ -48,7 +48,7 @@ def passport(request):
     site, app = _site_app(request.headers.get("X-App-Code"))
     now = utcnow_seconds()
     session = str(uuid.uuid4())
-    user = EndUser.objects.create(tenant_id=app.tenant_id, app_id=app.id, type="browser", is_anonymous=True, session_id=session,
+    user = EndUser.objects.create(tenant_id=app.tenant_id, app_id=app.id, type="browser", is_anonymous=False, session_id=session,
                                   created_at=now, updated_at=now)
     payload = {"iss": str(app.id), "sub": "Web API Passport", "app_id": str(app.id), "app_code": site.code, "end_user_id": str(user.id),
                "exp": int(time.time()) + PASSPORT_TTL}
@@ -223,8 +223,9 @@ def conversations(request, ctx: WebContext):
 def conversation_delete(request, ctx: WebContext, c_id):
     service.require_chat(ctx.app)
     conversation = service.find_conversation(ctx.app, ctx.end_user, c_id)
-    conversation.is_deleted = True
-    conversation.save(update_fields=["is_deleted"])
+    from apps.applications.tasks import delete_conversation
+
+    delete_conversation(conversation)
     PinnedConversation.objects.filter(conversation_id=conversation.id).delete()
     return no_content()
 

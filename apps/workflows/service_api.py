@@ -83,6 +83,9 @@ def _run(request, ctx: AppContext, published):
     data = dict(final.get("data") or {})
     for key in ("created_by", "exceptions_count", "files"):
         data.pop(key, None)
+    if final.get("event") == "workflow_paused":  # a run waiting at a form (ye): the run so far, not finished
+        data.pop("workflow_run_id", None)
+        data.update(id=final.get("workflow_run_id"), workflow_id=str(published.id), error=None, finished_at=None)
     return ok({"task_id": final.get("task_id"), "workflow_run_id": final.get("workflow_run_id"), "data": data})
 
 

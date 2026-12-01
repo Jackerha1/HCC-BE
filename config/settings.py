@@ -322,6 +322,14 @@ TEMPLATE_TRANSFORM_MAX_LENGTH = env_int("TEMPLATE_TRANSFORM_MAX_LENGTH", 400000)
 WORKFLOW_MAX_EXECUTION_STEPS = env_int("WORKFLOW_MAX_EXECUTION_STEPS", 500)
 WORKFLOW_MAX_EXECUTION_TIME = env_int("WORKFLOW_MAX_EXECUTION_TIME", 3600)
 WORKFLOW_CALL_MAX_DEPTH = env_int("WORKFLOW_CALL_MAX_DEPTH", 5)
+TOOL_ICON_CACHE_MAX_AGE = env_int("TOOL_ICON_CACHE_MAX_AGE", 3600)
+WEBHOOK_REQUEST_BODY_MAX_SIZE = env_int("WEBHOOK_REQUEST_BODY_MAX_SIZE", 10485760)
+ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK = env_bool("ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK", True)
+WORKFLOW_SCHEDULE_POLLER_INTERVAL = env_int("WORKFLOW_SCHEDULE_POLLER_INTERVAL", 1)
+WORKFLOW_SCHEDULE_POLLER_BATCH_SIZE = env_int("WORKFLOW_SCHEDULE_POLLER_BATCH_SIZE", 100)
+WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK = env_int("WORKFLOW_SCHEDULE_MAX_DISPATCH_PER_TICK", 0)
+ENABLE_TRIGGER_PROVIDER_REFRESH_TASK = env_bool("ENABLE_TRIGGER_PROVIDER_REFRESH_TASK", True)
+TRIGGER_PROVIDER_REFRESH_INTERVAL = env_int("TRIGGER_PROVIDER_REFRESH_INTERVAL", 1)
 MAX_VARIABLE_SIZE = env_int("MAX_VARIABLE_SIZE", 204800)
 GRAPH_ENGINE_MAX_WORKERS = env_int("GRAPH_ENGINE_MAX_WORKERS", 10)
 WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS = env_int("WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS", 6)
@@ -665,6 +673,12 @@ def _apps_beat() -> dict:
     if ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK:
         entries["batch_update_api_token_last_used"] = {"task": "schedule.update_api_token_last_used_task.batch_update_api_token_last_used",
                                                        "schedule": timedelta(minutes=API_TOKEN_LAST_USED_UPDATE_INTERVAL)}
+    if ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK:
+        entries["workflow_schedule_task"] = {"task": "schedule.workflow_schedule_task.poll_workflow_schedules",
+                                             "schedule": timedelta(minutes=WORKFLOW_SCHEDULE_POLLER_INTERVAL)}
+    if ENABLE_TRIGGER_PROVIDER_REFRESH_TASK:
+        entries["trigger_provider_refresh"] = {"task": "schedule.trigger_provider_refresh_task.trigger_provider_refresh",
+                                               "schedule": timedelta(minutes=TRIGGER_PROVIDER_REFRESH_INTERVAL)}
     return entries
 
 
@@ -733,6 +747,11 @@ INSTALLED_APPS = [
     "apps.vdb",
     "apps.workflows",
     "apps.annotations",
+    "apps.tools",
+    "apps.mcp",
+    "apps.triggers",
+    "apps.human_input",
+    "apps.agents",
 ]
 MIDDLEWARE = [
     "core.middleware.ApiResponseMiddleware",

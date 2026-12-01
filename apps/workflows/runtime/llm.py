@@ -139,7 +139,12 @@ class PromptSerializer:
                 getattr(part, "data", "") for part in (content or []) if getattr(part, "type", None) == "text")
             files = [] if isinstance(content, str) or content is None else [
                 jsonable_encoder(part) for part in content if getattr(part, "type", None) != "text"]
-            out.append({"role": message.role.value if hasattr(message.role, "value") else str(message.role), "text": text, "files": files})
+            item = {"role": message.role.value if hasattr(message.role, "value") else str(message.role), "text": text, "files": files}
+            calls = getattr(message, "tool_calls", None)
+            if calls:  # an agent round's assistant message (yc: kept with the message as id, type, function)
+                item["tool_calls"] = [{"id": c.id, "type": c.type, "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                                      for c in calls]
+            out.append(item)
         return out
 
 

@@ -34,6 +34,7 @@ from graphon.engine.filter.builtin.response_stream.filter import ResponseStreamF
 from graphon.engine.filter.protocol import EngineEventFilterContext
 from graphon.engine.layer.base import Layer
 from graphon.engine.layer.builtin.execution_limits import ExecutionLimitsLayer
+from graphon.engine_events import agent as ae
 from graphon.engine_events import graph as ge
 from graphon.engine_events import iteration as ie
 from graphon.engine_events import loop as le
@@ -184,7 +185,10 @@ def validate_inputs(spec: RunSpec, graph: dict) -> dict:
     """Start-node inputs checked and converted (files become file values), as the run form sends them."""
     node = start_node(graph)
     if node is None:
-        return {}
+        from .runtime.triggers import trigger_root
+
+        # A trigger root takes what the trigger brought (webhook_body, webhook_data, ...) as it is.
+        return dict(spec.inputs or {}) if trigger_root(graph) else {}
     values: dict = {}
     for variable in (node.get("data") or {}).get("variables") or []:
         name, kind = variable.get("variable"), variable.get("type")
@@ -433,6 +437,10 @@ class RunStream:
         return self._container_types
 
     def node_started(self, event: ne.NodeRunStartedEvent) -> dict | None:
+        if getattr(self, "resume_snapshot", None):
+            kept = WorkflowNodeExecution.objects.filter(id=event.id, workflow_run_id=self.run_id).first()
+            if kept is not None:
+                return self._node_restarted(event, kept)
         self.index += 1
         row = WorkflowNodeExecution(
             id=event.id, tenant_id=self.spec.tenant_id, app_id=self.spec.app.id, workflow_id=self.spec.workflow.id,
@@ -450,15 +458,31 @@ class RunStream:
             return None
         extras = dict(event.extras or {})
         if event.node_type == "tool":
+            from apps.tools.runtime import node_extras
+
             node = next((n for n in self.graph.get("nodes", []) if n["id"] == event.node_id), None)
-            data = (node or {}).get("data") or {}
-            if data.get("provider_type") == "builtin":
-                base = (settings.CONSOLE_API_URL or "").rstrip("/")
-                extras = {"icon": f"{base}/console/api/workspaces/current/tool-provider/builtin/{data.get('provider_id')}/icon"}
+            cache = self.services.extras.setdefault("tool_targets", {}) if getattr(self, "services", None) else None
+            extras = node_extras(self.spec.tenant_id, (node or {}).get("data") or {}, cache, (settings.CONSOLE_API_URL or "").rstrip("/"))
+        strategy = None
+        if event.node_type == "agent":
+            from .runtime.agent import strategy_display
+
+            node = next((n for n in self.graph.get("nodes", []) if n["id"] == event.node_id), None)
+            cache = self.services.extras.setdefault("agent_targets", {}) if getattr(self, "services", None) else None
+            strategy = strategy_display(self.spec.tenant_id, (node or {}).get("data") or {}, cache)
         return self.envelope("node_started", {
             "id": event.id, "node_id": event.node_id, "node_type": event.node_type, "title": event.node_title, "index": self.index,
             "predecessor_node_id": None, "inputs": None, "inputs_truncated": False, "created_at": epoch(row.created_at), "extras": extras,
-            "iteration_id": it, "loop_id": lp, "agent_strategy": None})
+            "iteration_id": it, "loop_id": lp, "agent_strategy": strategy})
+
+    def _node_restarted(self, event, row) -> dict | None:
+        """The node a run paused at, run again after the pause: its row goes on (index kept, one more step)."""
+        self.execs[event.id] = _Exec(row, row.index, time.perf_counter() - (utcnow() - row.created_at).total_seconds(), event.node_type)
+        if not getattr(event, "container_id", ""):
+            self.steps += 1
+        row.status = "running"
+        row.save(update_fields=["status"])
+        return None
 
     def node_result(self, event, status: str, error: str | None = None, retry: bool = False) -> dict | None:
         info = self.execs.get(event.id)
@@ -567,11 +591,19 @@ class RunStream:
 
     # ------------------------------------------------------------ main loop
     def _engine(self, start_inputs: dict) -> Engine:
-        start = start_node(self.graph)
+        from .runtime.triggers import trigger_root
+
+        start = start_node(self.graph) or trigger_root(self.graph)
         root = self.spec.root_node_id or (start["id"] if start else None)
-        pool = build_pool(self.spec, self.run_id, start_inputs, start["id"] if start else None)
+        snapshot = getattr(self, "resume_snapshot", None)
+        if snapshot:  # a paused run going on: the engine state as it was kept at the pause
+            runtime_state = RuntimeState.from_snapshot(snapshot)
+            pool = runtime_state.variable_pool
+        else:
+            pool = build_pool(self.spec, self.run_id, start_inputs, start["id"] if start else None)
+            runtime_state = RuntimeState(variable_pool=pool, start_at=time.time(), workflow_id=str(self.spec.workflow.id))
         self.pool = pool
-        runtime_state = RuntimeState(variable_pool=pool, start_at=time.time(), workflow_id=str(self.spec.workflow.id))
+        self.runtime_state = runtime_state
         init_params = InitParams(workflow_id=str(self.spec.workflow.id), graph_config=self.graph,
                                  run_context={"tenant_id": self.spec.tenant_id, "app_id": str(self.spec.app.id),
                                               "user_id": self.spec.user_ref, "invoke_from": self.spec.invoke_from},
@@ -581,11 +613,14 @@ class RunStream:
         from .human_input import HitlCallback
 
         services.hitl = HitlCallback(self.spec, self)
+        self.services = services
         factory = NodeFactory(graph_config=self.graph, init_params=init_params, runtime_state=runtime_state, services=services)
         # A container run on its own is rooted at the iteration or loop node, which is no root type.
         graph = Graph.init(
             graph_config=self.graph, node_factory=factory, root_node_id=root or "", skip_validation=bool(self.spec.single_container)
         )
+        if snapshot:
+            runtime_state.attach_graph(graph)
         engine = Engine(graph=graph, runtime_state=runtime_state, command_channel=RedisChannel(kv.client(), channel_key(self.task_id)),
                         workers=settings.GRAPH_ENGINE_MAX_WORKERS, file_runtime=wfiles.FileRuntime())
         engine.add_layer(
@@ -647,6 +682,19 @@ class RunStream:
         if graph_inputs_error:
             yield from self._fail(graph_inputs_error)
             return
+        yield from self._drive(start_inputs)
+
+    def resume_events(self, run: WorkflowRun, snapshot: str) -> Iterator[dict]:
+        """Go on with a paused run from its kept engine state (a form was answered or timed out)."""
+        self.run_id, self.run, self.resume_snapshot = str(run.id), run, snapshot
+        self.steps, self.total_tokens = run.total_steps or 0, run.total_tokens or 0
+        self.started = time.perf_counter() - float(run.elapsed_time or 0)
+        self.index = WorkflowNodeExecution.objects.filter(workflow_run_id=run.id).count()
+        run.status = "running"
+        run.save(update_fields=["status"])
+        yield from self._drive({})
+
+    def _drive(self, start_inputs: dict) -> Iterator[dict]:
         try:
             engine = self._engine(start_inputs)
         except Exception as exc:  # noqa: BLE001 - a graph that cannot be built fails the run
@@ -708,6 +756,9 @@ class RunStream:
                     else:
                         yield payload
         if self.status == "paused":
+            from .human_input import keep_pause
+
+            keep_pause(self)
             return
         self._finish_run()
         if self.spec.chat is not None:
@@ -747,7 +798,14 @@ class RunStream:
                               le.NodeRunLoopSucceededEvent, le.NodeRunLoopFailedEvent)):
             return self.container_event(event)
         if isinstance(event, ne.NodeRunPauseRequestedEvent):
-            return None
+            from .human_input import required
+
+            return required(self, event)
+        if isinstance(event, ae.NodeRunAgentLogEvent):
+            return self.envelope("agent_log", {
+                "node_execution_id": event.node_execution_id, "id": event.message_id, "label": event.label, "parent_id": event.parent_id,
+                "error": event.error, "status": event.status, "data": dict(event.data), "metadata": dict(event.metadata),
+                "node_id": event.node_id})
         if isinstance(event, ge.GraphRunSucceededEvent):
             self.status, self.outputs = "succeeded", dict(event.outputs or {})
             self.files = output_files(self.outputs)
