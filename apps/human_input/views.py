@@ -6,6 +6,10 @@ Measured on Dify 1.20.0 (flow ye-human-input):
   answering twice answers 412 human_input_form_submitted, a timed-out form 412 human_input_form_expired
 - version 2: the web app form needs the visitor's passport (the run's initiator), the Service API reads
   it in the version-1 shape, the console and the public routes do not open it; answering twice 409
+- the Service API (flow yg) reads and answers the forms of its key's app: version 2, and version 1 behind
+  the web app recipient's token of a published run; answering needs `user` (400), `inputs` (422), a known
+  action (400 invalid_form_data), any end user may answer, twice answers 412; the public route answers
+  404 to every token (GET: the form is unavailable, POST: email verification)
 - an upload token answers its expiry (the form's); uploading needs one (401 upload_token_required)
 - pause-details: when the run paused and at which forms; nothing once it went on
 """
@@ -61,17 +65,44 @@ def _resume_later(run_id):
         resume_app_execution.delay(str(run_id))
 
 
-def _submit_v1(form: HumanInputForm, recipient, payload: SubmitPayload, account_id=None):
+def _submit_v1(form: HumanInputForm, recipient, payload: SubmitPayload, account_id=None, end_user_id=None):
     if form.status == "submitted":
         raise ApiError(412, "human_input_form_submitted", f"This form has already been submitted by another user, form_id={form.id}")
     if _expired(form):
         raise ApiError(412, "human_input_form_expired", f"This form has expired, form_id={form.id}")
     actions = {a.get("id") for a in _definition(form).get("user_actions") or []}
     if payload.action not in actions:
-        raise ApiError(400, "invalid_param", f"Invalid action: {payload.action}")
+        raise ApiError(400, "invalid_form_data", f"Invalid action: {payload.action}")  # flow yg
     now = utcnow()
     form.status, form.selected_action_id, form.submitted_data = "submitted", payload.action, json.dumps(payload.inputs, ensure_ascii=False)
     form.submitted_at, form.completed_by_recipient_id, form.submission_user_id, form.updated_at = now, recipient.id, account_id, now
+    if end_user_id is not None:
+        form.submission_end_user_id = end_user_id
+    form.save()
+    _resume_later(form.workflow_run_id)
+
+
+def _submit_v2(form, delivery, recipient, payload) -> None:
+    """A version-2 answer through the Service API (flow yg): the same checks and codes as version 1, the
+    submitter recorded as the token's recipient and delivery."""
+    if form.status == "submitted":
+        raise ApiError(412, "human_input_form_submitted", f"This form has already been submitted by another user, form_id={form.id}")
+    if _expired(form):
+        raise ApiError(412, "human_input_form_expired", f"This form has expired, form_id={form.id}")
+    resolved = json.loads(form.resolved_form or "{}")
+    if payload.action not in {a.get("id") for a in resolved.get("actions") or []}:
+        raise ApiError(400, "invalid_form_data", "Unknown form action")
+    _store_v2_answer(form, delivery, recipient, payload)
+
+
+def _store_v2_answer(form, delivery, recipient, payload) -> None:
+    now = utcnow()
+    form.status, form.selected_action_id = "submitted", payload.action
+    form.raw_submission_inputs = json.dumps(payload.inputs, ensure_ascii=False)
+    form.normalized_submission_data = json.dumps({k: {"value": v, "value_type": forms.build_segment(v).value_type.value}
+                                                  for k, v in payload.inputs.items()}, ensure_ascii=False)
+    form.submitted_at, form.updated_at = now, now
+    form.submitted_by_recipient_id, form.submitted_by_delivery_id = recipient.id if recipient else None, delivery.id
     form.save()
     _resume_later(form.workflow_run_id)
 
@@ -138,15 +169,44 @@ def form_files(request):
     raise ApiError(400, "invalid_param", "No file uploaded.")
 
 
+class ServiceSubmitPayload(BaseModel):
+    inputs: dict
+    action: str
+    user: str | None = None
+
+
 @app_api
 def service_form(request, ctx: AppContext, token):
-    """GET /v1/form/human_input/<token>: version-2 forms in the version-1 shape; version-1 forms are not found."""
-    form, _ = _v2_form(token)
-    if form is None:
+    """/v1/form/human_input/<token> (flows ye, yg): a form of the key's app, a version-2 form (read in the
+    version-1 shape) or a version-1 form behind its web app recipient's token; version-1 tokens of the
+    console, backstage or mail are not found. Answering needs `user` (any end user of the app may answer)."""
+    from apps.service_api.auth import end_user
+
+    payload = None
+    if request.method == "POST":
+        payload = validate(ServiceSubmitPayload, json_body(request) or {})
+        if not payload.user:
+            raise ApiError(400, "invalid_param", "Arg user must be provided.")
+    v2, delivery = _v2_form(token)
+    if v2 is not None and str(v2.app_id) == str(ctx.app.id):
+        if payload is not None:
+            _submit_v2(v2, delivery, V2Recipient.objects.filter(id=delivery.recipient_id).first(), payload)
+            return ok({})
+        resolved = json.loads(v2.resolved_form or "{}")
+        return ok({"expiration_time": epoch(v2.expiration_time), "form_content": resolved.get("legacy_form_content") or "",
+                   "inputs": _v2_inputs(resolved), "resolved_default_values": {}, "user_actions": resolved.get("actions") or []})
+    recipient = _recipient(token)
+    form = _form_of(recipient) if recipient is not None and recipient.recipient_type == "standalone_web_app" else None
+    if form is None or str(form.app_id) != str(ctx.app.id):
         raise ApiError(404, "not_found", "Form not found")
-    resolved = json.loads(form.resolved_form or "{}")
-    return ok({"expiration_time": epoch(form.expiration_time), "form_content": resolved.get("legacy_form_content") or "",
-               "inputs": _v2_inputs(resolved), "resolved_default_values": {}, "user_actions": resolved.get("actions") or []})
+    if payload is not None:
+        _submit_v1(form, recipient, SubmitPayload(inputs=payload.inputs, action=payload.action),
+                   end_user_id=end_user(ctx.app, payload.user).id)
+        return ok({})
+    definition = _definition(form)
+    return ok({"expiration_time": epoch(form.expiration_time), "form_content": form.rendered_content,
+               "inputs": definition.get("inputs") or [], "resolved_default_values": {},
+               "user_actions": definition.get("user_actions") or []})
 
 
 # ---------------------------------------------------------------------------- version 2
@@ -198,15 +258,7 @@ def _v2_answer(request, form, delivery, recipient):
             raise ApiError(409, "already_submitted", NOT_ACCEPTED)
         if payload.action not in {a.get("id") for a in resolved.get("actions") or []}:
             raise ApiError(400, "invalid_param", NOT_ACCEPTED)
-        now = utcnow()
-        form.status, form.selected_action_id = "submitted", payload.action
-        form.raw_submission_inputs = json.dumps(payload.inputs, ensure_ascii=False)
-        form.normalized_submission_data = json.dumps({k: {"value": v, "value_type": forms.build_segment(v).value_type.value}
-                                                      for k, v in payload.inputs.items()}, ensure_ascii=False)
-        form.submitted_at, form.updated_at = now, now
-        form.submitted_by_recipient_id, form.submitted_by_delivery_id = recipient.id, delivery.id
-        form.save()
-        _resume_later(form.workflow_run_id)
+        _store_v2_answer(form, delivery, recipient, payload)
         return ok({})
     return ok({"expiration_time": epoch(form.expiration_time),
                "resolved_form": {**{k: v for k, v in resolved.items() if k != "parts"}, "parts": _v2_parts(resolved)}})

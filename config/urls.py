@@ -554,7 +554,7 @@ console += [
 ]
 
 service += [
-    ("v1/form/human_input/<str:token>", m(GET=hi.service_form)),
+    ("v1/form/human_input/<str:token>", m(GET=hi.service_form, POST=hi.service_form)),
     ("v1/", m(GET=svc.root)),
     ("v1/info", m(GET=svc.info)),
     ("v1/parameters", m(GET=svc.parameters)),
@@ -623,7 +623,7 @@ webapp = [
     ("form/human_input/<str:token>", m(GET=hi.web_form, POST=hi.web_form)),
     ("form/human_input/<str:token>/upload-token", m(POST=hi.web_upload_token)),
     ("human-input-forms/files", m(POST=hi.form_files)),
-    ("form/human-input/v2/public/<str:token>", m(GET=hi.v2_public)),
+    ("form/human-input/v2/public/<str:token>", m(GET=hi.v2_public, POST=hi.v2_access_request)),
     ("form/human-input/v2/public/<str:token>/access-request", m(POST=hi.v2_access_request)),
     ("form/human-input/v2/public/<str:token>/upload-token", m(POST=hi.v2_public)),
     ("form/human-input/v2/<str:token>", m(GET=hi.v2_web_form, POST=hi.v2_web_form)),

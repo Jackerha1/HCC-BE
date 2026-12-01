@@ -94,8 +94,9 @@ def _defaults(data: dict, pool) -> dict:
 # ---------------------------------------------------------------------------- version 1
 
 
-def create_v1(*, tenant_id, app_id, run_id, execution_id: str, data: dict, pool, account_id) -> dict:
-    """Write the form, its deliveries and recipients; returns the event fields and the mail to send."""
+def create_v1(*, tenant_id, app_id, run_id, execution_id: str, data: dict, pool, account_id, debugger: bool = True) -> dict:
+    """Write the form, its deliveries and recipients; returns the event fields and the mail to send. A
+    debugger run hands out the console recipient's token; a published run its web app recipient's."""
     now = utcnow()
     expiration = expires(data, now)
     rendered = render(data.get("form_content") or "", pool)
@@ -107,11 +108,13 @@ def create_v1(*, tenant_id, app_id, run_id, execution_id: str, data: dict, pool,
         form_definition=json.dumps(definition, ensure_ascii=False), rendered_content=rendered, status="waiting", expiration_time=expiration,
         created_at=now, updated_at=now)
     mails = []
-    channels = []
+    # the channels a form is answered through, in the node's order: a published run's web app delivery
+    # shows as "console" (flow yg); a debugger run lists its mail only (flow ye)
+    channels = [{"webapp": "console", "email": "email"}[m["type"]] for m in data.get("delivery_methods") or []
+                if m.get("enabled", True) and m.get("type") in (("email",) if debugger else ("webapp", "email"))]
     for method in data.get("delivery_methods") or []:
         if not method.get("enabled", True) or method.get("type") != "email":
             continue
-        channels.append("email")
         config = dict(method.get("config") or {})
         recipients = dict(config.get("recipients") or {})
         config["recipients"] = {"include_bound_group": bool(recipients.get("whole_workspace")), "items": recipients.get("items") or []}
@@ -126,8 +129,24 @@ def create_v1(*, tenant_id, app_id, run_id, execution_id: str, data: dict, pool,
                 id=uuid7(), form_id=form.id, delivery_id=delivery.id, recipient_type="email_external", access_token=token,
                 recipient_payload=json.dumps({"TYPE": "email_external", "email": item["email"]}), created_at=now, updated_at=now)
             mails.append({"to": item["email"], "subject": config.get("subject") or "", "body": config.get("body") or "", "token": token})
-    console_token = ""
-    for kind in ("console", "backstage"):
+    form_token = ""
+    if not debugger:
+        # a published run (flow yg): each web app delivery of the node gets a standalone web app recipient,
+        # whose token the run hands out
+        for method in data.get("delivery_methods") or []:
+            if not method.get("enabled", True) or method.get("type") != "webapp":
+                continue
+            delivery = HumanInputFormDelivery.objects.create(
+                id=uuid7(), form_id=form.id, delivery_method_type="webapp", delivery_config_id=method.get("id"),
+                channel_payload=json.dumps({**method, "config": method.get("config") or {}}, ensure_ascii=False), created_at=now,
+                updated_at=now)
+            token = access_token()
+            HumanInputFormRecipient.objects.create(
+                id=uuid7(), form_id=form.id, delivery_id=delivery.id, recipient_type="standalone_web_app", access_token=token,
+                recipient_payload=json.dumps({"TYPE": "standalone_web_app"}), created_at=now, updated_at=now)
+            form_token = form_token or token
+    # the console (debugger runs only) and the backstage recipients, each behind an internal delivery
+    for kind in ("console", "backstage") if debugger else ("backstage",):
         delivery = HumanInputFormDelivery.objects.create(
             id=uuid7(), form_id=form.id, delivery_method_type="webapp", delivery_config_id=None,
             channel_payload=json.dumps({"internal": True, "type": "console"}), created_at=now, updated_at=now)
@@ -137,10 +156,10 @@ def create_v1(*, tenant_id, app_id, run_id, execution_id: str, data: dict, pool,
             recipient_payload=json.dumps({"TYPE": kind, "account_id": str(account_id) if account_id else None}), created_at=now,
             updated_at=now)
         if kind == "console":
-            console_token = token
+            form_token = token
     event = {"form_id": str(form.id), "node_id": form.node_id, "node_title": data.get("title") or "", "form_content": rendered,
              "inputs": data.get("inputs") or [], "actions": data.get("user_actions") or [], "display_in_ui": True,
-             "form_token": console_token, "resolved_default_values": {}, "expiration_time": epoch(expiration),
+             "form_token": form_token, "resolved_default_values": {}, "expiration_time": epoch(expiration),
              "approval_channels": channels, "form_version": "1"}
     return {"event": event, "mails": mails}
 

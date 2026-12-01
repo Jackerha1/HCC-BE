@@ -3,6 +3,7 @@
   tasks.mail_human_input_delivery_task.dispatch_human_input_form_delivery_task  deliver a form (its mail)
   resume_app_execution                                                       go on with a paused run
   human_input_form_timeout.check_and_resume                                  (beat) time out late forms and go on
+  human_input_v2_form_timeout.handle                                         the late version-2 forms of one run
 
 Measured on Dify 1.20.0 (flow ye-human-input): a form past its expiration_time turns "timeout" and its run
 goes on by the node's __timeout branch; a submitted or timed-out form cannot be answered again (412).
@@ -38,7 +39,8 @@ def dispatch_human_input_email_task(form_id: str, *args, **kwargs):
 
 
 @shared_task(name="tasks.mail_human_input_delivery_task.dispatch_human_input_form_delivery_task")
-def dispatch_human_input_form_delivery_task(form_id: str, *args, **kwargs):
+def dispatch_human_input_form_delivery_task(form_id: str, node_title: str | None = None, *args, **kwargs):
+    """A version-1 form of a published run (flow yg): its email recipients get the mail."""
     dispatch_human_input_email_task(form_id)
 
 
@@ -52,23 +54,57 @@ def resume_app_execution(workflow_run_id: str | None = None, *args, **kwargs):
 
 
 @shared_task(name="human_input_form_timeout.check_and_resume")
-def check_and_resume() -> int:
-    """Forms past their expiration (and version-2 forms past the global deadline) time out; their runs go on."""
+def check_and_resume(limit: int = 100) -> int:
+    """Version-1 forms past their expiration time out and their runs go on; each run with a version-2 form
+    past a deadline is handed to human_input_v2_form_timeout.handle (flow yg: one task per run)."""
     from django.db.models import Q
 
-    from apps.workflows.human_input import resume
     from apps.workflows.models import HumanInputForm as V2Form
 
     now = utcnow().replace(tzinfo=None)
     runs = []
-    for form in HumanInputForm.objects.filter(status="waiting", expiration_time__lt=now):
+    for form in HumanInputForm.objects.filter(status="waiting", expiration_time__lt=now)[:limit]:
         form.status, form.updated_at = "timeout", utcnow()
         form.save(update_fields=["status", "updated_at"])
         runs.append(form.workflow_run_id)
-    for v2 in V2Form.objects.filter(Q(expiration_time__lt=now) | Q(global_timeout_deadline__lt=now), status="waiting"):
-        v2.status, v2.updated_at = "timeout", utcnow()
-        v2.save(update_fields=["status", "updated_at"])
-        runs.append(v2.workflow_run_id)
-    for run_id in dict.fromkeys(r for r in runs if r):
-        resume(str(run_id))
-    return len(runs)
+    for paused in dict.fromkeys(r for r in runs if r):
+        resume_app_execution.delay(str(paused))
+    late = V2Form.objects.filter(Q(expiration_time__lt=now) | Q(global_timeout_deadline__lt=now), status="waiting",
+                                 workflow_run_id__isnull=False).order_by("created_at")[:limit]
+    handed = dict.fromkeys((str(f.tenant_id), str(f.app_id), str(f.workflow_run_id)) for f in late)
+    for tenant_id, app_id, run_id in handed:
+        handle_v2_timeout.delay(tenant_id, app_id, run_id)
+    return len(runs) + len(handed)
+
+
+GLOBAL_TIMEOUT_ERROR = "Human input global timeout"
+
+
+@shared_task(name="human_input_v2_form_timeout.handle")
+def handle_v2_timeout(tenant_id: str, app_id: str, workflow_run_id: str) -> None:
+    """The version-2 forms of one paused run past a deadline (flow yg). Past the node's deadline a form
+    turns "timeout" and the run goes on by the node's __timeout branch; past the global deadline the form
+    turns "expired" and the run stops (error "Human input global timeout"), its node left paused. A run
+    that no longer exists is left alone (its forms stay waiting)."""
+    from apps.workflows.models import HumanInputForm as V2Form
+    from apps.workflows.models import WorkflowRun
+
+    run = WorkflowRun.objects.filter(id=workflow_run_id, tenant_id=tenant_id, app_id=app_id).first()
+    if run is None or run.status != "paused":
+        return
+    now = utcnow().replace(tzinfo=None)
+    forms_late = list(V2Form.objects.filter(workflow_run_id=run.id, status="waiting"))
+    if any(f.global_timeout_deadline < now for f in forms_late):
+        for form in forms_late:
+            form.status, form.updated_at = "expired", utcnow()
+            form.save(update_fields=["status", "updated_at"])
+        run.status, run.error, run.outputs = "stopped", GLOBAL_TIMEOUT_ERROR, None
+        run.finished_at = utcnow().replace(microsecond=0)
+        run.save(update_fields=["status", "error", "outputs", "finished_at"])
+        return
+    timed_out = [f for f in forms_late if f.expiration_time < now]
+    for form in timed_out:
+        form.status, form.updated_at = "timeout", utcnow()
+        form.save(update_fields=["status", "updated_at"])
+    if timed_out:
+        resume_app_execution.delay(str(run.id))

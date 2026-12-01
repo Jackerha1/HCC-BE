@@ -1,7 +1,8 @@
 """Pieces of tools, agents, triggers and human input that need no plugin daemon, model or running worker:
 the publish warning about skipped branches, cron expressions of schedule triggers, human-input form
-parts and mail, and the agent strategy names the model config accepts. The full behaviour is checked by
-the parity flows ya-tools, yb-mcp, yc-agent, yd-triggers, ye-human-input and yf-jobs."""
+parts and mail, the agent strategy names the model config accepts, the timeout jobs of version-2 forms and
+the relay of runs streamed from the worker. The full behaviour is checked by
+the parity flows ya-tools, yb-mcp, yc-agent, yd-triggers, ye-human-input, yf-jobs and yg-forms-timeouts."""
 
 import pytest
 from pydantic import ValidationError
@@ -103,3 +104,97 @@ def test_api_tool_and_mcp_calls_go_through_the_ssrf_proxy(monkeypatch, settings,
     with pytest.raises(_Captured):
         mcp_client._client(url, 5)
     assert seen == [expected, expected]
+
+
+# ------------------------------------------------------------------ late version-2 forms and worker runs
+
+
+def _paused_run(tenant, app):
+    import uuid
+
+    from apps.workflows.models import WorkflowRun
+
+    return WorkflowRun.objects.create(id=uuid.uuid4(), tenant_id=tenant, app_id=app, workflow_id=uuid.uuid4(), type="workflow",
+                                      triggered_from="app-run", version="1", status="paused", created_by_role="end_user",
+                                      created_by=uuid.uuid4())
+
+
+def _v2_form(run, expires_in: int, deadline_in: int = 3600):
+    from datetime import timedelta
+
+    from apps.workflows.models import HumanInputForm
+    from core.timefmt import utcnow
+
+    now = utcnow().replace(tzinfo=None)
+    return HumanInputForm.objects.create(tenant_id=run.tenant_id, app_id=run.app_id, workflow_run_id=run.id, form_kind="runtime",
+                                         expiration_time=now + timedelta(seconds=expires_in),
+                                         global_timeout_deadline=now + timedelta(seconds=deadline_in), resolved_form="{}")
+
+
+@pytest.mark.django_db
+def test_timeout_job_hands_each_late_version_2_run_to_its_handler(monkeypatch):
+    import uuid
+
+    from apps.human_input import tasks
+
+    handed = []
+    monkeypatch.setattr(tasks.handle_v2_timeout, "delay", lambda *args: handed.append(args))
+    tenant, app = uuid.uuid4(), uuid.uuid4()
+    late = _paused_run(tenant, app)
+    _v2_form(late, -60)
+    _v2_form(late, -30)
+    _v2_form(_paused_run(tenant, app), 600)  # not late yet
+    tasks.check_and_resume()
+    assert handed == [(str(tenant), str(app), str(late.id))]
+
+
+@pytest.mark.django_db
+def test_a_form_past_the_node_deadline_times_out_and_the_run_goes_on(monkeypatch):
+    import uuid
+
+    from apps.human_input import tasks
+
+    resumed = []
+    monkeypatch.setattr(tasks.resume_app_execution, "delay", resumed.append)
+    run = _paused_run(uuid.uuid4(), uuid.uuid4())
+    form = _v2_form(run, -60)
+    tasks.handle_v2_timeout(str(run.tenant_id), str(run.app_id), str(run.id))
+    form.refresh_from_db()
+    assert (form.status, resumed) == ("timeout", [str(run.id)])
+
+
+@pytest.mark.django_db
+def test_a_form_past_the_global_deadline_stops_the_run(monkeypatch):
+    import uuid
+
+    from apps.human_input import tasks
+
+    resumed = []
+    monkeypatch.setattr(tasks.resume_app_execution, "delay", resumed.append)
+    run = _paused_run(uuid.uuid4(), uuid.uuid4())
+    form = _v2_form(run, 600, deadline_in=-60)
+    tasks.handle_v2_timeout(str(run.tenant_id), str(run.app_id), str(run.id))
+    form.refresh_from_db()
+    run.refresh_from_db()
+    assert (form.status, run.status, run.error, run.outputs, resumed) == ("expired", "stopped", "Human input global timeout", None, [])
+
+
+def test_streaming_runs_relay_the_worker_events_until_the_end():
+    from apps.workflows import execution
+    from core import kv
+
+    client, key = kv.client(), execution._key("relay-test")
+    for text in ("event: ping\n\n", 'data: {"event": "workflow_finished"}\n\n'):
+        execution._add(client, key, {"text": text})
+    execution._add(client, key, {"end": "1"})
+    assert list(execution._relay("relay-test")) == ["event: ping\n\n", 'data: {"event": "workflow_finished"}\n\n']
+
+
+def test_a_streaming_run_that_breaks_in_the_worker_breaks_the_stream():
+    from apps.workflows import execution
+    from core import kv
+
+    client, key = kv.client(), execution._key("relay-error")
+    execution._add(client, key, {"error": "ValueError: boom"})
+    with pytest.raises(RuntimeError, match="boom"):
+        list(execution._relay("relay-error"))

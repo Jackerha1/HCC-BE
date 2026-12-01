@@ -15,7 +15,7 @@ from core.http import console, no_content, ok
 from core.payload import body, json_body
 from core.timefmt import epoch, utcnow
 
-from . import drafts, fields, runner
+from . import drafts, execution, fields, runner
 from . import variables as wvars
 from .models import Workflow, WorkflowDraftVariable, WorkflowNodeExecution, WorkflowRun
 
@@ -94,7 +94,7 @@ def draft_run(request, ctx, app_id):
     app = workflow_app(ctx, app_id, ("workflow",))
     payload = body(request, DraftRunPayload, style="pydantic")
     draft = drafts.require_draft(app)
-    return runner.stream_response(runner.RunStream(_spec(ctx, app, draft, payload.inputs, payload.files)))
+    return execution.stream_in_worker(_spec(ctx, app, draft, payload.inputs, payload.files))
 
 
 class ChatRunPayload(BaseModel):
@@ -116,7 +116,7 @@ def chat_draft_run(request, ctx, app_id):
                              conversation_id=payload.conversation_id, parent_message_id=payload.parent_message_id,
                              invoke_from="debugger")
     spec = _spec(ctx, app, draft, payload.inputs or {}, payload.files, chat=chat)
-    return runner.stream_response(runner.RunStream(spec))
+    return execution.stream_in_worker(spec)
 
 
 class NodeRunPayload(BaseModel):

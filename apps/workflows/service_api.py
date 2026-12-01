@@ -76,10 +76,11 @@ def _run(request, ctx: AppContext, published):
         runner.validate_inputs(spec, runner.graph_of(spec))
     except runner.InputError as exc:
         raise ApiError(400, "invalid_param", exc.message) from exc
-    stream = runner.RunStream(spec)
     if payload.response_mode == "streaming":
-        return runner.stream_response(stream)
-    final = runner.run_blocking(stream)
+        from .execution import stream_in_worker
+
+        return stream_in_worker(spec)
+    final = runner.run_blocking(runner.RunStream(spec))
     data = dict(final.get("data") or {})
     for key in ("created_by", "exceptions_count", "files"):
         data.pop(key, None)

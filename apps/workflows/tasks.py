@@ -70,3 +70,6 @@ def clean_workflow_runs_task():
     if not settings.WORKFLOW_LOG_CLEANUP_ENABLED:
         return 0
     return clean_expired_runs(None)
+
+
+from .execution import workflow_based_app_execution_task  # noqa: E402,F401 - streaming runs (see execution.py)

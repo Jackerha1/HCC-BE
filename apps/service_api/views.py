@@ -219,10 +219,11 @@ def _chatflow(request, app, user, payload: ChatRequestPayload):
                                    conversation_id=conversation_id, parent_message_id=gen.UUID_NIL, invoke_from="service-api")
     spec = runner.RunSpec(tenant_id=str(app.tenant_id), app=app, workflow=workflow, inputs=payload.inputs or {}, files=payload.files or [],
                           end_user=user, user_ref=user.session_id, invoke_from="service-api", triggered_from="app-run", chat=chat)
-    stream = runner.RunStream(spec)
     if payload.response_mode == "streaming":
-        return runner.stream_response(stream)
-    return ok(chatflow_blocking(stream, chat, app))
+        from apps.workflows.execution import stream_in_worker
+
+        return stream_in_worker(spec)
+    return ok(chatflow_blocking(runner.RunStream(spec), chat, app))
 
 
 def chatflow_blocking(stream, chat, app) -> dict:

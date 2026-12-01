@@ -93,7 +93,7 @@ class HitlCallback:
         from graphon.variables.factory import build_segment
 
         from apps.human_input import forms
-        from apps.human_input.tasks import dispatch_human_input_email_task
+        from apps.human_input.tasks import dispatch_human_input_email_task, dispatch_human_input_form_delivery_task
 
         node = next((n for n in self.stream.graph.get("nodes") or [] if n.get("id") == context.node_id), None) or {}
         data = {**(node.get("data") or {}), "_node_id": context.node_id}
@@ -111,12 +111,17 @@ class HitlCallback:
             return PauseRequested(session_id=found[1])
         common = {"tenant_id": self.spec.tenant_id, "app_id": self.spec.app.id, "run_id": self.stream.run_id,
                   "execution_id": forms.EXECUTION_ID.get(), "data": data, "pool": context.variable_pool}
+        debugger = self.spec.invoke_from == "debugger"
         if version == "2":
             created = forms.create_v2(**common, initiator=self._initiator())
         else:
-            created = forms.create_v1(**common, account_id=self.spec.account_id)
+            created = forms.create_v1(**common, account_id=self.spec.account_id, debugger=debugger)
         self.pending[context.node_id] = created
-        if created["mails"]:
+        # a debugger run mails its form itself; a published run hands every version-1 form to the delivery
+        # job, which mails the email recipients (flows ye, yg)
+        if version != "2" and not debugger:
+            dispatch_human_input_form_delivery_task.delay(created["event"]["form_id"], data.get("title") or None)
+        elif created["mails"]:
             dispatch_human_input_email_task.delay(created["event"]["form_id"])
         return PauseRequested(session_id=created["event"]["form_id"])
 

@@ -164,19 +164,25 @@ def webhook(request, webhook_id):
 
 
 def webhook_debug(request, webhook_id):
+    """The debug URL of a draft webhook node (flows yd, yg): an unknown id is not found (any method); the
+    node's method is checked before anything else (400 whether the draft listens or not); then, with
+    nobody listening, 409."""
     from apps.applications.models import App
 
     row = WorkflowWebhookTrigger.objects.filter(webhook_id=webhook_id).first()
-    if row is None or not services.listening(row.app_id, row.node_id):
+    app = App.objects.filter(id=row.app_id).first() if row else None
+    draft = drafts.get_draft(app) if app else None
+    node = _webhook_node(json.loads(draft.graph or "{}"), row.node_id) if draft and row else None
+    if node is None:
+        raise _not_found()
+    method = str(node.get("method") or "POST").upper()
+    if request.method != method:
+        return _bad(f"HTTP method mismatch. Expected {method}, got {request.method}")
+    if not services.listening(row.app_id, row.node_id):
         base = (settings.TRIGGER_URL or "").rstrip("/")
         return JsonResponse({"error": "No active debug listener", "execution_url": f"{base}/triggers/webhook/{webhook_id}",
                              "message": "The webhook debug URL only works while the Variable Inspector is listening. Use the published "
                                         "webhook URL to execute the workflow in Celery."}, status=409)
-    app = App.objects.filter(id=row.app_id).first()
-    draft = drafts.get_draft(app)
-    node = _webhook_node(json.loads(draft.graph or "{}"), row.node_id) if draft else None
-    if node is None:
-        raise _not_found()
     inputs, error = _request_inputs(request, node)
     if error is not None:
         return error

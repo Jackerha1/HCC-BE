@@ -172,10 +172,11 @@ def _chatflow(ctx: WebContext, payload):
     spec = runner.RunSpec(tenant_id=str(ctx.app.tenant_id), app=ctx.app, workflow=workflow, inputs=payload.inputs or {},
                           files=payload.files or [], end_user=ctx.end_user, user_ref=ctx.end_user.session_id, invoke_from="web-app",
                           triggered_from="app-run", chat=chat)
-    stream = runner.RunStream(spec)
     if payload.response_mode == "streaming":
-        return runner.stream_response(stream)
-    return ok(service.chatflow_blocking(stream, chat, ctx.app))
+        from apps.workflows.execution import stream_in_worker
+
+        return stream_in_worker(spec)
+    return ok(service.chatflow_blocking(runner.RunStream(spec), chat, ctx.app))
 
 
 @web_app
@@ -354,7 +355,9 @@ def workflow_run(request, ctx: WebContext):
     spec = runner.RunSpec(tenant_id=str(ctx.app.tenant_id), app=ctx.app, workflow=workflow, inputs=data.get("inputs") or {},
                           files=data.get("files") or [], end_user=ctx.end_user, user_ref=ctx.end_user.session_id, invoke_from="web-app",
                           triggered_from="app-run", app_log_from="web-app")
-    return runner.stream_response(runner.RunStream(spec))
+    from apps.workflows.execution import stream_in_worker
+
+    return stream_in_worker(spec)
 
 
 @web_app

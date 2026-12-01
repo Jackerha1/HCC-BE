@@ -38,7 +38,7 @@ export HCC_ENV_FILE=local-dev.vars
 uv sync
 uv run python manage.py migrate
 uv run uvicorn config.asgi:application --port 8000
-uv run celery -A config worker -l info -Q celery,workflow_team   # mail, xóa tài khoản, index tài liệu, lượt chạy trigger, chạy tiếp lượt tạm dừng
+uv run celery -A config worker -l info -Q celery,workflow_team,workflow_based_app_execution   # mail, xóa tài khoản, index tài liệu, lượt chạy trigger, lượt chạy streaming, chạy tiếp lượt tạm dừng
 ```
 
 Lần đầu, mở `POST /console/api/setup` để tạo chủ workspace (hoặc nạp dữ liệu từ Dify bằng `parity/bin/parity import-state`).
@@ -76,6 +76,7 @@ docker compose -f docker/compose.dev.yaml --profile full up -d sandbox ssrf_prox
 - Node http-request, file từ URL ngoài và external knowledge API đi qua squid (`SSRF_PROXY_HTTP_URL`, `SSRF_PROXY_HTTPS_URL`, dev `http://localhost:3138`). Test xóa các biến này để gọi thẳng máy chủ cục bộ.
 - Lượt chạy và node execution chỉ lưu trong database: `WORKFLOW_NODE_EXECUTION_STORAGE=rdbms` và các `*_REPOSITORY` mặc định của Dify. Giá trị khác làm Django dừng lúc khởi động.
 - Lệnh dừng lượt chạy đi qua Redis (`workflow:<task_id>:commands`). Sự kiện SSE được gửi ngay khi có (`core.http.live_stream`).
+- Lượt chạy streaming của app workflow và chatflow (chạy nháp ở console, web app, Service API chế độ streaming) chạy trong worker bằng task `workflow_based_app_execution_task` ở hàng `workflow_based_app_execution`, như Dify (`apps/workflows/execution.py`). API chuyển tiếp sự kiện của lượt chạy qua Redis stream `workflow_run_events:<kênh>`. Không có worker nghe hàng này thì stream chỉ có `ping` đầu. Chế độ blocking, chạy riêng iteration hoặc loop, chạy một node và webhook debug vẫn chạy trong API.
 - Dọn log workflow: `WORKFLOW_LOG_CLEANUP_ENABLED=true` bật lịch beat `clean_workflow_runlogs_precise` (2:00 mỗi ngày). Lịch này xóa các lượt chạy cũ hơn `WORKFLOW_LOG_RETENTION_DAYS`, mỗi lần `WORKFLOW_LOG_CLEANUP_BATCH_SIZE` lượt.
 
 ### App cơ bản, Service API, web app
@@ -99,7 +100,7 @@ docker compose -f docker/compose.dev.yaml --profile full up -d sandbox ssrf_prox
 - MCP server của app: `/mcp/server/<code>/mcp` (`apps/mcp`).
 - App agent-chat chạy function calling qua daemon (`apps/agents/chat_runner.py`); log ở `/console/api/apps/<id>/agent/logs`. Node `agent` của workflow gọi chiến lược của plugin (`dispatch/agent_strategy/invoke`); plugin gọi lại model và tool qua inner API.
 - Trigger (`apps/triggers`): webhook `/triggers/webhook/<id>` (chạy nền ở hàng `workflow_team`, ghi `workflow_trigger_logs`), webhook debug khi draft đang nghe, lịch chạy qua beat `poll_workflow_schedules`. Trigger plugin chưa có: các route của nó trả như Dify khi không có plugin nào.
-- Human input (`apps/human_input`, `apps/workflows/human_input.py`): lượt chạy tới node human-input thì tạo form, gửi mail (task `dispatch_human_input_email_task`) và tạm dừng; trạng thái engine lưu trong storage (`workflow_pauses`). Trả lời form (console, web app, Service API theo token) giao task `resume_app_execution` chạy tiếp từ trạng thái đó; beat `human_input_form_timeout.check_and_resume` cho form quá hạn đi nhánh `__timeout`. Kênh email và IM của human input v2 bản Community chưa có, như Dify.
+- Human input (`apps/human_input`, `apps/workflows/human_input.py`): lượt chạy tới node human-input thì tạo form, gửi mail (task `dispatch_human_input_email_task`) và tạm dừng; trạng thái engine lưu trong storage (`workflow_pauses`). Trả lời form (console, web app, Service API theo token, kèm `user`) giao task `resume_app_execution` chạy tiếp từ trạng thái đó. Lượt chạy đã xuất bản gửi form bản 1 qua task `dispatch_human_input_form_delivery_task`. Beat `human_input_form_timeout.check_and_resume` cho form bản 1 quá hạn đi nhánh `__timeout`, và giao từng lượt chạy có form bản 2 quá hạn cho `human_input_v2_form_timeout.handle`: quá hạn của node thì đi nhánh `__timeout`, quá hạn chung (`HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS`) thì lượt chạy dừng với lỗi `Human input global timeout`. Kênh email và IM của human input v2 bản Community chưa có, như Dify.
 - Mail của human input là HTML (`core.mail.send(html=...)`), link form là `<APP_WEB_URL>/form/<token>`.
 
 ## Kiểm tra
