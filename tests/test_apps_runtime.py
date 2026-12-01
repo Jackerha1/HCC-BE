@@ -16,6 +16,7 @@ from apps.workflows import truncation
 from core import hs256
 from core.errors import ApiError
 
+
 @pytest.fixture(autouse=True)
 def _no_model_providers(monkeypatch):
     """No plugin daemon runs in the tests: the workspaces offer no model, so a new basic app starts
