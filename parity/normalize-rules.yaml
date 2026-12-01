@@ -95,6 +95,14 @@ set_compare_requests:
 sse_drop_events:
   - ping               # keep-alive every 10 s; count depends on timing
 
+# SSE responses whose pings are compared after all: the steps that measure where Dify puts its
+# keep-alive pings. Their streams are timed by model-proxy markers (tick-stream, silent-stream) or by
+# the fake HTTP server's /slow, not by the model or the cache, so the pings fall at the same places on
+# every run (10 s marks with at least 2 s to spare).
+sse_keep_requests:
+  - {request: "POST /console/api/apps/*/chat-messages", steps: ["chat:ping"]}
+  - {request: "POST /v1/*", steps: ["ping:workflow", "ping:chatflow"]}
+
 # Response headers that take part in the comparison (set-cookie compares cookie names only).
 compare_headers:
   - content-type

@@ -79,6 +79,13 @@ class NormalizeTest(unittest.TestCase):
         out = normalize.normalize_body(body, normalize.Canon(self.rules), self.rules)
         self.assertEqual(len(out["events"]), 1)
 
+    def test_ping_events_kept_where_pings_are_measured(self):
+        body = {"kind": "sse", "events": [{"event": "ping"}, {"data": {"event": "message", "answer": "a"}}]}
+        kept = normalize.for_request(self.rules, "POST", "/v1/workflows/run", "ping:workflow")
+        self.assertEqual(len(normalize.normalize_body(body, normalize.Canon(kept), kept)["events"]), 2)
+        other = normalize.for_request(self.rules, "POST", "/v1/workflows/run", "workflow:run")
+        self.assertEqual(len(normalize.normalize_body(body, normalize.Canon(other), other)["events"]), 1)
+
 
 class BindingsTest(unittest.TestCase):
     def test_learn_inside_strings_and_placeholders(self):

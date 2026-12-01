@@ -9,6 +9,10 @@ Rules come from normalize-rules.yaml:
   volatile         value patterns replaced by a fixed marker (<datetime>) and never compared
   set_compare      path globs whose arrays are compared as multisets
   sse_drop_events  SSE event names dropped before comparing (keep-alive pings)
+  sse_keep_requests  SSE responses of one route (in some steps) whose sse_drop_events are kept and compared:
+                   the steps that measure where keep-alive pings go, timed by model-proxy markers or the
+                   fake HTTP server rather than by the model or the cache.
+                   {"request": "<METHOD> <path glob>", "steps": [<step glob>]}, each with its reason
   compare_headers  response headers that take part in the comparison
   side_optional    side exchanges (backend <-> plugin daemon) that may be missing on either side:
                    {"step": <step>, "request": "<METHOD> <path glob>"}, each with its reason
@@ -40,7 +44,7 @@ import yaml
 from . import config
 
 LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers", "side_optional",
-             "set_compare_requests", "ignore_requests", "sse_unordered_requests", "shape_requests")
+             "set_compare_requests", "ignore_requests", "sse_unordered_requests", "shape_requests", "sse_keep_requests")
 
 
 def load_rules(flow: str | None = None) -> dict:
@@ -186,11 +190,12 @@ def for_request(rules, method: str, path: str, step: str = "") -> dict:
     ignored = [k for rule in rules["ignore_requests"] if applies(rule) for k in rule["keys"]]
     unordered = any(applies(rule) for rule in rules["sse_unordered_requests"])
     shaped = [rule for rule in rules["shape_requests"] if applies(rule)]
-    if not extra and not ignored and not unordered and not shaped:
+    keep_all = any(applies(rule) for rule in rules["sse_keep_requests"])
+    if not extra and not ignored and not unordered and not shaped and not keep_all:
         return rules
     shape = [k for rule in shaped for k in rule.get("keep") or []] if shaped else None
     return {**rules, "set_compare": rules["set_compare"] + extra, "ignore_keys": rules["ignore_keys"] + ignored, "sse_unordered": unordered,
-            "shape": shape}
+            "shape": shape, "sse_drop_events": [] if keep_all else rules["sse_drop_events"]}
 
 
 def normalize_response(response: dict, canon: Canon, rules) -> dict:

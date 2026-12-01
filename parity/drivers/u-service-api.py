@@ -1,7 +1,8 @@
 """Flow (u): the Service API (/v1, app keys) of every app type: app info, chat and completion
 messages (blocking, streaming, stop), conversations (list, rename, variables, delete), messages,
 feedback, suggested questions, files, end users, the speech routes without a speech model, and the
-workflow routes (run, run detail, events, a given version, logs, stop). See flows/u-service-api.md."""
+workflow routes (run, run detail, events, a given version, logs, stop), and where workflow and
+chatflow streams put their keep-alive pings. See flows/u-service-api.md."""
 
 import importlib.util
 import time
@@ -50,6 +51,36 @@ def workflow_graph(slow: bool = False) -> dict:
     g.node("tpl", "template-transform", "Lời chào", template="Chào {{ name }}", variables=[wf.sel("start", "name")])
     g.node("end", "end", "Kết thúc", outputs=end_outputs(("greeting", "tpl", "output")))
     g.chain(*(["start", "slow", "tpl", "end"] if slow else ["start", "tpl", "end"]))
+    return g.build()
+
+
+TICK_SECONDS = 6  # four nodes of 6 s each: a run of 24 s that never goes 10 s without an event
+SILENT_SECONDS = 25  # one node that answers after 25 s: two 10 s marks without any event
+
+
+def wait_node(g: Graph, node: str, seconds: float):
+    g.node(node, "http-request", "Chờ", method="get", url=f"{FAKE_HTTP}/slow?seconds={seconds:g}",
+           authorization={"type": "no-auth", "config": None}, headers="", params="", body={"type": "none", "data": []},
+           timeout={"connect": 10, "read": 60, "write": 20})
+
+
+def ping_workflow_graph(ticks: int = 0, silent: float = 0) -> dict:
+    g = Graph()
+    g.node("start", "start", "Bắt đầu", variables=[var("name")])
+    waits = [f"tick{i}" for i in range(ticks)] if ticks else ["wait"]
+    for node in waits:
+        wait_node(g, node, TICK_SECONDS if ticks else silent)
+    g.node("end", "end", "Kết thúc", outputs=end_outputs(("status", waits[-1], "status_code")))
+    g.chain("start", *waits, "end")
+    return g.build()
+
+
+def ping_chatflow_graph() -> dict:
+    g = Graph()
+    g.node("start", "start", "Bắt đầu", variables=[])
+    wait_node(g, "wait", SILENT_SECONDS)
+    g.node("answer", "answer", "Trả lời", variables=[], answer="Xong ({{#wait.status_code#}})")
+    g.chain("start", "wait", "answer")
     return g.build()
 
 
@@ -330,6 +361,34 @@ def workflow(c, ctx, app: str, auth: dict, first_version: str):
     c.get("/v1/site", headers=auth)
 
 
+def pings(c, ctx, apps: list):
+    """Streams that run past 20 s: where the workflow and chatflow streams put their keep-alive pings."""
+    user = f"parity-{ctx.nonce}"
+    c.step("ping:setup")
+    workflow = wf.create_app(c, f"parity u {ctx.nonce} ping workflow", "workflow")
+    apps.append(workflow)
+    draft = wf.Draft(c, workflow)
+    draft.sync(ping_workflow_graph(ticks=4), {})
+    c.post(f"/console/api/apps/{workflow}/workflows/publish", json={"marked_name": "nhịp đều"})
+    ticking = c.get(f"/console/api/apps/{workflow}/workflows/publish").json()["id"]
+    draft.read()
+    draft.sync(ping_workflow_graph(silent=SILENT_SECONDS), {})
+    c.post(f"/console/api/apps/{workflow}/workflows/publish", json={"marked_name": "im lặng"})
+    chatflow = wf.create_app(c, f"parity u {ctx.nonce} ping chatflow", "advanced-chat")
+    apps.append(chatflow)
+    wf.Draft(c, chatflow).sync(ping_chatflow_graph(), FEATURES)
+    c.post(f"/console/api/apps/{chatflow}/workflows/publish", json={})
+    workflow_auth, chatflow_auth = app_key(c, workflow), app_key(c, chatflow)
+    c.step("ping:workflow")
+    c.post("/v1/workflows/run", json={"inputs": {"name": "Én"}, "response_mode": "streaming", "user": user}, headers=workflow_auth)
+    time.sleep(THINK_TIME)
+    c.post(f"/v1/workflows/{ticking}/run", json={"inputs": {"name": "Én"}, "response_mode": "streaming", "user": user},
+           headers=workflow_auth)
+    c.step("ping:chatflow")
+    c.post("/v1/chat-messages", json={"inputs": {}, "query": "Chờ một chút", "response_mode": "streaming", "user": user},
+           headers=chatflow_auth)
+
+
 def run(c, ctx):
     c.step("login")
     c.console_login(ctx.secret("console_email"), ctx.secret("console_password"))
@@ -344,6 +403,7 @@ def run(c, ctx):
         completion(c, ctx, setup["completion"][1])
         chatflow(c, ctx, *setup["chatflow"])
         workflow(c, ctx, setup["workflow"][0], setup["workflow"][1], setup["first_version"])
+        pings(c, ctx, apps)
     finally:
         c.step("cleanup")
         for app in apps:
