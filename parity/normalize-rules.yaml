@@ -385,6 +385,30 @@ flows:
         # /v1/workflows/run/<id> answers the run's inputs as JSON text, with the run's start time inside
         # (ye rec-2 self-replay: "sys.timestamp": 1796110249 / 1796110382).
         pattern: '(?<="sys\.timestamp": )\d{10}'
+  yg-forms-timeouts:
+    # Form deadlines (now + the node's timeout) and the recipients' access tokens in the state rows, as in
+    # flow ye; the tokens are compared where they travel (the mail link, the token routes).
+    ignore_keys: ["expiration_time", "access_token"]
+    variables:
+      - name: webhook
+        # Webhook id of a trigger-webhook node (24 random letters and digits), as in flow yd.
+        pattern: '(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*[a-z])[A-Za-z0-9_-]{24}(?![A-Za-z0-9_-])'
+      - name: formtoken
+        # Token of a version-1 form in the mail link /form/<token> (22 random letters and digits), as in flow ye.
+        pattern: '(?<![A-Za-z0-9_-])(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{22}(?![A-Za-z0-9_-])'
+    volatile:
+      - name: runclock
+        # /v1/workflows/run/<id> answers the run's inputs as JSON text with the run's start time, as in flow ye.
+        pattern: '(?<="sys\.timestamp": )\d{10}'
+    side_optional:
+      # A submitted form's run goes on in the worker (resume_app_execution): whether the sandbox call of its
+      # branch lands while the client sends its next request or during the poll after it depends on how soon
+      # the worker takes the task (yg replay into HCC-BE 2026-12-01: during the second answer; Dify: the
+      # poll). The run's result is compared by the state snapshot that follows.
+      - step: "v*:submit"
+        request: "POST /v1/sandbox/run"
+      - step: "v*:resumed"
+        request: "POST /v1/sandbox/run"
   c-chatflow:
     # The cloned GPLX dataset is shared by every run, so retrieval counters keep growing
     # (hit_count 2 recorded vs 6 replayed, report parity-261129-1557).

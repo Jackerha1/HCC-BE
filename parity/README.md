@@ -198,7 +198,7 @@ Luồng c và `offline-check` cần kho tri thức GPLX của Dify trên đích:
 
 ## Tool, MCP, agent, trigger, human input (Phase 7)
 
-6 luồng mới, kịch bản ở `flows/`: `ya-tools`, `yb-mcp`, `yc-agent`, `yd-triggers`, `ye-human-input`, `yf-jobs`. Cả 6 chạy ở workspace B và trả workspace về trạng thái đầu (không plugin, không tool provider, không liên hệ human input).
+7 luồng mới, kịch bản ở `flows/`: `ya-tools`, `yb-mcp`, `yc-agent`, `yd-triggers`, `ye-human-input`, `yf-jobs`, `yg-forms-timeouts` (form trả lời qua Service API, form bản 2 quá hạn, webhook debug sai method). Cả 7 chạy ở workspace B và trả workspace về trạng thái đầu (không plugin, không tool provider, không liên hệ human input).
 
 Công cụ mới:
 - **Bước "chạy job"** (`paritylib/jobs.py`): `jobs.job(c, "<tên task Celery>", env={...})` chạy task theo tên ở đích, đồng bộ (`task.apply()`): Dify trong `docker-worker-1`, HCC-BE bằng `uv run`. `env` chỉ áp cho tiến trình đó (ví dụ bật một job dọn dẹp). `jobs.sql(c, "...")` chuẩn bị dữ liệu cho job ở cả hai bên (đẩy thời điểm về quá khứ).
@@ -216,12 +216,12 @@ bin/parity up recorder model-proxy fake-http fake-mcp fake-smtp && bin/parity si
 bin/parity record ya-tools --recording rec-1   # tương tự yb..yf; mỗi luồng 2 lần, tự replay vào Dify phải đạt 100%
 ```
 
-Phát lại vào HCC-BE (Dify đã dừng, `import-state` xong; worker nghe `-Q celery,workflow_team`; mail của HCC-BE đặt `MAIL_TYPE=smtp SMTP_SERVER=127.0.0.1 SMTP_PORT=8025 SMTP_USE_TLS=false MAIL_DEFAULT_SEND_FROM=parity@hcc.test` để tới SMTP giả):
+Phát lại vào HCC-BE (Dify đã dừng, `import-state` xong; worker nghe `-Q celery,workflow_team,workflow_based_app_execution`, vì lượt chạy streaming chạy trong worker; mail của HCC-BE đặt `MAIL_TYPE=smtp SMTP_SERVER=127.0.0.1 SMTP_PORT=8025 SMTP_USE_TLS=false MAIL_DEFAULT_SEND_FROM=parity@hcc.test` để tới SMTP giả):
 
 ```sh
 bin/parity up recorder --profile hcc && bin/parity up model-proxy --mode replay
 bin/parity reseal-credentials --target http://localhost:8000 && bin/parity reset-plugins --target http://localhost:8000
-bin/parity replay ya-tools,yb-mcp,yc-agent,yd-triggers,ye-human-input,yf-jobs --target http://localhost:8000 --host localhost --mark-phase 7
+bin/parity replay ya-tools,yb-mcp,yc-agent,yd-triggers,ye-human-input,yf-jobs,yg-forms-timeouts --target http://localhost:8000 --host localhost --mark-phase 7
 ```
 
 - Recorder luôn cho stream `text/event-stream` đi qua ngay, kể cả khi không ghi (client MCP chờ sự kiện đầu của stream SSE không bao giờ đóng).
