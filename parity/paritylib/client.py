@@ -79,13 +79,16 @@ class FlowClient:
         hdrs.update(extra or {})
         return hdrs
 
-    def start_async(self, name: str, method: str, path: str, *, headers=None, **kwargs) -> "AsyncRequest":
+    def start_async(self, name: str, method: str, path: str, *, headers=None, disconnect=False, **kwargs) -> "AsyncRequest":
         """Send a request in the background (a long streaming run the flow acts on while it runs, for
         example to stop it). The recorder marks it X-Parity-Async: <name>; the replay sends it in the
         background too and joins it when the step ends. A later request made with wait=<name> is
-        sent only once the background response has delivered its first event."""
-        hdrs = self._headers(path, extra={"X-Parity-Async": name, **(headers or {})})
-        return AsyncRequest(self.http, method, path, hdrs, kwargs)
+        sent only once the background response has delivered its first event.
+        disconnect=True: the client closes the connection after the first event (a browser tab closed
+        while the answer streams); the recorder keeps the exchange (X-Parity-Disconnect) and the
+        replay does the same."""
+        extra = {"X-Parity-Async": name, **({"X-Parity-Disconnect": "1"} if disconnect else {}), **(headers or {})}
+        return AsyncRequest(self.http, method, path, self._headers(path, extra=extra), kwargs, disconnect)
 
     def request(self, method, path, *, poll=False, expect=(200, 201, 202, 204), headers=None, csrf=True, wait="",
                 **kwargs) -> httpx.Response:
@@ -144,7 +147,8 @@ class AsyncRequest:
     """A request streamed from a background thread; `first` is set once the first SSE data line (or
     the end of the response) has arrived."""
 
-    def __init__(self, http: httpx.Client, method: str, path: str, headers: dict, kwargs: dict):
+    def __init__(self, http: httpx.Client, method: str, path: str, headers: dict, kwargs: dict, disconnect: bool = False):
+        self.disconnect = disconnect
         self.first = threading.Event()
         self.lines: list[str] = []
         self.status: int | None = None
@@ -160,6 +164,8 @@ class AsyncRequest:
                     self.lines.append(line)
                     if line.startswith("data:"):
                         self.first.set()
+                        if self.disconnect:
+                            break  # leaving the block closes the connection
         except Exception as exc:  # noqa: BLE001 - surfaced by join()
             self.error = exc
         finally:

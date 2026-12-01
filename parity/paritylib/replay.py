@@ -245,6 +245,18 @@ def _capture(resp: httpx.Response, redactor: Redactor):
     return raw_body, redacted
 
 
+def _first_event(body: dict) -> dict:
+    """An SSE body cut after its first event with data (keep-alive pings before it stay)."""
+    if not isinstance(body, dict) or body.get("kind") != "sse":
+        return body
+    events, out = body.get("events") or [], []
+    for event in events:
+        out.append(event)
+        if isinstance(event.get("data"), dict):
+            break
+    return {**body, "events": out}
+
+
 def _unbound(value) -> list:
     text = json.dumps(value, ensure_ascii=False)
     return sorted(set(PLACEHOLDER.findall(text)))
@@ -511,6 +523,8 @@ class Replayer:
                         if events and wanted is not None:
                             self.bindings.learn(wanted.get("data"), events[0].get("data"))
                         run["first"].set()
+                        if exchange.get("disconnect"):
+                            break  # the recorded client closed the stream after its first event
                 resp.close()
             except Exception as exc:  # noqa: BLE001 - reported when joined
                 run["error"] = f"{type(exc).__name__}: {exc}"
@@ -533,10 +547,13 @@ class Replayer:
         built = httpx.Response(resp.status_code, headers=resp.headers, content=b"".join(run["chunks"]))
         raw_body, redacted = _capture(built, self.redactor)
         result.actual_status = resp.status_code
+        if final.get("disconnect"):  # only the first event reached the client on both sides
+            final = {**final, "response": {**final["response"], "body": _first_event(final["response"]["body"])}}
+            raw_body, redacted = _first_event(raw_body), {**redacted, "body": _first_event(redacted["body"])}
         if resp.status_code == final["response"]["status"]:
             self.bindings.learn_body(final["response"]["body"], raw_body)
         result.diffs = self._compare(final, redacted)
-        if self.recorder:
+        if self.recorder and not final.get("disconnect"):  # the answer goes on after the client left: sides settle later
             sides = self._control("collect", {"seq": final["seq"], "attempt": 1})["sides"]
             result.diffs += self._compare_sides(final["seq"], final.get("step", ""), sides)
             result.sides = list(self._side_checks)

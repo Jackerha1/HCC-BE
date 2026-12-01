@@ -73,6 +73,14 @@ def store(key: str, entry: dict):
     tmp.replace(path)
 
 
+def store_miss(key: str, normalized: dict):
+    """Keep a request replay mode could not answer (.state/model-misses/<key>.json), to compare it
+    with the cached requests of the same flow."""
+    folder = config.STATE / "model-misses"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{key}.json").write_text(json.dumps(normalized, ensure_ascii=False, indent=1))
+
+
 # ------------------------------------------------------------------ rerank document order
 # The order of candidate documents Dify sends to /rerank is not stable between runs (vector store
 # ties, merged retrieval), while the ranking itself is. Rerank requests are therefore keyed on the

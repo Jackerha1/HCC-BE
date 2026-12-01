@@ -473,6 +473,51 @@ def tool(c, ctx, app, draft):
     draft.node_run("weekday", {"weekday.#start.year#": 1945})
 
 
+BIG_CODE = """def main(n: float) -> dict:
+    count = int(n)
+    return {
+        'long_text': 'Đ' * 120000,
+        'short_text': 'ngắn',
+        'numbers': list(range(count)),
+        'obj': {'rows': [{'i': i, 'v': 'x' * 50} for i in range(1500)], 'name': 'lớn'},
+    }
+"""
+
+
+def truncation(c, ctx, app, draft):
+    """Values over the truncation limits (WORKFLOW_VARIABLE_TRUNCATION_*: strings over 100,000
+    characters, arrays over 1,000 items, values over 1,024,000 bytes): how runs, node executions and
+    draft variables show them."""
+    g = Graph()
+    g.node("start", "start", variables=[var("n", "number")])
+    g.node("big", "code", "Giá trị lớn", code_language="python3", code=BIG_CODE, variables=[sel("start", "n")],
+           outputs={"long_text": {"type": "string", "children": None}, "short_text": {"type": "string", "children": None},
+                    "numbers": {"type": "array[number]", "children": None}, "obj": {"type": "object", "children": None}})
+    g.node("tpl", "template-transform", "Ghép", template="{{ t }}|{{ t }}", variables=[sel("big", "long_text") | {"variable": "t"}])
+    g.node("end", "end", outputs=end_outputs(("long_text", "big", "long_text"), ("numbers", "big", "numbers"), ("obj", "big", "obj"),
+                                             ("joined", "tpl", "output")))
+    g.chain("start", "big", "tpl", "end")
+    c.step("truncation:sync")
+    draft.sync(g.build())
+    c.step("truncation:run")
+    run = wf.run_id(draft.run({"n": 1000}))
+    wf.inspect_run(c, app, run)
+    if run:
+        c.get(f"{draft.base}/runs/{run}/node-outputs", expect=(200, 404))
+        c.get(f"{draft.base}/runs/{run}/node-outputs/big", expect=(200, 404))
+        c.get(f"{draft.base}/runs/{run}/node-outputs/big/long_text/preview", expect=(200, 404))
+        c.get(f"{draft.base}/runs/{run}/node-outputs/big/obj/preview", expect=(200, 404))
+    c.step("truncation:variables")
+    for item in c.get(f"{draft.base}/nodes/big/variables").json().get("items", []):
+        c.get(f"{draft.base}/variables/{item['id']}")
+    c.get(f"{draft.base}/nodes/tpl/variables")
+    c.step("truncation:node-run")
+    draft.node_run("big", {"big.n": 5})
+    c.get(f"{draft.base}/nodes/big/last-run")
+    c.step("truncation:too-many")  # 1,001 numbers: over the code node's own array limit
+    wf.inspect_run(c, app, wf.run_id(draft.run({"n": 1001})))
+
+
 def draft_variables(c, ctx, app, draft):
     """The draft variables every sample left so far (before the parallel sample, whose branches write
     theirs in any order)."""
@@ -482,7 +527,7 @@ def draft_variables(c, ctx, app, draft):
 
 
 SAMPLES = [basic, code, errors, llm, branches, http, classifier, extractor, lists, containers, knowledge, documents, tool,
-           draft_variables, parallel]
+           truncation, draft_variables, parallel]
 
 
 def run(c, ctx):

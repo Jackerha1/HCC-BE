@@ -19,7 +19,15 @@ Rules come from normalize-rules.yaml:
                    {"request": "<METHOD> <path glob>", "steps": [<step glob>]}, each with its reason
   ignore_requests  ignore_keys that apply to one route in some steps only:
                    {"request": "<METHOD> <path glob>", "steps": [<step glob>], "keys": [...]}, each with its reason
+  shape_requests   responses of one route (in some steps) compared by shape only: keys and value types,
+                   the distinct shapes of list items and SSE events, plus the values of the `keep` keys.
+                   For answers a model writes from a prompt HCC-BE words in its own way. Only 2xx answers.
+                   {"request": "<METHOD> <path glob>", "steps"?: [<step glob>], "keep"?: [<key glob>]}, each with its reason
   flows.<flow>     per-flow additions to the lists above
+
+A Python set of strings written into a message ("{'chat', 'agent', 'agent-chat'}") lists its items in
+an order that changes with each Dify process (string hashing): its items are sorted before comparing
+(flow t, a re-recording after a Dify restart).
 """
 
 import copy
@@ -32,7 +40,7 @@ import yaml
 from . import config
 
 LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers", "side_optional",
-             "set_compare_requests", "ignore_requests", "sse_unordered_requests")
+             "set_compare_requests", "ignore_requests", "sse_unordered_requests", "shape_requests")
 
 
 def load_rules(flow: str | None = None) -> dict:
@@ -45,6 +53,13 @@ def load_rules(flow: str | None = None) -> dict:
     rules["volatile_res"] = [(v["name"], re.compile(v["pattern"])) for v in rules["volatile"]]
     rules["any_variable"] = re.compile("|".join(f"(?:{v['pattern']})" for v in rules["variables"])) if rules["variables"] else None
     return rules
+
+
+PY_STR_SET = re.compile(r"\{'[^'{}]*'(?:, '[^'{}]*')+\}")
+
+
+def _sorted_set(match) -> str:
+    return "{" + ", ".join(sorted(match.group(0)[1:-1].split(", "))) + "}"
 
 
 class Canon:
@@ -63,6 +78,7 @@ class Canon:
         return self.seen[raw]
 
     def text(self, value: str) -> str:
+        value = PY_STR_SET.sub(_sorted_set, value)
         for raw, marker in self.literals.items():
             value = value.replace(raw, marker)
         for name, pattern in self.rules["volatile_res"]:
@@ -104,6 +120,21 @@ def _walk(value, canon: Canon, rules, path=""):
 _ID_LIKE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
+def _shape(value, keep, key=""):
+    """The shape of a value: dict keys with their shapes, the sorted distinct shapes of list items, the
+    type name of a scalar. Values under a `keep` key are kept as they are."""
+    if key and any(fnmatch.fnmatchcase(key, glob) for glob in keep):
+        return value
+    if isinstance(value, dict):
+        return {k: _shape(v, keep, k) for k, v in sorted(value.items())}
+    if isinstance(value, list):
+        shapes = {json.dumps(_shape(item, keep), sort_keys=True, ensure_ascii=False) for item in value}
+        return [json.loads(item) for item in sorted(shapes)]
+    if value is None:
+        return None
+    return f"<{type(value).__name__}>"
+
+
 def _unordered_key(event) -> str:
     data = event.get("data") if isinstance(event, dict) else None
     inner = data.get("data") if isinstance(data, dict) and isinstance(data.get("data"), dict) else {}
@@ -114,6 +145,13 @@ def _unordered_key(event) -> str:
 def normalize_body(body: dict, canon: Canon, rules) -> dict:
     body = copy.deepcopy(body)
     kind = body.get("kind")
+    if rules.get("shape") is not None:
+        keep = rules["shape"]
+        if kind == "sse":
+            events = [e for e in body["events"] if e.get("event") not in rules["sse_drop_events"]]
+            return {"kind": "sse", "shapes": _shape([_walk(e, canon, rules) for e in events], keep)}
+        if kind in ("json", "form"):
+            return {"kind": kind, "shape": _shape(_walk(body["value"], canon, rules), keep)}
     if kind == "sse":
         events = [e for e in body["events"] if e.get("event") not in rules["sse_drop_events"]
                   and not (isinstance(e.get("data"), dict) and e["data"].get("event") in rules["sse_drop_events"])]
@@ -147,9 +185,12 @@ def for_request(rules, method: str, path: str, step: str = "") -> dict:
     extra = [p for rule in rules["set_compare_requests"] if applies(rule) for p in rule["paths"]]
     ignored = [k for rule in rules["ignore_requests"] if applies(rule) for k in rule["keys"]]
     unordered = any(applies(rule) for rule in rules["sse_unordered_requests"])
-    if not extra and not ignored and not unordered:
+    shaped = [rule for rule in rules["shape_requests"] if applies(rule)]
+    if not extra and not ignored and not unordered and not shaped:
         return rules
-    return {**rules, "set_compare": rules["set_compare"] + extra, "ignore_keys": rules["ignore_keys"] + ignored, "sse_unordered": unordered}
+    shape = [k for rule in shaped for k in rule.get("keep") or []] if shaped else None
+    return {**rules, "set_compare": rules["set_compare"] + extra, "ignore_keys": rules["ignore_keys"] + ignored, "sse_unordered": unordered,
+            "shape": shape}
 
 
 def normalize_response(response: dict, canon: Canon, rules) -> dict:
@@ -165,6 +206,8 @@ def normalize_response(response: dict, canon: Canon, rules) -> dict:
         else:
             value = canon.text(value)
         headers[name] = value
+    if rules.get("shape") is not None and not 200 <= int(response["status"]) < 300:
+        rules = {**rules, "shape": None}  # errors keep their exact message
     return {"status": response["status"], "headers": headers, "body": normalize_body(response["body"], canon, rules)}
 
 

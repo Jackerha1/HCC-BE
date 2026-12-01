@@ -133,6 +133,11 @@ flows:
     # segment_hit_count: Dify counts a retrieval hit after it answers, so the run shows 0 or 1 depending on
     # timing (q knowledge:run rec-1 0 / self-replay 1).
     ignore_keys: ["*headers.date", "*headers.via", "*headers.cache-status", "segment_hit_count"]
+    volatile:
+      - name: hitcount
+        # The same counter printed into a template output as text (knowledge:run text_chunk: rec-1 1 /
+        # rec-2 0 for the same retrieval, report of 2026-11-30 15:36).
+        pattern: "(?<='segment_hit_count': )\\d+"
     # Three branches run at the same time after the start node: their node and text events, the order
     # numbers they get (index) and the order of their node executions and draft variables change
     # between runs (q rec-1: branch C finished before A; rec-2: A first, report of 2026-11-30 09:32).
@@ -169,6 +174,97 @@ flows:
         # time on 2026-11-29, so replays after midnight there see 2026-11-30 (HCC-BE replay at 12:10
         # +07). The counts per day are still compared.
         keys: ["data[].date"]
+  t-basic-apps:
+    ignore_requests:
+      # The advanced prompt templates are Dify's own wording; HCC-BE words them itself (Validation Session
+      # 14). The placeholders and the shape of the answer are still compared.
+      - request: "GET /console/api/app/prompt-templates"
+        keys: ["text"]
+    side_optional:
+      # The plugin list behind a DSL export is cached by Dify (t rec-1: no daemon call); HCC-BE asks.
+      - step: "export"
+        request: "GET /plugin/*/management/list"
+      # A new chat, completion or agent app takes the first predefined LLM of the workspace (flow s), read
+      # from the provider list Dify caches in Redis per plugin generation: whether creating it reaches the
+      # daemon depends on earlier runs (u rec-2 self-replay: models list + installation batch asked, the
+      # recording found them cached). Model schemas are cached for an hour (flow i).
+      - step: ""
+        request: "GET /plugin/*/management/models"
+      - step: ""
+        request: "POST /plugin/*/management/installation/fetch/batch"
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+  u-service-api:
+    side_optional:
+      # A new chat, completion or agent app takes the first predefined LLM of the workspace (flow s), read
+      # from the provider list Dify caches in Redis per plugin generation: whether creating it reaches the
+      # daemon depends on earlier runs (u rec-2 self-replay: models list + installation batch asked, the
+      # recording found them cached). Model schemas are cached for an hour (flow i).
+      - step: ""
+        request: "GET /plugin/*/management/models"
+      - step: ""
+        request: "POST /plugin/*/management/installation/fetch/batch"
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+    # The slow http-request node of the workflow app answers through squid (as in flow q): date, via
+    # and cache-status come from the proxy and the clock (u rec-1 self-replay: date 07:50:09 / 07:51:54).
+    ignore_keys: ["*headers.date", "*headers.via", "*headers.cache-status"]
+    volatile:
+      - name: sysstamp
+        # GET /v1/workflows/run/<id> returns the run inputs as a JSON string, so the run start time
+        # (sys.timestamp, ignored as a key elsewhere) sits inside the text (u rec-1 1796025010 / 1796025114).
+        pattern: '(?<="sys\.timestamp": )\d{10}'
+    set_compare_requests:
+      # Both conversation variables are written in the same instant when the conversation starts, and the
+      # console lists them without a tie-break (u rec-1 self-replay: turns before topic).
+      - request: "GET /console/api/apps/*/conversation-variables"
+        paths: ["data"]
+  x-annotations:
+    side_optional:
+      # Dify embeds annotation questions in its worker and caches query embeddings, so its recordings
+      # hold no embedding call at all (x rec-1, rec-2); HCC-BE's calls are left out of the comparison.
+      - step: ""
+        request: "POST /plugin/*/dispatch/text_embedding/invoke"
+      - step: ""
+        request: "POST /plugin/*/dispatch/text_embedding/num_tokens"
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+  w-generators:
+    side_optional:
+      # The model calls carry the generators' own prompts (see below) and the workflow generator builds
+      # nodes on parallel workers, so the calls come in any order (w rec-1 self-replay: node builders
+      # swapped). They are left out of the comparison; the answers are compared by shape.
+      - step: ""
+        request: "POST /plugin/*/dispatch/llm/invoke"
+      - step: ""
+        request: "POST /plugin/*/dispatch/llm/num_tokens"
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+    # The generators send the model a prompt Dify wrote; HCC-BE words its own (Validation Session 14), so
+    # the generated prompt, code, schema and workflow differ by design. Compared for 2xx answers: status,
+    # content type, the keys and value types of the answer (distinct shapes of list items and stream
+    # events), and the values of the keys below. Error answers are compared in full.
+    shape_requests:
+      - request: "POST /console/api/rule-generate"
+        keep: ["error"]
+      - request: "POST /console/api/rule-code-generate"
+        keep: ["error", "language"]
+      - request: "POST /console/api/rule-structured-output-generate"
+        keep: ["error"]
+      - request: "POST /console/api/instruction-generate"
+        keep: ["error"]
+      - request: "POST /console/api/instruction-generate/template"
+      - request: "POST /console/api/workflow-generate"
+        keep: ["error", "errors", "mode"]
+      - request: "POST /console/api/workflow-generate/stream"
+        keep: ["event", "mode"]
+    ignore_requests:
+      # The nodes and edges of a generated workflow follow what the model planned (w rec-1: Dify's plan
+      # for the chatflow added a knowledge-retrieval node); the answer's other keys are compared by shape.
+      - request: "POST /console/api/workflow-generate"
+        keys: ["graph.nodes", "graph.edges"]
+      - request: "POST /console/api/workflow-generate/stream"
+        keys: ["data.graph.nodes", "data.graph.edges", "data.nodes", "data.start_inputs"]
   c-chatflow:
     # The cloned GPLX dataset is shared by every run, so retrieval counters keep growing
     # (hit_count 2 recorded vs 6 replayed, report parity-261129-1557).
@@ -210,6 +306,12 @@ flows:
       - step: ""
         request: "POST /plugin/*/dispatch/model/schema"
   j-plugin-invoke:
+    side_optional:
+      # Model schemas are cached in Redis for an hour per model and credentials (flow i): the first model
+      # invocation after a restart asks the daemon (rec-1 replay into HCC-BE, report parity-261130-1937),
+      # later ones and the Dify recordings found the schema cached.
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
     variables:
       # Endpoint hook ids: 16 random lowercase letters and digits, part of the /e/<hook_id>/ URL
       # (recorded 1tc4357nobmm92zw). Replay must learn the target's id to call the endpoint.

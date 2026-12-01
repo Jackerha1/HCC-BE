@@ -30,8 +30,8 @@ Mọi lệnh đều chạy qua `bin/parity <lệnh>`.
 | `proxy-mode record\|replay\|passthrough` | Đổi chế độ `model-proxy` khi đang chạy |
 | `setup` | Tạo phía Dify (chạy lại không tạo trùng): cài plugin OpenAI-API-compatible 0.0.87, đăng ký 3 model trỏ vào proxy, sao chép kho GPLX và chatflow "Trợ lý Hành chính công". Id lưu ở `.state/ids.yaml` |
 | `setup-isolation` | Tạo workspace B trên Dify cho luồng `f-isolation`: chủ workspace (mật khẩu sinh ngẫu nhiên, lưu `.state/test-accounts.yaml`), một app, một kho tri thức. Xem `flows/f-isolation.md` |
-| `export-state` | Khi Dify đang chạy: xuất dữ liệu (không có schema) của các bảng mà đích phát lại cần, ra `.state/seed/dify-data.sql` (quyền 600) |
-| `import-state` | Khi HCC-BE đang chạy: nạp dữ liệu đó vào database của HCC-BE (copy bảng sang bảng), đặt mật khẩu cho 2 tài khoản phát lại bằng lệnh của HCC-BE, chép file đã upload sang kho lưu trữ của HCC-BE |
+| `export-state` | Khi Dify đang chạy: xuất dữ liệu (không có schema) của các bảng mà đích phát lại cần, ra `.state/seed/dify-data.sql` (quyền 600). Kèm class Weaviate của mọi dataset `high_quality` (schema, thuộc tính và vector của từng object) ra `.state/seed/dify-weaviate.jsonl.gz` |
+| `import-state` | Khi HCC-BE đang chạy: nạp dữ liệu đó vào database của HCC-BE (copy bảng sang bảng), tạo lại các class Weaviate đã xuất trong Weaviate của HCC-BE (xóa class trùng tên trước, giữ nguyên vector của Dify), đặt mật khẩu cho 2 tài khoản phát lại bằng lệnh của HCC-BE, chép file đã upload sang kho lưu trữ của HCC-BE |
 | `schema-diff` | So schema database của HCC-BE với `schema/dify-1.20.0.sql`, từng bảng HCC-BE đang có. Mọi chỗ lệch phải có lý do trong `schema-deviations.yaml`, nếu không thì trả mã lỗi 1 |
 | `record <flow>\|all [--recording rec-1]` | Chạy driver của luồng qua recorder, lưu `fixtures/<flow>/<recording>.jsonl.gz` |
 | `replay <flow>[,<flow>…]\|all [--target URL] [--recording rec-1] [--pause 70] [--mark-phase N] [--host localhost] [--route PREFIX=URL] [--state-profile dify\|hcc] [--rewrite RECORDED=ACTUAL]` | Phát lại vào đích, so sánh, ghi báo cáo `HCC/plans/reports/parity-<ngày>-<flow>.md`. Trả mã lỗi 1 nếu có chỗ lệch. `--pause` chờ giữa hai lần ghi của cùng luồng (route gửi mail chỉ cho 1 lần/phút). `--mark-phase` cập nhật cột `status` trong `matrix.csv` cho các route HTTP của phase đó. `--host localhost`: header Host đích nhận được, như Dify sau nginx. `--route /e/=http://localhost:5013`: gửi các đường dẫn có tiền tố đó tới nơi khác (endpoint plugin do daemon phục vụ). `--state-profile`: nơi đọc dữ liệu bên trong của đích (mặc định `hcc` cho đích cổng 8000, còn lại `dify`). `--rewrite host.docker.internal:8092=localhost:8092`: gửi địa chỉ thật thay cho địa chỉ chỉ container của Dify mới phân giải được, khi so thì coi như địa chỉ đã ghi |
@@ -41,6 +41,8 @@ Mọi lệnh đều chạy qua `bin/parity <lệnh>`.
 | `seed-daemon [--target URL]` | Daemon mới (của HCC-BE): cài OpenAI-API-compatible và OpenRouter cho workspace A như daemon của Dify đang có |
 | `inventory` | Sinh lại `inventory/routes.csv`, `inventory/features.csv`, `matrix.csv` (giữ nguyên `status` đã có, trừ các dòng `out-of-scope`) |
 | `schema [--check]` | Xuất hoặc kiểm tra `schema/dify-1.20.0.sql` (`pg_dump --schema-only`, không có dữ liệu) |
+| `reseal-credentials [--target URL]` | Sau `import-state`: nhập lại khóa của các credentials model (lấy từ `.secrets.yaml`) để đích mã hóa bằng khóa của chính nó. Credentials chép từ Dify vẫn mang mã hóa của Dify, nên daemon gửi lên upstream không có khóa (OpenRouter trả 401) |
+| `sdk-check [--target URL] [--label dify\|hcc]` / `sdk-check --compare A B` | Gọi Service API của đích bằng `sdks/nodejs-client` (MIT) qua `sdk-check/calls.mts` (Node 24 chạy thẳng TypeScript). Kết quả mỗi lệnh gọi là một dòng JSON (dạng câu trả lời, id và thời điểm đã che) ở `.state/sdk-check/<label>.jsonl`. `--compare` so hai file theo từng dòng |
 
 Các luồng Phase 4 (kho tri thức, dùng tài liệu nhỏ do `drivers/build-small-docs.py` sinh): `k-knowledge-crud`, `l-knowledge-hierarchical`, `m-knowledge-retrieval`, `n-knowledge-service-api`, `o-external-knowledge`. Các luồng còn lại: `a-auth-workspace`, `b-knowledge-gplx`, `c-chatflow`, `d-dsl-export-import`, `e-foundation` (mọi route Phase 2 cùng nhánh lỗi), `f-isolation` (tách dữ liệu giữa hai workspace), `h-plugins`, `i-model-providers`, `j-plugin-invoke` (Phase 3, có lưu lượng phía daemon). Kịch bản từng luồng ở `flows/*.md`. Ngoài `all` còn có `g-root-endpoints` (`/health`, `/threads`, `/db-pool-stat`, ghi qua proxy riêng, xem `flows/g-root-endpoints.md`) và `z-smoke-public` (chỉ dùng route công khai, để kiểm tra chính bộ đối chiếu).
 
@@ -156,6 +158,42 @@ bin/parity up recorder --profile hcc && bin/parity up model-proxy --mode replay 
 bin/parity replay q-workflow-nodes,r-chatflow-runtime,s-workflow-management,d-dsl-export-import --target http://localhost:8000 --host localhost
 bin/parity replay j-plugin-invoke --target http://localhost:8000 --host localhost --route /e/=http://localhost:5013
 ```
+
+## Ứng dụng cơ bản, Service API, web app (Phase 6)
+
+5 luồng mới, kịch bản ở `flows/`:
+- `t-basic-apps`: app `chat`, `completion`, `agent-chat` trên console (cấu hình model, debug, dừng, kiểm duyệt từ khóa, hội thoại, phản hồi, thống kê, site, sao chép, xuất và nhập DSL).
+- `u-service-api`: Service API `/v1` của cả 5 loại app (blocking, streaming, stop, hội thoại, tin nhắn, file, workflow run/logs/events, audio).
+- `v-web-app`: web app `/api` (passport, chat, hội thoại, tin nhắn đã lưu, workflow).
+- `w-generators`: 8 route sinh prompt và sinh workflow.
+- `x-annotations`: chú thích, bật tắt trả lời theo chú thích (job nền), lịch sử trúng.
+
+Luồng `q-workflow-nodes` có thêm mẫu `truncation`: node code trả chuỗi 120.000 ký tự, mảng 1.000 và 1.001 phần tử, object 1.500 dòng (`WORKFLOW_VARIABLE_TRUNCATION_*`, `MAX_VARIABLE_SIZE`).
+
+Công cụ mới:
+- `model-proxy`: câu hỏi chứa `[[parity:slow-stream]]` nhận câu trả lời tổng hợp 3 đoạn, cách nhau 4 giây, không qua cache và không gọi upstream. Dùng để có thời gian gửi lệnh dừng. `[[parity:long-stream]]` nhận câu trả lời khoảng 980 ký tự trong 10 đoạn, cách nhau 0,5 giây (đo bộ đệm kiểm duyệt đầu ra); `[[parity:long-stream-flagged]]` và `[[parity:long-stream-flagged-tail]]` là bản có chữ "cấm" ở đoạn thứ 6 và đoạn cuối. `[[parity:tick-stream]]` (5 đoạn cách nhau 6 giây) và `[[parity:silent-stream]]` (2 đoạn cách nhau 22 giây) đo `ping` giữ kết nối.
+- Chuẩn hóa: một set chuỗi của Python trong thông báo (`{'chat', 'agent'}`) được sắp xếp trước khi so, vì Dify liệt kê theo thứ tự đổi mỗi lần tiến trình khởi động lại.
+- `model-proxy` ở chế độ replay lưu mỗi request không có trong cache vào `.state/model-misses/<key>.json`, để so với request đã ghi của cùng luồng.
+- Ngắt kết nối có chủ ý: `start_async(..., disconnect=True)` đóng kết nối sau sự kiện SSE đầu tiên (header `X-Parity-Disconnect`). Recorder ghi exchange đó với `"disconnect": true`; khi replay chỉ so sự kiện đầu và bỏ qua lưu lượng phụ.
+- `sdk-check`: gọi Service API của đích qua `sdks/nodejs-client` (bản sao của SDK, MIT), mỗi lời gọi một dòng JSON (id, thời điểm, nội dung câu trả lời được che). `--compare A B` so hai kết quả, có che nonce trong tên app.
+- `normalize-rules.yaml`, luật `shape_requests`: với câu trả lời 2xx của các route đó, chỉ so dạng (khóa và kiểu), trừ các khóa trong `keep`. Dùng cho các route mà Dify trả nội dung do prompt riêng của Dify sinh ra (luồng w). HCC-BE dùng prompt riêng, nên chỉ hình dạng câu trả lời phải giống.
+
+Quy trình Phase 6:
+
+```sh
+# Dify đang chạy, như Phase 5 (recorder, model-proxy, fake-http, sides up)
+bin/parity record t-basic-apps --recording rec-1   # tương tự u, v, w, x; mỗi luồng 2 lần, tự replay vào Dify phải đạt 100%
+bin/parity export-state && bin/parity sides down
+# tắt Dify, bật HCC-BE, migrate, import-state, chạy server và worker, rồi:
+bin/parity reseal-credentials --target http://localhost:8000
+bin/parity replay t-basic-apps,u-service-api,v-web-app,x-annotations --target http://localhost:8000 --host localhost
+bin/parity proxy-mode record && bin/parity replay w-generators --target http://localhost:8000 --host localhost; bin/parity proxy-mode replay
+bin/parity sdk-check --target http://localhost:8000 --label hcc && bin/parity sdk-check --compare .state/sdk-check/dify.jsonl .state/sdk-check/hcc.jsonl
+```
+
+Luồng `w` cần `model-proxy` ở chế độ `record`, vì prompt của HCC-BE khác prompt của Dify nên không có sẵn trong cache.
+
+Luồng c và `offline-check` cần kho tri thức GPLX của Dify trên đích: `export-state` xuất cả hàng của documents, segments, child chunks và class Weaviate (kèm vector), `import-state` nạp lại theo thứ tự Dify đánh chỉ mục. Vài child chunk có văn bản giống hệt nhau (bảng biểu mẫu) nên hòa điểm; khi chúng ở các segment khác nhau, thứ tự do Weaviate quyết định. Câu 8 của bộ nghiệm thu (lệ phí hộ chiếu, ngoài kho) rơi vào trường hợp này: chính Dify đã cho 2 thứ tự ngữ cảnh khác nhau ở các lần chạy.
 
 ## Kiểm kê (ma trận đối chiếu)
 

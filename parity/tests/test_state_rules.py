@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from paritylib import normalize, state  # noqa: E402
+from paritylib import normalize, state, vectors  # noqa: E402
 
 
 class StateTests(unittest.TestCase):
@@ -21,6 +21,13 @@ class StateTests(unittest.TestCase):
     def test_keyword_table_lists_are_sorted(self):
         row = state._keyword_table({"keyword_table": {"__data__": {"table": {"xe": ["b", "a"]}}}})
         self.assertEqual(row["keyword_table"]["__data__"]["table"], {"xe": ["a", "b"]})
+
+    def test_process_rules_follow_their_first_document(self):
+        snap = {"dataset_process_rules": [{"id": "r2", "dataset_id": "d"}, {"id": "r1", "dataset_id": "d"}, {"id": "r0", "dataset_id": "d"}],
+                "documents": [{"id": "a", "dataset_process_rule_id": "r1", "position": 1},
+                              {"id": "b", "dataset_process_rule_id": "r2", "position": 2},
+                              {"id": "c", "dataset_process_rule_id": "r1", "position": 3}]}
+        self.assertEqual([r["id"] for r in state.canonical(snap)["dataset_process_rules"]], ["r1", "r2", "r0"])
 
     def test_profile_for_target(self):
         self.assertEqual(state.profile_for("http://localhost:8000"), "hcc")
@@ -56,6 +63,40 @@ class SetCompareRequestTests(unittest.TestCase):
         canon = normalize.Canon(normalize.load_rules())
         self.assertEqual(canon.text("1795962261.0"), "<epochstr>")
         self.assertEqual(canon.text("1795962261.0 x"), "1795962261.0 x")
+
+
+class VectorCopyTests(unittest.TestCase):
+    def test_classes_are_recreated_with_their_vectors(self):
+        import gzip
+        import json
+        import tempfile
+
+        import httpx
+
+        calls = []
+
+        def handler(request):
+            body = json.loads(request.content) if request.content else None
+            calls.append((request.method, request.url.path, body))
+            if request.url.path == "/v1/batch/objects":
+                return httpx.Response(200, json=[{"result": {}} for _ in body["objects"]])
+            return httpx.Response(200, json={})
+
+        lines = [{"class": "C", "schema": {"class": "C", "vectorizer": "none"}}]
+        lines += [{"class": "C", "id": f"id-{i}", "properties": {"text": str(i)}, "vector": [i, 0.5]} for i in range(3)]
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "w.jsonl.gz"
+            with gzip.open(source, "wt") as out:
+                out.writelines(json.dumps(line) + "\n" for line in lines)
+            original = vectors._client
+            vectors._client = lambda profile: httpx.Client(base_url="http://w", transport=httpx.MockTransport(handler))
+            try:
+                counts = vectors.load(state.PROFILES["hcc"], source)
+            finally:
+                vectors._client = original
+        self.assertEqual(counts, {"C": 3})
+        self.assertEqual([(m, p) for m, p, _ in calls], [("DELETE", "/v1/schema/C"), ("POST", "/v1/schema"), ("POST", "/v1/batch/objects")])
+        self.assertEqual(calls[2][2]["objects"][1], {"class": "C", "id": "id-1", "properties": {"text": "1"}, "vector": [1, 0.5]})
 
 
 if __name__ == "__main__":

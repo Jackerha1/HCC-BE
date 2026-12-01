@@ -258,8 +258,18 @@ def canonical(snap: dict) -> dict:
     """Class names carry dataset ids with underscores: written as uuids so they number like ids. Vector
     objects are ordered by the position of their chunk (several chunks can share a text), and the
     keyword table refers to chunks by position instead of index node id, so neither depends on the
-    order in which ids are numbered."""
+    order in which ids are numbered. Process rules created in the same second with the same settings
+    differ only by id; they are ordered by the first document that uses them (k rec-2 replay into
+    HCC-BE: the database returned two such rules in either order)."""
     labels = _node_labels(snap)
+    first_use: dict[str, int] = {}
+    for doc in snap.get("documents") or []:
+        rule = str(doc.get("dataset_process_rule_id"))
+        first_use[rule] = min(first_use.get(rule, 1 << 30), doc.get("position") or 1 << 30)
+    if rules := snap.get("dataset_process_rules"):
+        datasets = list(dict.fromkeys(str(r.get("dataset_id")) for r in rules))
+        snap["dataset_process_rules"] = sorted(
+            rules, key=lambda r: (datasets.index(str(r.get("dataset_id"))), first_use.get(str(r.get("id")), 1 << 30)))
 
     def order(obj):
         label = labels.get(str(obj.get("id")), "")

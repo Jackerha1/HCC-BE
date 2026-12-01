@@ -55,6 +55,13 @@ class NormalizeTest(unittest.TestCase):
     def setUp(self):
         self.rules = normalize.load_rules()
 
+    def test_python_sets_in_messages_are_sorted(self):
+        canon = normalize.Canon(self.rules)
+        a = canon.text("App mode is not in the supported list: {'chat', 'agent', 'agent-chat'}")
+        b = canon.text("App mode is not in the supported list: {'agent-chat', 'agent', 'chat'}")
+        self.assertEqual(a, b)
+        self.assertEqual(canon.text("one: {'advanced-chat'}"), "one: {'advanced-chat'}")
+
     def test_cross_references_survive(self):
         u1, u2, u3 = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
         rec = {"status": 200, "headers": {}, "body": {"kind": "json", "value": {"id": u1, "parent": u1, "created_at": 1}}}

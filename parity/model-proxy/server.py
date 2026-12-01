@@ -11,6 +11,15 @@ request (see paritylib/modelcache.py):
 Streaming answers are stored as their list of SSE events and replayed in the same order.
 The Authorization header Dify sends is forwarded upstream as is; the proxy holds no key.
 
+A chat request whose last message contains one of the SYNTHETIC markers gets a synthetic answer
+instead (no cache, no upstream): the first chunk at once, then each further chunk after the marker's
+pause. Flows use SLOW_MARKER to stop an answer while it streams (the stop lands in the 4 s pause, so
+the partial answer is the first chunk on every run; replayed answers otherwise stream in a few
+milliseconds), and the long markers for an answer longer than Dify's output moderation buffer
+(MODERATION_BUFFER_SIZE, 300 characters), clean or with a blocked keyword ("cấm") in its 6th chunk.
+TICK_MARKER and SILENT_MARKER answers last over 20 s (keep-alive pings): five chunks 6 s apart, never
+10 s without a chunk, and two chunks 22 s apart.
+
 Run:   uv run python model-proxy/server.py --mode record --port 8091
 Admin: GET /__proxy__/stats, POST /__proxy__/mode {"mode": "replay"}
 """
@@ -31,6 +40,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from paritylib import modelcache  # noqa: E402
 
 MODES = ("record", "replay", "passthrough")
+SLOW_MARKER = "[[parity:slow-stream]]"
+SLOW_PAUSE = 4.0
+SLOW_CHUNKS = ["Phần một.", " Phần hai.", " Phần ba."]
+LONG_CHUNKS = [f"Đoạn {i}: giấy phép lái xe được cấp theo hạng, mỗi hạng ứng với loại xe và độ tuổi tối thiểu riêng. "
+               for i in range(1, 11)]
+FLAGGED_CHUNKS = [part.replace("được cấp", "bị cấm cấp") if index == 5 else part for index, part in enumerate(LONG_CHUNKS)]
+TAIL_FLAGGED_CHUNKS = [part.replace("được cấp", "bị cấm cấp") if index == 9 else part for index, part in enumerate(LONG_CHUNKS)]
+TICK_MARKER = "[[parity:tick-stream]]"
+SILENT_MARKER = "[[parity:silent-stream]]"
+SYNTHETIC = {  # checked in this order: the flagged markers contain the clean one's prefix
+    TICK_MARKER: (["Một.", " Hai.", " Ba.", " Bốn.", " Năm."], 6.0),
+    SILENT_MARKER: (["Mở đầu.", " Kết thúc."], 22.0),
+    "[[parity:long-stream-flagged-tail]]": (TAIL_FLAGGED_CHUNKS, 0.5),
+    "[[parity:long-stream-flagged]]": (FLAGGED_CHUNKS, 0.5),
+    "[[parity:long-stream]]": (LONG_CHUNKS, 0.5),
+    SLOW_MARKER: (SLOW_CHUNKS, SLOW_PAUSE),
+}
 FORWARD_HEADERS = ("authorization", "content-type", "accept", "http-referer", "x-title")
 
 
@@ -107,9 +133,55 @@ async def _forward(request: Request, path: str, body: bytes, normalized: dict, k
     return Response(data, status_code=resp.status_code, headers={"content-type": content_type})
 
 
+def _synthetic(path: str, body: bytes) -> tuple[list[str], float] | None:
+    if not path.rstrip("/").endswith("chat/completions"):
+        return None
+    try:
+        messages = json.loads(body).get("messages") or []
+    except (ValueError, AttributeError):
+        return None
+    last = json.dumps(messages[-1].get("content") if messages and isinstance(messages[-1], dict) else "", ensure_ascii=False)
+    return next((answer for marker, answer in SYNTHETIC.items() if marker in last), None)
+
+
+def _slow_answer(body: bytes, chunks: list[str] = SLOW_CHUNKS, pause: float = SLOW_PAUSE):
+    """The synthetic answer of a marked request (see the module docstring)."""
+    import asyncio
+
+    request = json.loads(body)
+    model = request.get("model", "")
+
+    def chunk(content: str, finish=None, usage=None) -> str:
+        out = {"id": "gen-parity-slow", "object": "chat.completion.chunk", "created": 0, "model": model,
+               "choices": [{"index": 0, "delta": {"content": content, "role": "assistant"}, "finish_reason": finish}]}
+        if usage:
+            out["usage"] = usage
+        return "data: " + json.dumps(out, ensure_ascii=False) + "\n\n"
+
+    usage = {"prompt_tokens": 10, "completion_tokens": len(chunks), "total_tokens": 10 + len(chunks)}
+    if not request.get("stream"):
+        message = {"role": "assistant", "content": "".join(chunks)}
+        return JSONResponse({"id": "gen-parity-slow", "object": "chat.completion", "created": 0, "model": model,
+                             "choices": [{"index": 0, "message": message, "finish_reason": "stop"}], "usage": usage})
+
+    async def gen():
+        for index, part in enumerate(chunks):
+            if index:
+                await asyncio.sleep(pause)
+            yield chunk(part).encode()
+        yield chunk("", "stop", usage).encode()
+        yield b"data: [DONE]\n\n"
+
+    return StreamingResponse(gen(), status_code=200, headers={"content-type": "text/event-stream"})
+
+
 async def proxy(request: Request):
     path = request.path_params["path"]
     body = await request.body()
+    synthetic = _synthetic(path, body)
+    if synthetic is not None:
+        STATE.stats["slow"] = STATE.stats.get("slow", 0) + 1
+        return _slow_answer(body, *synthetic)
     normalized = modelcache.normalize_request(request.method, path, body, STATE.rules)
     if STATE.mode == "passthrough":
         return await _forward(request, path, body, normalized, None)
@@ -124,6 +196,7 @@ async def proxy(request: Request):
     STATE.stats["misses"] += 1
     if STATE.mode == "replay":
         STATE.stats["errors"] += 1
+        modelcache.store_miss(key, normalized)
         return JSONResponse({"error": {"message": f"model-proxy replay miss for key {key}", "type": "replay_miss"}}, status_code=599)
     response = await _forward(request, path, body, normalized, key, order)
     if order is not None and (stored := modelcache.load(key)) is not None:

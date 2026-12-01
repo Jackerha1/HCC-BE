@@ -47,6 +47,9 @@ assign:
   - {file: '^controllers/console/workspace/skills\.py$', module: agent-apps, phase: 8}
   - {file: '^controllers/console/app/(agent_app_[a-z_]+|agent_config_inspector)\.py$', module: agent-apps, phase: 8}
   - {file: '^controllers/console/agent/', module: agent-apps, phase: 8}
+  # chat, message, feedback and audio routes of Agent apps live in the app controllers but belong to
+  # the Agent app type (Validation Session 14: moved from phase 6 with the other agent routes)
+  - {surface: console, path: '^/console/api/agent/', module: agent-apps, phase: 8}
   - {file: '^controllers/console/datasets/rag_pipeline/', module: rag-pipeline, phase: 8}
   - {file: '^controllers/console/datasets/(data_source|website)\.py$', module: datasource, phase: 8}
   - {file: '^controllers/console/knowledge_fs/', module: knowledge-fs, phase: 8}
@@ -117,6 +120,9 @@ assign:
   - {surface: job, kind: beat, path: 'plugin', module: plugins, phase: 3}
   - {surface: job, kind: beat, path: 'tidb', module: vdb, phase: 9}
   - {surface: job, kind: beat, path: '(embedding_cache|unused_datasets|document|dataset|queue_monitor)', module: datasets, phase: 4}
+  # workflow schedules run with the triggers (phase 7); trace reconciling belongs to tracing (phase 9)
+  - {surface: job, kind: beat, path: '^workflow_schedule_task$', module: triggers, phase: 7}
+  - {surface: job, kind: beat, path: '^reconcile_application_traces$', module: tracing, phase: 9}
   - {surface: job, kind: beat, path: '(messages|conversation|app|api_token|workflow|sandbox_expired)', module: apps, phase: 6}
   - {surface: job, kind: beat, path: 'knowledge_fs', module: knowledge-fs, phase: 8}
   - {surface: job, kind: beat, path: 'agent', module: agent-apps, phase: 8}
@@ -141,6 +147,9 @@ assign:
   # Notion and website re-sync jobs belong to the data source feature (phase 8)
   - {surface: job, file: '^tasks/(document_indexing_sync_task|sync_website_document_indexing_task)\.py$', module: datasource, phase: 8}
   - {surface: job, file: '(dataset|document|segment|index|notion|website|embedding|qa_|batch_import|child_chunk|metadata|vdb)', module: datasets, phase: 4}
+  # the app execution queue (async workflow runs) and resuming paused app runs belong to phase 7
+  - {surface: job, path: '^resume_app_execution$', module: human-input, phase: 7}
+  - {surface: job, path: '^tasks\.app_generate\.workflow_execute_task\.workflow_based_app_execution_task$', module: triggers, phase: 7}
   - {surface: job, file: '^tasks/app_generate/', module: apps, phase: 6}
   # workflow jobs owned by a later feature: the async queue that runs trigger and webhook workflows and
   # resumes paused runs, and the workflow schedules (phase 7); workflow run archives (phase 9)
@@ -166,6 +175,8 @@ assign:
   - {surface: config, path: '^MAX_SUBMIT_COUNT$', module: human-input, phase: 7}
   - {surface: config, path: '^ASYNC_WORKFLOW_SCHEDULER_GRANULARITY$', module: triggers, phase: 7}
   - {surface: config, path: '^WORKFLOW_CALL_MAX_DEPTH$', module: tools, phase: 7}
+  - {surface: config, path: '^HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS$', module: human-input, phase: 7}
+  - {surface: config, path: '^TENANT_ISOLATED_TASK_CONCURRENCY$', module: triggers, phase: 7}
   - {surface: config, path: '^WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS$', module: apps, phase: 6}
   - {surface: config, path: '^(WORKFLOW_VARIABLE_TRUNCATION_|MAX_VARIABLE_SIZE$)', module: workflows, phase: 6}
   - {surface: config, detail: 'class=(WorkflowConfig|WorkflowNodeExecutionConfig|WorkflowVariableTruncationConfig|CodeExecutionSandboxConfig|RepositoryConfig|WorkflowLogConfig|AsyncWorkflowConfig|MultiModalTransferConfig)$', module: workflows, phase: 5}
@@ -201,3 +212,6 @@ out_of_scope:
   - {module: '^knowledge-fs$', reason: knowledge-fs}
   # marketplace routes need marketplace.dify.ai (internet); plugins are installed from .difypkg only; not built
   - {path: 'marketplace', reason: marketplace}
+  # sandbox-plan record cleanup (old messages and logs) only runs with Dify Cloud billing; HCC has no billing
+  - {path: '^SANDBOX_EXPIRED_RECORDS_', reason: cloud-billing}
+  - {path: '(^|\.)clean_messages$', reason: cloud-billing}

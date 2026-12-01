@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config, fixtures
+from . import config, fixtures, state, vectors
 from .client import FlowClient, FlowError
 from .replay import Replayer, new_nonce, write_report
 
@@ -23,7 +23,7 @@ DRIVERS = ROOT / "drivers"
 FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-import", "e-foundation", "f-isolation",
          "h-plugins", "i-model-providers", "j-plugin-invoke", "k-knowledge-crud", "l-knowledge-hierarchical", "m-knowledge-retrieval",
          "n-knowledge-service-api", "o-external-knowledge", "p-knowledge-extras", "q-workflow-nodes", "r-chatflow-runtime",
-         "s-workflow-management"]
+         "s-workflow-management", "t-basic-apps", "u-service-api", "v-web-app", "w-generators", "x-annotations"]
 EXTRA_FLOWS = ["z-smoke-public", "g-root-endpoints"]  # not part of `all`: checks the harness itself without credentials
 RECORDER_PORT, PROXY_PORT, EXTERNAL_KB_PORT, FAKE_HTTP_PORT = 8090, 8091, 8092, 8093
 # Side ports of the recorder: the backend calls the plugin daemon through 5012, the daemon calls the
@@ -231,6 +231,63 @@ def cmd_record(args):
         print(f"saved {saved.get('exchanges')} exchanges -> {saved.get('path')}")
 
 
+def cmd_sdk_check(args):
+    """Drive the target's Service API with sdks/nodejs-client (MIT) and keep one JSON line per SDK call;
+    with --compare, diff two such outputs (Dify vs HCC-BE)."""
+    import re
+    import shutil
+    import subprocess
+
+    if args.compare:
+        def lines(path):  # app names carry the run's nonce
+            return [re.sub(r"\bn[0-9a-f]{10}\b", "<nonce>", line) for line in Path(path).read_text().splitlines()]
+
+        left, right = (lines(p) for p in args.compare)
+        bad = [(a, b) for a, b in zip(left, right, strict=False) if a != b]
+        for a, b in bad:
+            print(f"- {a}\n+ {b}")
+        note = "" if len(left) == len(right) else " (line counts differ)"
+        print(f"{len(left) - len(bad)}/{len(left)} SDK calls answer the same{note}")
+        return 1 if bad or len(left) != len(right) else 0
+    work = config.STATE / "sdk-check"
+    sdk = work / "sdk"
+    shutil.rmtree(sdk, ignore_errors=True)
+    shutil.copytree(ROOT.parents[1] / "dify" / "sdks" / "nodejs-client" / "src", sdk / "src")
+    for path in (sdk / "src").rglob("*.ts"):
+        if path.name.endswith(".test.ts"):
+            path.unlink()
+            continue  # the SDK's own unit tests run separately; Node runs the sources as TypeScript
+        path.write_text(re.sub(r"from '(\.\.?/[^']+)'", r"from '\1.ts'", path.read_text()))
+    shutil.copy(ROOT / "sdk-check" / "calls.mts", work / "calls.mts")
+    ctx = _context()
+    client = FlowClient(args.target)
+    driver = _driver("u-service-api")
+    apps: list[str] = []
+    try:
+        client.console_login(ctx.secret("console_email"), ctx.secret("console_password"))
+        setup = driver["setup_apps"](client, ctx, apps)
+        keys = {name: setup[name][1]["Authorization"][7:] for name in ("chat", "completion", "workflow")}
+        conf = work / "config.json"
+        conf.write_text(json.dumps({"base": f"{args.target.rstrip('/')}/v1", "user": f"parity-sdk-{ctx.nonce}",
+                                    **{f"{k}_key": v for k, v in keys.items()}}))
+        conf.chmod(0o600)
+        out = subprocess.run(["node", str(work / "calls.mts"), str(conf)], cwd=work, capture_output=True, text=True, timeout=600)
+        conf.unlink()
+        if out.returncode != 0:
+            print(out.stderr[-2000:])
+            return 1
+        target = work / f"{args.label}.jsonl"
+        target.write_text(out.stdout)
+        lines = out.stdout.splitlines()
+        failed = [line for line in lines if '"ok":false' in line]
+        print(f"{len(lines)} SDK calls, {len(failed)} answered an error -> {target}")
+        return 0
+    finally:
+        for app in apps:
+            client.delete(f"/console/api/apps/{app}", expect=None)
+        client.close()
+
+
 def cmd_replay(args):
     flows = FLOWS if args.flow == "all" else args.flow.split(",")
     if args.mark_phase:
@@ -381,7 +438,8 @@ def cmd_offline_check(args):
         answer = (data.get("answer") or "").lower()
         ok = resp.status_code == 200 and all(k.lower() in answer for k in must) and not any(k.lower() in answer for k in must_not)
         passed += ok
-        print(f"{index}. {'PASS' if ok else 'FAIL'} [{resp.status_code}] {question}")
+        sources = sorted({r.get("document_name", "") for r in (data.get("metadata") or {}).get("retriever_resources") or []})
+        print(f"{index}. {'PASS' if ok else 'FAIL'} [{resp.status_code}] {question}\n   sources: {sources}")
     stats = httpx.get(f"http://127.0.0.1:{PROXY_PORT}/__proxy__/stats").json()
     print(f"RESULT: {passed}/{len(cases)}; proxy hits={stats['hits']} misses={stats['misses']} upstream_calls={stats['upstream_calls']}")
     return 0 if stats["misses"] == 0 and stats["upstream_calls"] == 0 else 1
@@ -430,11 +488,15 @@ STATE_TABLES = [
     "tenant_preferred_model_providers", "provider_orders", "tenant_credit_pools",
     # Phase 5: the workflows, web app and model configuration of the apps flows export (the proxy chatflow)
     "workflows", "workflow_version_counters", "sites", "app_model_configs", "app_dataset_joins",
+    # the content of the knowledge bases the proxy chatflow retrieves from (flow c, offline-check)
+    "documents", "document_segments", "child_chunks", "dataset_process_rules", "dataset_keyword_tables",
+    "dataset_metadatas", "dataset_metadata_bindings", "dataset_permissions", "segment_attachment_bindings",
 ]
 # Stored files the replay target needs: uploads, and each workspace's private key (credentials are
 # encrypted with the workspace key pair, whose public half is a column of `tenants`).
 STATE_FILE_PREFIXES = ["upload_files", "privkeys"]
 STATE_DUMP = config.STATE / "seed" / "dify-data.sql"
+STATE_VECTORS = config.STATE / "seed" / "dify-weaviate.jsonl.gz"  # Weaviate classes of those datasets (see vectors.py)
 
 
 def cmd_export_state(args):
@@ -449,6 +511,9 @@ def cmd_export_state(args):
     STATE_DUMP.write_text(text)
     STATE_DUMP.chmod(0o600)
     print(f"wrote {STATE_DUMP} ({text.count('COPY public.')} tables)")
+    counts = vectors.export(state.PROFILES["dify"], STATE_VECTORS)
+    STATE_VECTORS.chmod(0o600)
+    print(f"wrote {STATE_VECTORS} ({len(counts)} classes, {sum(counts.values())} objects)")
     return 0
 
 
@@ -489,6 +554,9 @@ def cmd_import_state(args):
     subprocess.run(["docker", "exec", "-i", args.container, "sh", "-c", 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'],
                    input=script, text=True, check=True, stdout=subprocess.DEVNULL)
     print(f"loaded {len(STATE_TABLES)} tables into {args.container}")
+    if STATE_VECTORS.exists():
+        counts = vectors.load(state.PROFILES[args.state_profile], STATE_VECTORS)
+        print(f"loaded {len(counts)} Weaviate classes ({sum(counts.values())} objects)")
     secrets_ = config.load_secrets()
     for email_key, password_key in REPLAY_ACCOUNTS:
         if email_key not in secrets_ or password_key not in secrets_:
@@ -530,6 +598,14 @@ def main(argv=None):
     p = sub.add_parser("setup-isolation", help="create workspace B (owner, app, dataset) in Dify for the isolation flow (idempotent)")
     p.add_argument("--target", default="http://localhost")
     p.set_defaults(func=cmd_setup, script="setup-isolation")
+    p = sub.add_parser("sdk-check", help="call the target's Service API through sdks/nodejs-client and keep the results")
+    p.add_argument("--target", default="http://localhost")
+    p.add_argument("--label", default="dify")
+    p.add_argument("--compare", nargs=2, metavar=("A", "B"), help="compare two sdk-check outputs instead")
+    p.set_defaults(func=cmd_sdk_check)
+    p = sub.add_parser("reseal-credentials", help="re-enter workspace A's model-proxy credentials on the target (after import-state)")
+    p.add_argument("--target", default="http://localhost:8000")
+    p.set_defaults(func=cmd_setup, script="reseal-credentials")
     p = sub.add_parser("reset-plugins", help="remove plugins, models and credentials from workspace B (start state of flows h, i, j)")
     p.add_argument("--target", default="http://localhost")
     p.set_defaults(func=cmd_setup, script="reset-plugins")
@@ -584,6 +660,7 @@ def main(argv=None):
     p.add_argument("--files-from", default=str(ROOT.parents[1] / "dify" / "docker" / "volumes" / "app" / "storage"),
                    help="Dify storage directory whose upload_files/ are copied to the target ('' to skip)")
     p.add_argument("--import-files-cmd", default="HCC_ENV_FILE=local-dev.vars uv run python manage.py import_files '{directory}'")
+    p.add_argument("--state-profile", default="hcc", choices=["hcc"], help="Weaviate the exported dataset classes are loaded into")
     p.set_defaults(func=cmd_import_state)
     p = sub.add_parser("export-state", help="dump the Phase 2+ table rows from Dify for seeding a replay target")
     p.add_argument("--container", default="docker-db_postgres-1")

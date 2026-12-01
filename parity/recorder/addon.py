@@ -204,6 +204,7 @@ class ParityRecorder:
             "actor": headers.get("X-Parity-Actor", ""),
             "poll": headers.get("X-Parity-Poll", "") == "1",
             "async": headers.get("X-Parity-Async", ""),
+            "disconnect": headers.get("X-Parity-Disconnect", "") == "1",
             "wait": headers.get("X-Parity-Wait", ""),
             "started": time.time(),
             "gap_ms": round((time.time() - self.active.last_end) * 1000) if self.active.last_end else 0,
@@ -271,6 +272,9 @@ class ParityRecorder:
         info = flow.metadata.get("parity")
         if not info or flow.metadata.get("parity_control"):
             return
+        self._finish_exchange(flow, info)
+
+    def _finish_exchange(self, flow: http.HTTPFlow, info: dict):
         resp = flow.response
         body = b"".join(info["chunks"]) if "chunks" in info else (resp.raw_content and resp.get_content(strict=False)) or b""
         exchange = {
@@ -281,6 +285,7 @@ class ParityRecorder:
             "actor": info["actor"],
             **({"async": info["async"]} if info["async"] else {}),
             **({"wait": info["wait"]} if info["wait"] else {}),
+            **({"disconnect": True} if info.get("disconnect") else {}),
             "elapsed_ms": round((time.time() - info["started"]) * 1000),
             "gap_ms": info["gap_ms"],
             **self._message(flow.request, resp, body),
@@ -295,6 +300,9 @@ class ParityRecorder:
             self._finish_side(flow, error=str(flow.error))
             return
         info = flow.metadata.get("parity")
+        if info and info.get("disconnect") and flow.response is not None:
+            self._finish_exchange(flow, info)  # the client closed the stream on purpose: keep what it received
+            return
         if info and self.inflight and self.inflight["seq"] == info["seq"]:
             self.inflight = None
 
