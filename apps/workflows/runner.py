@@ -14,16 +14,20 @@ and loops (their own events are not sent).
 """
 
 import json
+import queue
+import threading
 import time
 import uuid
 from collections import deque
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 from django.conf import settings
+from django.db import connection
 from graphon.engine import Engine
 from graphon.engine.command.builtin.redis import RedisChannel
 from graphon.engine.filter.builtin.response_stream.filter import ResponseStreamFilter
@@ -47,8 +51,10 @@ from graphon.workflow_type_encoder import WorkflowRuntimeTypeConverter
 from apps.accounts.models import Account
 from core import kv
 from core.errors import ApiError
+from core.http import Pings, sse_text
 from core.timefmt import utcnow
 
+from . import truncation
 from . import variables as wvars
 from .models import WorkflowAppLog, WorkflowNodeExecution, WorkflowRun
 from .runtime import files as wfiles
@@ -105,6 +111,28 @@ def naive(moment: datetime | None) -> datetime | None:
 def account_brief(account_id) -> dict:
     account = Account.objects.filter(id=account_id).first() if account_id else None
     return {"id": str(account.id), "name": account.name, "email": account.email} if account else {}
+
+
+CITATION_KEYS = ("position", "dataset_id", "dataset_name", "document_id", "document_name", "data_source_type", "segment_id",
+                 "retriever_from", "score", "hit_count", "word_count", "segment_position", "index_node_hash", "content", "page",
+                 "doc_metadata", "files", "summary", "title", "document_asset_id", "document_revision", "document_version",
+                 "knowledge_fs_citation")
+
+
+def citation(resource) -> dict:
+    """A knowledge citation as a chat message's retriever_resources lists it [Hợp đồng: flow c]."""
+    data = dict(resource)
+    return {key: jsonable(data.get(key)) for key in CITATION_KEYS}
+
+
+def web_node(data: dict) -> dict:
+    """A node event as the web app gets it: no inputs, process data or outputs, no truncation flags and no
+    agent strategy (flow v)."""
+    out = {k: v for k, v in data.items() if not k.endswith("_truncated") and k != "agent_strategy"}
+    for key in ("inputs", "process_data", "outputs"):
+        if key in out:
+            out[key] = None
+    return out
 
 
 class InputError(ApiError):
@@ -196,13 +224,14 @@ def validate_inputs(spec: RunSpec, graph: dict) -> dict:
 
 
 def system_variables(spec: RunSpec, run_id: str) -> dict:
+    # Key order as Dify keeps the run inputs (a JSON text with ASCII escapes, GET /v1/workflows/run/<id>, flow u).
     out: dict[str, Any] = {"files": [wfiles.from_mapping(spec.tenant_id, f) for f in spec.files or []], "user_id": spec.user_ref,
-           "app_id": str(spec.app.id), "workflow_id": str(spec.workflow.id), "workflow_run_id": spec.sys_workflow_run_id or run_id}
+           "app_id": str(spec.app.id), "timestamp": int(time.time()), "workflow_id": str(spec.workflow.id),
+           "workflow_run_id": spec.sys_workflow_run_id or run_id}
     if spec.single_container and spec.chat is not None:
         del out["workflow_run_id"]  # a chatflow's container run has no sys.workflow_run_id
     if spec.chat is not None:
         out.update(query=spec.chat.query, conversation_id=str(spec.chat.conversation.id), dialogue_count=spec.chat.dialogue_count)
-    out["timestamp"] = int(time.time())
     return out
 
 
@@ -228,11 +257,44 @@ def channel_key(task_id: str) -> str:
     return f"workflow:{task_id}:commands"
 
 
+STOP_POLL_SECONDS = 0.2
+
+
+def _stop_key(task_id: str) -> str:
+    return kv.key(f"workflow_stop:{task_id}")
+
+
 def request_stop(task_id: str):
-    """Stop a running task (stop route): the engine reads the abort command between node steps."""
+    """Stop a running task (stop route). The run ends at once, as in Dify (its event pipeline stops
+    listening): the stream answers workflow_finished "stopped" and the running node is marked failed,
+    while the engine gets the abort command and winds down in the background. A task id that is not a
+    UUID is refused on the console, web app and Service API routes alike (Dify 1.20.0, sdk-check)."""
     from graphon.engine.command.entities import AbortCommand
 
+    try:
+        uuid.UUID(str(task_id))
+    except ValueError as exc:
+        raise ApiError(400, "invalid_param", "Invalid task ID: expected a UUID") from exc
+    kv.client().set(_stop_key(task_id), "1", ex=600)
     RedisChannel(kv.client(), channel_key(task_id)).send_command(AbortCommand(reason="User requested stop"))
+
+
+def stop_requested(task_id: str) -> bool:
+    return bool(kv.client().exists(_stop_key(task_id)))
+
+
+class ConnectionLayer(Layer):
+    """Hands each worker thread's database connection back to the pool after every node.
+
+    graphon runs nodes in worker threads that end with the run. Django opens one connection per thread,
+    and a thread that ends without closing it keeps that pool slot forever."""
+
+    @contextmanager
+    def node_run_context(self, node, *, parent_execution_id=None):
+        try:
+            yield
+        finally:
+            connection.close()
 
 
 class ResponseLayer(Layer):
@@ -292,9 +354,12 @@ class RunStream:
         self.usage = LLMUsage.empty_usage()
         self.pool: VariablePool | None = None
         self.steps = 0  # node runs outside containers, retries included (total_steps)
+        self.retriever_resources: list[dict] = []  # knowledge citations of the model nodes (chat message_end)
 
     # ------------------------------------------------------------ envelopes
     def envelope(self, event: str, data: dict) -> dict:
+        if self.spec.invoke_from == "web-app" and event in ("node_started", "node_finished", "node_retry"):
+            data = web_node(data)
         out: dict = {"event": event, "workflow_run_id": self.run_id, "task_id": self.task_id, "data": data}
         if self.spec.chat is not None:
             out.update(conversation_id=str(self.spec.chat.conversation.id), message_id=str(self.spec.chat.message.id),
@@ -306,7 +371,7 @@ class RunStream:
         self.run = WorkflowRun.objects.create(
             id=self.run_id, tenant_id=self.spec.tenant_id, app_id=self.spec.app.id, workflow_id=self.spec.workflow.id,
             type=self.spec.workflow.type, triggered_from=self.spec.triggered_from, version=self.spec.workflow.version,
-            graph=json.dumps(self.graph, ensure_ascii=False), inputs=json.dumps(jsonable(inputs_for_record), ensure_ascii=False),
+            graph=json.dumps(self.graph, ensure_ascii=False), inputs=json.dumps(jsonable(inputs_for_record)),
             status="running", created_by_role=self.spec.created_by_role, created_by=self.spec.created_by, created_at=utcnow())
 
     def _finish_run(self):
@@ -430,6 +495,12 @@ class RunStream:
                 "outputs_truncated": False, "status": "retry", "error": error, "elapsed_time": elapsed, "execution_metadata": None,
                 "created_at": epoch(row.created_at), "finished_at": epoch(utcnow()), "files": [], "iteration_id": it, "loop_id": lp,
                 "retry_index": retry_index})
+        draft_outputs = outputs  # draft variables keep their own cut (truncation.draft_value)
+        whole = {"inputs": inputs, "process_data": process, "outputs": outputs}
+        inputs, cut_inputs = truncation.node_part(inputs)
+        process, cut_process = truncation.node_part(process)
+        outputs, cut_outputs = truncation.node_part(outputs)
+        flags = {"inputs_truncated": cut_inputs, "process_data_truncated": cut_process, "outputs_truncated": cut_outputs}
         row.inputs = json.dumps(inputs, ensure_ascii=False)
         row.process_data = json.dumps(process, ensure_ascii=False)
         row.outputs = json.dumps(outputs, ensure_ascii=False)
@@ -439,18 +510,21 @@ class RunStream:
         row.execution_metadata = json.dumps(metadata, ensure_ascii=False) if metadata else None
         row.finished_at = utcnow()
         row.save()
+        for part, cut in (("inputs", cut_inputs), ("process_data", cut_process), ("outputs", cut_outputs)):
+            if cut:
+                truncation.offload(row, part, whole[part])
         if result.llm_usage and result.llm_usage.total_tokens and not getattr(event, "container_id", ""):
             self.total_tokens += result.llm_usage.total_tokens
             self.usage = self.usage.plus(result.llm_usage)
         files = output_files(dict(result.outputs or {}))
         shown_error = (result.error or "Unknown error") if status == "exception" else error
         data = {"id": event.id, "node_id": event.node_id, "node_type": event.node_type, "title": row.title, "index": info.index,
-                "predecessor_node_id": None, "inputs": inputs, "inputs_truncated": False, "process_data": process,
-                "process_data_truncated": False, "outputs": outputs, "outputs_truncated": False, "status": status, "error": shown_error,
+                "predecessor_node_id": None, "inputs": inputs, "process_data": process, "outputs": outputs, **flags, "status": status,
+                "error": shown_error,
                 "elapsed_time": elapsed, "execution_metadata": metadata or None, "created_at": epoch(row.created_at),
                 "finished_at": epoch(row.finished_at), "files": files, "iteration_id": it, "loop_id": lp}
         if self.spec.invoke_from == "debugger" and status in ("succeeded", "exception"):
-            wvars.save_node_outputs(self.spec, row, event, outputs)
+            wvars.save_node_outputs(self.spec, row, event, draft_outputs)
         if info.node_type in CONTAINER_TYPES:
             return None
         return self.envelope("node_finished", data)
@@ -517,6 +591,7 @@ class RunStream:
         engine.add_layer(
             ExecutionLimitsLayer(max_steps=settings.WORKFLOW_MAX_EXECUTION_STEPS, max_time=settings.WORKFLOW_MAX_EXECUTION_TIME)
         )
+        engine.add_layer(ConnectionLayer())
         return engine
 
     def llm_usage(self) -> dict:
@@ -586,18 +661,52 @@ class RunStream:
                 yield from layer.drain()
             yield from layer.finish()
 
+        items: queue.Queue = queue.Queue()
+
+        def pump():
+            from django.db import connections
+
+            with use_workflow_file_runtime(engine.file_runtime):
+                try:
+                    for event in events():
+                        items.put(("event", event))
+                except Exception as exc:  # noqa: BLE001 - engine errors end the run as failed
+                    items.put(("error", exc))
+                finally:
+                    items.put(("done", None))
+                    connections.close_all()
+
+        threading.Thread(target=pump, name="graph-engine", daemon=True).start()
+        pings = Pings(self.started)  # keep-alive pings, every 10 s from the start (as for app answers)
         with use_workflow_file_runtime(engine.file_runtime):
-            try:
-                for event in events():
-                    payload = self.handle(event)
-                    if payload is not None:
-                        if isinstance(payload, list):
-                            yield from payload
-                        else:
-                            yield payload
-            except Exception as exc:  # noqa: BLE001 - engine errors end the run as failed
-                if self.status == "running":
-                    self.status, self.error = "failed", str(exc)
+            while True:
+                try:
+                    kind, item = items.get(timeout=STOP_POLL_SECONDS)
+                except queue.Empty:
+                    yield from pings.due()
+                    if stop_requested(self.task_id):
+                        self.status, self.error, self.outputs = "stopped", "Aborted: User requested stop", {}
+                        self._abort_running()
+                        break
+                    continue
+                yield from pings.due()
+                if kind == "done":
+                    break
+                if kind == "error":
+                    if self.status == "running":
+                        self.status, self.error = "failed", str(item)
+                    break
+                try:
+                    payload = self.handle(item)
+                except Exception as exc:  # noqa: BLE001 - engine errors end the run as failed
+                    if self.status == "running":
+                        self.status, self.error = "failed", str(exc)
+                    break
+                if payload is not None:
+                    if isinstance(payload, list):
+                        yield from payload
+                    else:
+                        yield payload
         if self.status == "paused":
             return
         self._finish_run()
@@ -614,6 +723,9 @@ class RunStream:
         yield self.finished_payload()
 
     def handle(self, event):  # noqa: C901 - one branch per engine event kind
+        if isinstance(event, ne.NodeRunRetrieverResourceEvent):
+            self.retriever_resources.extend(citation(r) for r in event.retriever_resources)
+            return None
         if isinstance(event, ne.NodeRunRetryEvent):
             return self.node_result(event, "retry", event.error, retry=True)
         if isinstance(event, ne.NodeRunStartedEvent):
@@ -683,7 +795,7 @@ def stream_response(stream: RunStream):
     def body():
         yield "event: ping\n\n"
         for payload in stream.events():
-            yield sse(payload)
+            yield sse_text(payload)
 
     resp = StreamingHttpResponse(live_stream(body()), content_type="text/event-stream; charset=utf-8")
     resp["Cache-Control"] = "no-cache"
@@ -694,5 +806,6 @@ def stream_response(stream: RunStream):
 def run_blocking(stream: RunStream) -> dict:
     last = None
     for payload in stream.events():
-        last = payload
+        if payload.get("event") != "ping":
+            last = payload
     return last or {}

@@ -78,20 +78,19 @@ class KnowledgeRetrievalNode(Node[KnowledgeRetrievalNodeData]):
         config = self.node_data.multiple_retrieval_config or {}
         top_k = int(config.get("top_k") or 4)
         threshold = config.get("score_threshold")
-        hits: list[tuple[Any, Any]] = []
+        found: list[tuple[Any, dict]] = []
         for dataset in datasets:
             model = dict(dataset.retrieval_model or {})
             model.update({"top_k": top_k, "score_threshold_enabled": threshold is not None, "score_threshold": threshold})
             if not config.get("reranking_enable"):
                 model.update({"reranking_enable": False})
-            for hit in search.retrieve(dataset, query, model):
-                hits.append((dataset, hit))
-        hits.sort(key=lambda pair: pair[1].score, reverse=True)
+            # a hierarchical dataset finds child chunks: each counts for its parent segment
+            for entry in search.by_segment(dataset, search.retrieve(dataset, query, model)):
+                found.append((dataset, entry))
+        found.sort(key=lambda pair: pair[1]["score"], reverse=True)
         out: list[dict] = []
-        for dataset, hit in hits[:top_k]:
-            segment = DocumentSegment.objects.filter(dataset_id=dataset.id, index_node_id=hit.node_id).first()
-            if segment is None or not segment.enabled:
-                continue
+        for dataset, entry in found[:top_k]:
+            segment, score = entry["segment"], entry["score"]
             document = Document.objects.filter(id=segment.document_id).first()
             DocumentSegment.objects.filter(id=segment.id).update(hit_count=F("hit_count") + 1)
             out.append({
@@ -104,8 +103,8 @@ class KnowledgeRetrievalNode(Node[KnowledgeRetrievalNodeData]):
                     "data_source_type": document.data_source_type if document else None,
                     "segment_id": str(segment.id),
                     "retriever_from": "workflow",
-                    "score": hit.score,
-                    "child_chunks": [],
+                    "score": score,
+                    "child_chunks": entry["children"],
                     "segment_hit_count": segment.hit_count,
                     "segment_word_count": segment.word_count,
                     "segment_position": segment.position,

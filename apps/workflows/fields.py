@@ -81,10 +81,10 @@ def node_execution(row: WorkflowNodeExecution, *, listed: bool = False, graph: d
         "created_by_account": account,
         "created_by_end_user": end_user,
         "finished_at": epoch(row.finished_at),
-        "inputs_truncated": False,
-        "outputs_truncated": False,
-        "process_data_truncated": False,
     }
+    from .truncation import flags
+
+    out.update(flags(row))
     if row.status == "retry" and row.node_execution_id and ":retry:" in row.node_execution_id:
         out["retry_index"] = int(row.node_execution_id.rsplit(":", 1)[1])
     return out

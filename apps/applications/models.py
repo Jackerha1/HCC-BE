@@ -6,7 +6,22 @@ from decimal import Decimal
 from django.db import models
 from django.db.models import F, Q
 
-from core.dbfields import EmptyVarchar, NaiveDateTimeField, PlainJSONField, Zero, flag, index, integer, stamp, uuid_pk, varchar
+from core.dbfields import (
+    EmptyVarchar,
+    NaiveDateTimeField,
+    NowFn,
+    PlainJSONField,
+    PlainNumeric,
+    Zero,
+    flag,
+    index,
+    integer,
+    stamp,
+    unique,
+    uuid_pk,
+    varchar,
+)
+from core.timefmt import utcnow
 
 
 class App(models.Model):
@@ -231,3 +246,179 @@ class Message(models.Model):
             index("message_end_user_idx", "app_id", "from_source", "from_end_user_id"),
             index("message_workflow_run_id_idx", "conversation_id", "workflow_run_id"),
         ]
+
+
+class MessageFeedback(models.Model):
+    """A like or dislike on a message, from its user ("user") or from the console ("admin")."""
+
+    id = uuid_pk()
+    app_id = models.UUIDField()
+    conversation_id = models.UUIDField()
+    message_id = models.UUIDField()
+    rating = varchar()
+    content = models.TextField(null=True)
+    from_source = varchar()
+    from_end_user_id = models.UUIDField(null=True)
+    from_account_id = models.UUIDField(null=True)
+    created_at = stamp()
+    updated_at = stamp()
+
+    class Meta:
+        db_table = "message_feedbacks"
+        indexes = [index("message_feedback_app_idx", "app_id"),
+                   index("message_feedback_conversation_idx", "conversation_id", "from_source", "rating"),
+                   index("message_feedback_message_idx", "message_id", "from_source")]
+
+
+class MessageFile(models.Model):
+    id = uuid_pk()
+    message_id = models.UUIDField()
+    type = varchar()
+    transfer_method = varchar()
+    url = models.TextField(null=True)
+    upload_file_id = models.UUIDField(null=True)
+    created_by_role = varchar()
+    created_by = models.UUIDField()
+    created_at = stamp()
+    belongs_to = varchar(null=True)
+
+    class Meta:
+        db_table = "message_files"
+        indexes = [index("message_file_created_by_idx", "created_by"), index("message_file_message_idx", "message_id"),
+                   index("message_file_upload_file_id_idx", "upload_file_id")]
+
+
+class MessageChain(models.Model):
+    id = uuid_pk()
+    message_id = models.UUIDField()
+    type = varchar()
+    input = models.TextField(null=True)
+    output = models.TextField(null=True)
+    created_at = stamp(precision=6)
+
+    class Meta:
+        db_table = "message_chains"
+        indexes = [index("message_chain_message_id_idx", "message_id")]
+
+
+class MessageAgentThought(models.Model):
+    """One round of an agent app's answer: the model's thought, the tool it called and what came back."""
+
+    id = uuid_pk()
+    message_id = models.UUIDField()
+    message_chain_id = models.UUIDField(null=True)
+    position = models.IntegerField()
+    thought = models.TextField(null=True)
+    tool = models.TextField(null=True)
+    tool_input = models.TextField(null=True)
+    observation = models.TextField(null=True)
+    tool_process_data = models.TextField(null=True)
+    message = models.TextField(null=True)
+    message_token = models.IntegerField(null=True)
+    message_unit_price = PlainNumeric(null=True)
+    answer = models.TextField(null=True)
+    answer_token = models.IntegerField(null=True)
+    answer_unit_price = PlainNumeric(null=True)
+    tokens = models.IntegerField(null=True)
+    total_price = PlainNumeric(null=True)
+    currency = models.CharField(max_length=None, null=True)
+    latency = models.FloatField(null=True)
+    created_by_role = models.CharField(max_length=None)
+    created_by = models.UUIDField()
+    created_at = stamp(precision=6)
+    message_price_unit = models.DecimalField(max_digits=10, decimal_places=7, default=Decimal("0.001"), db_default=Decimal("0.001"))
+    answer_price_unit = models.DecimalField(max_digits=10, decimal_places=7, default=Decimal("0.001"), db_default=Decimal("0.001"))
+    message_files = models.TextField(null=True)
+    tool_labels_str = models.TextField(default="{}", db_default="{}")
+    tool_meta_str = models.TextField(default="{}", db_default="{}")
+
+    class Meta:
+        db_table = "message_agent_thoughts"
+        indexes = [index("message_agent_thought_message_chain_id_idx", "message_chain_id"),
+                   index("message_agent_thought_message_id_idx", "message_id")]
+
+
+class DatasetRetrieverResource(models.Model):
+    """A knowledge chunk an answer cites (retriever_resources of message_end)."""
+
+    id = uuid_pk()
+    message_id = models.UUIDField()
+    position = models.IntegerField()
+    dataset_id = models.UUIDField()
+    dataset_name = models.TextField()
+    document_id = models.UUIDField(null=True)
+    document_name = models.TextField()
+    data_source_type = models.TextField(null=True)
+    segment_id = models.UUIDField(null=True)
+    score = models.FloatField(null=True)
+    content = models.TextField()
+    hit_count = models.IntegerField(null=True)
+    word_count = models.IntegerField(null=True)
+    segment_position = models.IntegerField(null=True)
+    index_node_hash = models.TextField(null=True)
+    retriever_from = models.TextField()
+    created_by = models.UUIDField()
+    created_at = stamp(precision=6)
+
+    class Meta:
+        db_table = "dataset_retriever_resources"
+        indexes = [index("dataset_retriever_resource_message_id_idx", "message_id")]
+
+
+class PinnedConversation(models.Model):
+    id = uuid_pk()
+    app_id = models.UUIDField()
+    conversation_id = models.UUIDField()
+    created_by = models.UUIDField()
+    created_at = stamp()
+    created_by_role = varchar(default="end_user")
+
+    class Meta:
+        db_table = "pinned_conversations"
+        indexes = [index("pinned_conversation_conversation_idx", "app_id", "conversation_id", "created_by_role", "created_by")]
+
+
+class SavedMessage(models.Model):
+    id = uuid_pk()
+    app_id = models.UUIDField()
+    message_id = models.UUIDField()
+    created_by = models.UUIDField()
+    created_at = stamp()
+    created_by_role = varchar(default="end_user")
+
+    class Meta:
+        db_table = "saved_messages"
+        indexes = [index("saved_message_message_id_idx", "message_id"),
+                   index("saved_message_message_idx", "app_id", "message_id", "created_by_role", "created_by")]
+
+
+class AppStar(models.Model):
+    """An app a console account starred (Dify 1.20 "starred" apps)."""
+
+    id = models.UUIDField(primary_key=True)
+    tenant_id = models.UUIDField()
+    app_id = models.UUIDField()
+    account_id = models.UUIDField()
+    created_at = stamp(precision=6)
+
+    class Meta:
+        db_table = "app_stars"
+        indexes = [index("app_star_app_idx", "app_id"), index("app_star_tenant_account_idx", "tenant_id", "account_id")]
+        constraints = [unique("app_star_tenant_account_app_unique", "tenant_id", "account_id", "app_id")]
+
+
+class TraceAppConfig(models.Model):
+    id = uuid_pk()
+    app_id = models.UUIDField()
+    tracing_provider = varchar(null=True)
+    tracing_config = PlainJSONField(null=True)
+    created_at = NaiveDateTimeField(default=utcnow, db_default=NowFn())
+    updated_at = NaiveDateTimeField(default=utcnow, db_default=NowFn())
+    is_active = flag(True)
+
+    class Meta:
+        db_table = "trace_app_config"
+        indexes = [index("trace_app_config_app_id_idx", "app_id")]
+        # Dify has a unique index, not a constraint; naming the default opclasses makes Django create an index
+        constraints = [models.UniqueConstraint(fields=["app_id", "tracing_provider"], name="trace_app_config_app_provider_uq",
+                                               opclasses=["uuid_ops", "text_ops"])]

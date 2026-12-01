@@ -6,12 +6,13 @@ import secrets
 import string
 
 from django.db import transaction
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
+from core.dbfields import Now0
 from core.errors import ApiError, forbidden, not_found
 from core.http import console, no_content, ok
 from core.payload import body, json_body
-from core.timefmt import utcnow_seconds
+from core.timefmt import utcnow, utcnow_seconds
 
 from . import fields
 from .models import App, AppModelConfig, Site
@@ -105,12 +106,20 @@ def create(ctx, *, name: str, mode: str, description: str = "", icon_type=None, 
            use_icon_as_answer_icon: bool = False) -> App:
     account_id = ctx.account.id
     with transaction.atomic():
+        # created_at comes from the database default (CURRENT_TIMESTAMP(0) rounds to the nearest second) and
+        # updated_at from the clock, as in Dify: lists sort on created_at (flow t: apps made 0.6 s apart).
         app = App.objects.create(tenant_id=ctx.tenant.id, name=name, mode=mode, icon_type=icon_type, icon=icon,
                                  icon_background=icon_background, description=description or "", enable_site=True, enable_api=True,
                                  created_by=account_id, updated_by=account_id, maintainer=account_id,
-                                 use_icon_as_answer_icon=use_icon_as_answer_icon)
+                                 use_icon_as_answer_icon=use_icon_as_answer_icon, created_at=Now0(), updated_at=utcnow())
+        app.refresh_from_db(fields=["created_at"])
         if mode in ("chat", "agent-chat", "completion"):
             config = new_model_config(app, account_id, default_llm(ctx.tenant.id))
+            if mode == "completion":  # a completion app starts with one "query" paragraph as its prompt (flow t)
+                config.pre_prompt = "{{query}}"
+                config.user_input_form = json.dumps([{"paragraph": {"label": "Query", "variable": "query", "required": True,
+                                                                    "default": ""}}])
+                config.save(update_fields=["pre_prompt", "user_input_form"])
             app.app_model_config_id = config.id
             app.save(update_fields=["app_model_config_id"])
         Site.objects.create(app_id=app.id, title=name, icon_type=icon_type, icon=icon, icon_background=icon_background,
@@ -137,14 +146,11 @@ def app_get(request, ctx, app_id):
 
 
 def delete_app(app: App):
-    from apps.workflows import models as wm
-    from apps.workspaces.models import ApiToken
+    """Remove the app with everything kept for it (the work of Dify's remove_app_and_related_data_task, done at once)."""
+    from .tasks import remove_app_and_related_data_task
 
     with transaction.atomic():
-        for model in (wm.Workflow, wm.WorkflowRun, wm.WorkflowNodeExecution, wm.WorkflowAppLog, wm.WorkflowDraftVariable,
-                      wm.WorkflowConversationVariable, wm.WorkflowVersionCounter, Site, AppModelConfig):
-            model.objects.filter(app_id=app.id).delete()
-        ApiToken.objects.filter(app_id=app.id).delete()
+        remove_app_and_related_data_task(str(app.tenant_id), str(app.id))
         app.delete()
 
 
@@ -155,25 +161,47 @@ def app_delete(request, ctx, app_id):
     return no_content()
 
 
+class AppModelConfigPayload(BaseModel):
+    """The editor's model config: only the model is required; every other key is kept as sent."""
+
+    model_config = ConfigDict(extra="allow")
+    model: dict
+
+
 @console
 def model_config_save(request, ctx, app_id):
     """POST /apps/<id>/model-config: a new model configuration version of a basic app."""
     require_editor(ctx)
     app = get_app(ctx, app_id)
-    save_model_config(app, ctx.account.id, json_body(request) or {})
+    data = json_body(request) or {}
+    if app.mode in ("chat", "agent-chat", "completion"):
+        from core.payload import validate
+
+        validate(AppModelConfigPayload, data, style="pydantic")
+    save_model_config(app, ctx.account.id, data)
     return ok({"result": "success"})
 
 
 def save_model_config(app: App, account_id, data: dict) -> AppModelConfig:
-    """A new model configuration version of a basic app (the editor's save, a DSL import)."""
-    model = data.get("model") or {}
+    """A new model configuration version of a basic app (the editor's save, a DSL import).
+
+    Measured on Dify 1.20.0 (flow t): the model's completion_params gain "stop": [] and a disabled
+    moderation is kept as {"enabled": false}."""
+    model = json.loads(json.dumps(data.get("model") or {}))
+    if model:
+        model.setdefault("completion_params", {})
+        model["completion_params"].setdefault("stop", [])
+    moderation = data.get("sensitive_word_avoidance") or {"enabled": False, "type": "", "config": {}}
+    if "sensitive_word_avoidance" in data and not moderation.get("enabled"):
+        moderation = {"enabled": False}
     config = AppModelConfig.objects.create(
         app_id=app.id,
         provider=model.get("provider"),
         model_id=model.get("name"),
         created_by=account_id,
         updated_by=account_id,
-        opening_statement=data.get("opening_statement"),
+        # chat and agent apps keep it as sent ("" stays "", flow t); a completion app has none (null, flow v)
+        opening_statement=data.get("opening_statement") if app.mode != "completion" else None,
         suggested_questions=json.dumps(data.get("suggested_questions") or []),
         suggested_questions_after_answer=json.dumps(data.get("suggested_questions_after_answer") or {"enabled": False}),
         more_like_this=json.dumps(data.get("more_like_this") or {"enabled": False}),
@@ -182,7 +210,7 @@ def save_model_config(app: App, account_id, data: dict) -> AppModelConfig:
         pre_prompt=data.get("pre_prompt"),
         agent_mode=json.dumps(data.get("agent_mode") or {"enabled": False, "strategy": None, "tools": [], "prompt": None}),
         speech_to_text=json.dumps(data.get("speech_to_text") or {"enabled": False}),
-        sensitive_word_avoidance=json.dumps(data.get("sensitive_word_avoidance") or {"enabled": False, "type": "", "config": {}}),
+        sensitive_word_avoidance=json.dumps(moderation),
         retriever_resource=json.dumps(data.get("retriever_resource") or {"enabled": True}),
         dataset_query_variable=data.get("dataset_query_variable"),
         prompt_type=data.get("prompt_type") or "simple",

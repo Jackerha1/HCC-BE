@@ -12,7 +12,6 @@ HCC-BE là bản viết lại backend của Dify 1.20.0 bằng Django 6.1.3. Đ�
 | `apps/accounts/` | Đăng nhập, khôi phục mật khẩu, lời mời, hồ sơ, đổi email, xóa tài khoản, token cá nhân, task gửi mail |
 | `apps/workspaces/` | Workspace, thành viên, chuyển quyền sở hữu, cấu hình web app, API key, token tài nguyên, tag |
 | `apps/files/` | Upload, xem trước, link có chữ ký, file từ URL ngoài, logo web app |
-| `apps/applications/`, `apps/datasets/` | Bảng `apps` và `datasets`. Phase 2 chỉ cần bảng cho API key, tag và phạm vi token; phần chạy app và kho tri thức thuộc các phase sau |
 | `apps/plugins/` | Client gọi plugin daemon (`daemon.py`), định hình dữ liệu daemon theo hợp đồng console (`entities.py`), route plugin và endpoint, inner API cho daemon gọi ngược (`inner.py`), upload file của plugin |
 | `apps/models/` | Bảng provider của workspace, credentials (mã hóa), model tùy chỉnh, model mặc định, load balancing, model theo loại, model runtime qua daemon (`runtime.py`) |
 | `core/encryption.py` | Mã hóa credentials theo cặp khóa RSA của workspace (khóa công khai ở `tenants.encrypt_public_key`, khóa riêng ở `privkeys/<tenant>/private.pem` trong kho lưu trữ) |
@@ -21,6 +20,11 @@ HCC-BE là bản viết lại backend của Dify 1.20.0 bằng Django 6.1.3. Đ�
 | `apps/retrieval/` | Tìm kiếm ngữ nghĩa, toàn văn, lai, từ khóa; rerank bằng model hoặc trọng số; lọc metadata; kiểm tra truy xuất |
 | `apps/vdb/weaviate.py` | Weaviate qua REST/GraphQL, cùng cách đặt tên class và thuộc tính như Dify |
 | `apps/workflows/` | Workflow chạy bằng `graphon` 0.8.0 (ghim commit `4fa22141`, như Dify): adapter runtime (`runtime/`: model qua daemon, sandbox cho code và template, HTTP qua SSRF proxy, file, tool `time`, node knowledge-retrieval), lượt chạy và SSE (`runner.py`), chatflow (`chat.py`), bản nháp và phiên bản (`drafts.py`), biến (`variables.py`), chạy riêng một node hoặc container (`single_node.py`, `containers.py`), xem đầu ra (`inspector.py`), log và thống kê (`monitoring.py`), Service API (`service_api.py`), DSL 0.7.0 (`dsl.py`), form human-input trong trình gỡ lỗi (`human_input.py`), node cho inner API (`inner_nodes.py`), task dọn log (`tasks.py`) |
+| `apps/apps_runtime/` | App cơ bản `chat`, `completion`, `agent-chat` (Phase 6): kiểm tra input theo form (`inputs.py`), một lượt trả lời từ prompt tới SSE, dừng, usage (`generate.py`), đặt tên hội thoại và gợi ý câu hỏi tiếp (`naming.py`), 8 route sinh prompt và sinh workflow (`generators.py`). Prompt cho model là prompt riêng của HCC-BE |
+| `apps/applications/` (Phase 6) | Route console của app (`console.py`: danh sách, sao, site, debug, hội thoại, tin nhắn, phản hồi, thống kê), định hình hội thoại và tin nhắn (`messages.py`), task xóa app, dọn hội thoại đã xóa (`tasks.py`) |
+| `apps/service_api/`, `apps/web_api/` | Service API `/v1` (xác thực bằng API key của app, end user theo `user`) và web app `/api` (passport, token HS256 ký bằng `SECRET_KEY`) |
+| `apps/annotations/` | Chú thích, trả lời theo chú thích (tìm trong collection Weaviate `Vector_index_<id>_Node` của app), job bật/tắt và nhập/xuất hàng loạt (`tasks.py`), lịch sử trúng |
+| `apps/moderation/` | Kiểm duyệt bằng từ khóa cho input và output |
 | `templates/mail/` | Nội dung mail (tiếng Anh, tiếng Việt), tự viết |
 | `docker/compose.dev.yaml` | Postgres 15, Redis 6, MinIO; profile `full` thêm Weaviate, sandbox, plugin daemon, squid |
 | `parity/` | Bộ đối chiếu với Dify, xem `parity/README.md` |
@@ -74,6 +78,20 @@ docker compose -f docker/compose.dev.yaml --profile full up -d sandbox ssrf_prox
 - Lệnh dừng lượt chạy đi qua Redis (`workflow:<task_id>:commands`). Sự kiện SSE được gửi ngay khi có (`core.http.live_stream`).
 - Dọn log workflow: `WORKFLOW_LOG_CLEANUP_ENABLED=true` bật lịch beat `clean_workflow_runlogs_precise` (2:00 mỗi ngày). Lịch này xóa các lượt chạy cũ hơn `WORKFLOW_LOG_RETENTION_DAYS`, mỗi lần `WORKFLOW_LOG_CLEANUP_BATCH_SIZE` lượt.
 
+### App cơ bản, Service API, web app
+
+- Lượt trả lời có thể dừng bằng Redis (`generate_task_stopped:<task_id>`). Khi dừng, stream đóng lời gọi model và `message_end` mang usage bằng 0, như Dify.
+- Lượt chạy workflow dừng ngay khi thấy cờ dừng (`workflow_stop:<task_id>`), không chờ graphon tắt các luồng con.
+- Giá trị lớn của workflow (đầu vào, đầu ra của node, biến nháp) bị cắt theo `WORKFLOW_VARIABLE_TRUNCATION_MAX_SIZE`, `WORKFLOW_VARIABLE_TRUNCATION_STRING_LENGTH`, `WORKFLOW_VARIABLE_TRUNCATION_ARRAY_LENGTH`. Bản đầy đủ lưu thành file, tải qua `full_content` (`apps/workflows/truncation.py`). Biến dài hơn `MAX_VARIABLE_SIZE` bị từ chối.
+- Hội thoại bị xóa qua API chỉ được đánh dấu. Lịch beat `conversation_cleanup_sweeper` (`ENABLE_CONVERSATION_CLEANUP_TASK`, mỗi `CONVERSATION_CLEANUP_TASK_INTERVAL` phút) xóa hẳn chúng cùng tin nhắn.
+- Không có model mặc định cho workspace thì không đặt tên hội thoại bằng model: tên là câu hỏi, cắt như Dify (Service API 50 ký tự, debugger và web app 20 ký tự).
+- Số lượt trả lời chạy cùng lúc của một app (`apps/apps_runtime/ratelimit.py`): `max_active_requests` của app, nếu không có thì `APP_DEFAULT_ACTIVE_REQUESTS`; `APP_MAX_ACTIVE_REQUESTS` khác 0 thì chặn trên. Mỗi lượt giữ một chỗ trong hash Redis `app_active_requests:<app_id>` từ trước khi tạo hội thoại tới khi kết thúc. App đầy thì trả 400 `invalid_param`.
+- Kiểm duyệt đầu ra khi stream: gom chữ tới `MODERATION_BUFFER_SIZE` ký tự rồi kiểm tra và gửi một sự kiện `message`. Trúng từ khóa thì gửi `message_replace` với câu thay thế. Nếu trúng trước khi hết câu trả lời thì kết thúc như lệnh dừng, nhưng vẫn đọc hết stream của model. Chế độ blocking kiểm tra từng đoạn `MODERATION_NON_STREAM_SEGMENT_SIZE` ký tự.
+- Stream SSE (câu trả lời của app và lượt chạy workflow) có `event: ping` ở mỗi mốc 10 giây kể từ lúc bắt đầu, dù giữa đó có sự kiện hay không (`core.http.Pings`). Stream workflow còn có một `ping` ở đầu, như Dify.
+- Client stream ngắt kết nối: lượt trả lời của app cơ bản dừng tại đó và tin nhắn giữ nguyên như lúc tạo (câu trả lời rỗng, 0 token), như Dify. Lượt chạy workflow vẫn chạy hết (`core.http.live_stream`, tham số `on_gone`).
+- Node của graphon chạy trong các thread worker. `ConnectionLayer` (`apps/workflows/runner.py`) trả kết nối database của thread về pool sau mỗi node, nếu không pool (`SQLALCHEMY_POOL_SIZE` + `SQLALCHEMY_MAX_OVERFLOW`) sẽ cạn sau vài chục lượt chạy.
+- Node knowledge-retrieval của workflow gộp child chunk về segment cha như hit testing (`apps.retrieval.search.by_segment`): dataset parent-child trả segment cha, điểm là điểm cao nhất của các con.
+
 ## Kiểm tra
 
 ```sh
@@ -83,6 +101,8 @@ uv run python manage.py makemigrations --check --dry-run
 uv run pytest                      # database test_<DB_DATABASE>, Redis DB 15, file trong thư mục tạm
 cd parity && bin/parity schema-diff
 cd parity && bin/parity replay a-auth-workspace,e-foundation,f-isolation,g-root-endpoints --target http://localhost:8000 --pause 70
+cd parity && bin/parity replay t-basic-apps,u-service-api,v-web-app,x-annotations,c-chatflow --target http://localhost:8000 --host localhost
+cd parity && bin/parity offline-check --target http://localhost:8000   # 8 câu nghiệm thu, model-proxy ở chế độ replay
 ```
 
 CI (`.github/workflows/ci.yml`) chạy `ruff`, `mypy`, kiểm tra migration, `pytest`, và test của bộ đối chiếu.

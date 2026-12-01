@@ -107,7 +107,7 @@ def read_json(request):
 __all__ = ["ok", "no_content", "success", "methods", "console", "Console", "client_ip", "not_found"]
 
 
-def live_stream(iterator):
+def live_stream(iterator, on_gone=None):
     """An event stream that reaches the client while it is produced.
 
     Under ASGI Django reads a synchronous StreamingHttpResponse iterator to the end before sending
@@ -115,7 +115,8 @@ def live_stream(iterator):
     while it runs would come too late). The iterator runs instead in a thread of its own (its own
     database connection, closed at the end) and each item is handed to the response as it comes.
     When the client goes away the thread still reads the iterator to its end (a workflow run
-    finishes, as in Dify) and drops the items."""
+    finishes, as in Dify) and drops the items. `on_gone` is called first when the client goes away
+    before the end: an app answer uses it to end there, unsaved, as Dify leaves it (flow t)."""
     import asyncio
     import queue
     import threading
@@ -147,15 +148,46 @@ def live_stream(iterator):
 
     async def consume():
         threading.Thread(target=produce, name="event-stream", daemon=True).start()
+        finished = False
         try:
             while True:
                 item = await asyncio.to_thread(items.get)
                 if item is done:
+                    finished = True
                     return
                 if isinstance(item, BaseException):
+                    finished = True
                     raise item
                 yield item
         finally:
+            if not finished and on_gone is not None:
+                on_gone()
             gone.set()
 
     return consume()
+
+
+PING_SECONDS = 10
+
+
+class Pings:
+    """Keep-alive pings of an event stream: one each PING_SECONDS since the stream started, whether
+    events came in between or not (Dify 1.20.0, flow t chat:ping: pings at 10 s and 20 s of an answer
+    whose chunks came every 6 s, and of one silent for 22 s). A ping is {"event": "ping"}, written
+    "event: ping" (sse_text)."""
+
+    def __init__(self, started: float):
+        self.started, self.sent = started, 0
+
+    def due(self):
+        import time
+
+        while self.sent < int((time.perf_counter() - self.started) // PING_SECONDS):
+            self.sent += 1
+            yield {"event": "ping"}
+
+
+def sse_text(event: dict) -> str:
+    if event == {"event": "ping"}:
+        return "event: ping\n\n"
+    return "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"

@@ -57,20 +57,28 @@ class ChatContext:
               parent_message_id=None, invoke_from="debugger"):
         source = "console" if end_user is None else "api"
         now = utcnow()
+        inputs = form_values(workflow, inputs)
         if conversation_id:
             conversation = Conversation.objects.filter(id=conversation_id, app_id=app.id, is_deleted=False).first()
             if conversation is None:
                 raise not_found("Conversation Not Exists.")
             new = False
         else:
+            from apps.apps_runtime.generate import conversation_name
+            from apps.apps_runtime.inputs import render
+
+            # the opening statement filled from the inputs, as for a basic chat app (flow c)
+            opening = json.loads(workflow.features or "{}").get("opening_statement")
             conversation = Conversation.objects.create(
-                app_id=app.id, mode=app.mode, name="New conversation", inputs=inputs, status="normal", from_source=source,
+                app_id=app.id, mode=app.mode, name=conversation_name(invoke_from, query), inputs=inputs, status="normal",
+                introduction=render(opening, inputs),
+                                                       from_source=source,
                 from_account_id=account_id if end_user is None else None, from_end_user_id=end_user.id if end_user else None,
                 invoke_from=invoke_from, dialogue_count=0, created_at=now.replace(microsecond=0), updated_at=now.replace(microsecond=0))
             new = True
         count = Message.objects.filter(conversation_id=conversation.id).count() + 1
         message = Message.objects.create(
-            app_id=app.id, conversation_id=conversation.id, inputs=inputs, query=query, message=[], message_unit_price=Decimal(0),
+            app_id=app.id, conversation_id=conversation.id, inputs=inputs, query=query, message="", message_unit_price=Decimal(0),
             answer="", answer_unit_price=Decimal(0), currency="USD", from_source=source,
             from_account_id=account_id if end_user is None else None, from_end_user_id=end_user.id if end_user else None,
             invoke_from=invoke_from, parent_message_id=parent_message_id, app_mode=app.mode, created_at=now.replace(microsecond=0),
@@ -128,6 +136,9 @@ class ChatContext:
         message.provider_response_latency = float(usage.get("latency") or 0)
         message.status = "normal" if stream.status in ("succeeded", "partial-succeeded") else "error"
         message.error = stream.error
+        resources = stream.retriever_resources if self.shows_citations() else []
+        message.message_metadata = json.dumps({"annotation_reply": None, "retriever_resources": resources, "usage": usage, "reasoning": {}},
+                                              ensure_ascii=False)
         message.updated_at = utcnow().replace(microsecond=0)
         message.save()
         conversation = self.conversation
@@ -135,9 +146,31 @@ class ChatContext:
         conversation.updated_at = utcnow().replace(microsecond=0)
         conversation.save(update_fields=["dialogue_count", "updated_at"])
         self.keep_variables(stream.conversation_values())
-        yield {"event": "message_end", "id": str(message.id),
-               "metadata": {"annotation_reply": None, "retriever_resources": [], "usage": usage, "reasoning": {}}, "files": [],
-               **self.base(stream)}
+        self.keep_citations(resources)
+        metadata = {"annotation_reply": None, "retriever_resources": resources, "usage": usage, "reasoning": {}}
+        if self.invoke_from == "web-app":
+            metadata = {"retriever_resources": resources, "reasoning": {}}  # the web app's stream carries no usage (flow v)
+        yield {"event": "message_end", "id": str(message.id), "metadata": metadata, "files": [], **self.base(stream)}
+
+    def shows_citations(self) -> bool:
+        features = json.loads(self.workflow.features or "{}")
+        return bool((features.get("retriever_resource") or {}).get("enabled"))
+
+    def keep_citations(self, resources: list[dict]):
+        from apps.applications.models import DatasetRetrieverResource
+
+        creator = self.end_user.id if self.end_user is not None else self.account_id
+        for item in resources:
+            if not item.get("dataset_id"):
+                continue  # citations from external knowledge carry no dataset id
+            DatasetRetrieverResource.objects.create(
+                message_id=self.message.id, position=item.get("position") or 0, dataset_id=item["dataset_id"],
+                dataset_name=item.get("dataset_name") or "", document_id=item.get("document_id"),
+                                                    document_name=item.get("document_name") or "",
+                data_source_type=item.get("data_source_type"), segment_id=item.get("segment_id"), score=item.get("score"),
+                content=item.get("content") or "", hit_count=item.get("hit_count"), word_count=item.get("word_count"),
+                segment_position=item.get("segment_position"), index_node_hash=item.get("index_node_hash"),
+                retriever_from=item.get("retriever_from") or "workflow", created_by=creator)
 
 
 def _is_uuid(value) -> bool:
@@ -146,3 +179,15 @@ def _is_uuid(value) -> bool:
         return True
     except (TypeError, ValueError):
         return False
+
+
+def form_values(workflow, inputs: dict) -> dict:
+    """The inputs a chatflow message keeps: every start variable, an empty one as its default or null (flow u)."""
+    graph = json.loads(workflow.graph or "{}")
+    start = next((n for n in graph.get("nodes", []) if (n.get("data") or {}).get("type") == "start"), None)
+    out = dict(inputs or {})
+    for variable in ((start or {}).get("data") or {}).get("variables") or []:
+        name = variable.get("variable")
+        if name and out.get(name) in (None, ""):
+            out[name] = variable.get("default") if variable.get("default") not in (None, "") else None
+    return out

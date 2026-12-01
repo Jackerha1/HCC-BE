@@ -365,22 +365,34 @@ def _tool_message(chunk: dict) -> dict:
 @inner
 def fetch_app_info(request, body):
     from apps.applications.models import App
+    from apps.service_api.views import parameters_dict
 
     app = App.objects.filter(id=_uuid(body.get("app_id")), tenant_id=body.get("tenant_id")).first()
     if app is None:
         raise ApiError(400, "invalid_param", "app not found")
-    # The parameters of an app come from its model config / workflow (app runtime).
-    raise NotImplementedError("app parameters arrive with the app runtime")
+    # Measured on Dify 1.20.0 (flow j): the app's parameters with the moderation and text-to-speech
+    # features as the config keeps them.
+    return JsonResponse({"data": {"data": parameters_dict(app, raw=True)}, "error": ""}, json_dumps_params={"ensure_ascii": False})
 
 
 @inner
 def invoke_app(request, body):
-    from apps.applications.models import App
+    from apps.applications.models import App, EndUser
+    from apps.apps_runtime import generate as gen
+    from apps.service_api.views import run_config
 
     app = App.objects.filter(id=_uuid(body.get("app_id")), tenant_id=body.get("tenant_id")).first()
     if app is None:
         raise ApiError(400, "invalid_param", "app not found")
-    raise NotImplementedError("invoking an app arrives with the app runtime")
+    user = EndUser.objects.get(id=plugin_user(str(app.tenant_id), body.get("user_id") or None))
+    if app.mode in ("chat", "agent-chat", "completion"):
+        run = gen.Run(gen.Spec(app=app, config=run_config(app), caller=gen.Caller("service-api", end_user=user),
+                               query=body.get("query") or "", inputs=body.get("inputs") or {},
+                               conversation_id=body.get("conversation_id") or None))
+        if body.get("response_mode") == "streaming":
+            return gen.stream_response(run)
+        return JsonResponse(gen.run_blocking(run), json_dumps_params={"ensure_ascii": False})
+    raise ApiError(400, "invalid_param", "unexpected app type")
 
 
 def _uuid(value):

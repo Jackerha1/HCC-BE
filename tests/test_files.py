@@ -67,6 +67,9 @@ def test_webapp_logo(owner, console, client):
 
 
 def test_remote_file_guard(owner, console):
-    for url in ("http://127.0.0.1:9/x", "http://10.0.0.1/x", "http://localhost/x", "file:///etc/passwd"):
+    for url in ("http://127.0.0.1:9/x", "http://10.0.0.1/x", "http://localhost/x"):
         resp = console.post("/console/api/remote-files/upload", {"url": url})
         assert resp.json()["code"] == "remote_file_url_blocked", url
+    for url in ("file:///etc/passwd", "not a url"):  # no http(s) host: refused as invalid, as Dify does for "not a url" (flow v)
+        resp = console.post("/console/api/remote-files/upload", {"url": url})
+        assert resp.json()["code"] == "remote_file_invalid_url", url

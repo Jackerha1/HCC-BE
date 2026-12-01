@@ -126,7 +126,19 @@ def upsert(app_id, user_id, node_id: str, name: str, value, value_type: str, *, 
         row.description = description
     row.selector = json.dumps([node_id, name])
     row.value_type = value_type
-    row.value = _value_json(value)
+    from . import truncation
+    from .runner import jsonable
+
+    # sized as JSON (runtime values are segments and files); an uncut value is stored as before
+    kept, whole = truncation.draft_value(jsonable(value)) if node_id not in ("conversation", "sys") else (value, None)
+    row.value = _value_json(kept if whole is not None else value)
+    if whole is not None:
+        from apps.applications.models import App
+
+        app = App.objects.filter(id=app_id).first()
+        row.file_id = truncation.save_full(app.tenant_id, app_id, user_id, whole, value_type).id if app else None
+    else:
+        row.file_id = None
     row.visible, row.editable = visible, editable
     row.node_execution_id = node_execution_id
     row.last_edited_at = None
@@ -212,10 +224,17 @@ def conversation_rows(app_id, user_id, workflow) -> list[WorkflowDraftVariable]:
 def item(row: WorkflowDraftVariable, with_value: bool = False) -> dict:
     kind = {"conversation": "conversation", "sys": "sys"}.get(row.node_id, "node")
     out = {"id": str(row.id), "type": kind, "name": row.name, "description": row.description, "selector": json.loads(row.selector),
-           "value_type": row.value_type, "edited": row.last_edited_at is not None, "visible": row.visible, "is_truncated": False}
+           "value_type": row.value_type, "edited": row.last_edited_at is not None, "visible": row.visible,
+           "is_truncated": row.file_id is not None}
     if with_value:
         out["value"] = _load(row.value, None) if row.value not in ("", None) else None
         out["full_content"] = None
+        if row.file_id is not None:
+            from . import truncation
+            from .models import WorkflowDraftVariableFile
+
+            file_row = WorkflowDraftVariableFile.objects.filter(id=row.file_id).first()
+            out["full_content"] = truncation.full_content(file_row) if file_row else None
     return out
 
 

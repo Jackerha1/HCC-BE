@@ -4,7 +4,10 @@ from django.urls import path, re_path
 
 from apps.accounts import tokens as pat
 from apps.accounts import views as accounts
+from apps.annotations import views as annotations
+from apps.applications import console as app_console
 from apps.applications import views as app_views
+from apps.apps_runtime import generators
 from apps.datasets import documents as kdocs
 from apps.datasets import external as kext
 from apps.datasets import service_api as ksvc
@@ -14,7 +17,10 @@ from apps.models import views as models_views
 from apps.plugins import endpoints as plugin_endpoints
 from apps.plugins import inner as plugin_inner
 from apps.plugins import views as plugins
+from apps.service_api import views as svc
+from apps.service_api.auth import app_api
 from apps.system import views as system
+from apps.web_api import views as web
 from apps.workflows import service_api as wf_service
 from apps.workflows import views as wf
 from apps.workspaces import access_keys as keys
@@ -274,9 +280,62 @@ console += [
 
 APP = "apps/<uuid:app_id>"
 DRAFT = f"{APP}/workflows/draft"
+ac = app_console
+an = annotations
 console += [
-    ("apps", m(POST=app_views.app_create)),
-    (APP, m(GET=app_views.app_get, DELETE=app_views.app_delete)),
+    ("apps", m(GET=ac.app_list, POST=app_views.app_create)),
+    ("apps/starred", m(GET=ac.app_starred)),
+    ("apps/recent", m(GET=ac.app_recent)),
+    (APP, m(GET=app_views.app_get, PUT=ac.app_update, DELETE=app_views.app_delete)),
+    (f"{APP}/name", m(POST=ac.app_name)),
+    (f"{APP}/icon", m(POST=ac.app_icon)),
+    (f"{APP}/star", m(POST=ac.app_star, DELETE=ac.app_star)),
+    (f"{APP}/site", m(POST=ac.site_update)),
+    (f"{APP}/site/access-token-reset", m(POST=ac.site_token_reset)),
+    (f"{APP}/site-enable", m(POST=ac.site_enable)),
+    (f"{APP}/api-enable", m(POST=ac.api_enable)),
+    (f"{APP}/copy", m(POST=ac.app_copy)),
+    (f"{APP}/trace", m(GET=ac.trace_view, POST=ac.trace_view)),
+    (f"{APP}/text-to-audio", m(POST=ac.text_to_audio)),
+    (f"{APP}/text-to-audio/voices", m(GET=ac.text_to_audio_voices)),
+    (f"{APP}/audio-to-text", m(POST=ac.audio_to_text)),
+    (f"{APP}/conversation-variables", m(GET=ac.conversation_variables)),
+    (f"{APP}/advanced-chat/workflows/draft/conversations/workspaces/retire", m(POST=ac.retire_workspaces)),
+    ("app/prompt-templates", m(GET=ac.prompt_templates)),
+    # debugger and logs of apps configured without a workflow
+    (f"{APP}/chat-messages", m(GET=ac.chat_messages, POST=ac.debug_chat)),
+    (f"{APP}/chat-messages/<str:task_id>/stop", m(POST=ac.debug_stop)),
+    (f"{APP}/chat-messages/<uuid:message_id>/suggested-questions", m(GET=ac.suggested_questions)),
+    (f"{APP}/completion-messages", m(POST=ac.debug_completion)),
+    (f"{APP}/completion-messages/<str:task_id>/stop", m(POST=ac.debug_stop)),
+    (f"{APP}/chat-conversations", m(GET=ac.chat_conversations)),
+    (f"{APP}/chat-conversations/<uuid:conversation_id>", m(GET=ac.chat_conversation, DELETE=ac.chat_conversation)),
+    (f"{APP}/completion-conversations", m(GET=ac.completion_conversations)),
+    (f"{APP}/completion-conversations/<uuid:conversation_id>", m(GET=ac.completion_conversation, DELETE=ac.completion_conversation)),
+    (f"{APP}/messages/<uuid:message_id>", m(GET=ac.message_detail)),
+    (f"{APP}/feedbacks", m(POST=ac.feedbacks)),
+    (f"{APP}/statistics/<str:name>", m(GET=ac.statistics)),
+    # annotations
+    (f"{APP}/annotation-reply/<str:action>", m(POST=an.reply_switch)),
+    (f"{APP}/annotation-reply/<str:action>/status/<uuid:job_id>", m(GET=an.reply_status)),
+    (f"{APP}/annotation-setting", m(GET=an.setting_get)),
+    (f"{APP}/annotation-settings/<uuid:annotation_setting_id>", m(POST=an.setting_update)),
+    (f"{APP}/annotations", m(GET=an.annotations_view, POST=an.annotations_view, DELETE=an.annotations_view)),
+    (f"{APP}/annotations/count", m(GET=an.annotation_count)),
+    (f"{APP}/annotations/export", m(GET=an.annotation_export)),
+    (f"{APP}/annotations/batch-import", m(POST=an.batch_import)),
+    (f"{APP}/annotations/batch-import-status/<uuid:job_id>", m(GET=an.batch_import_status)),
+    (f"{APP}/annotations/<uuid:annotation_id>", m(POST=an.annotation_view, DELETE=an.annotation_view)),
+    (f"{APP}/annotations/<uuid:annotation_id>/hit-histories", m(GET=an.hit_histories)),
+    # generators
+    ("rule-generate", m(POST=generators.rule_generate)),
+    ("rule-code-generate", m(POST=generators.rule_code_generate)),
+    ("rule-structured-output-generate", m(POST=generators.rule_structured_output_generate)),
+    ("instruction-generate", m(POST=generators.instruction_generate)),
+    ("instruction-generate/template", m(POST=generators.instruction_template)),
+    ("workflow-generate", m(POST=generators.workflow_generate)),
+    ("workflow-generate/stream", m(POST=generators.workflow_generate_stream)),
+    ("workflow-generate/suggestions", m(POST=generators.workflow_suggestions)),
     (f"{APP}/model-config", m(POST=app_views.model_config_save)),
     (f"{APP}/convert-to-workflow", m(POST=app_views.convert_to_workflow)),
     (f"{APP}/export", m(GET=wf.app_export)),
@@ -385,9 +444,82 @@ service = [
     (f"{VDS}/metadata/<uuid:metadata_id>", m(PATCH=ks.metadata_update, DELETE=ks.metadata_delete)),
 ]
 
+service += [
+    ("v1/", m(GET=svc.root)),
+    ("v1/info", m(GET=svc.info)),
+    ("v1/parameters", m(GET=svc.parameters)),
+    ("v1/meta", m(GET=svc.meta)),
+    ("v1/site", m(GET=svc.site)),
+    ("v1/chat-messages", m(POST=svc.chat_messages)),
+    ("v1/chat-messages/<str:task_id>/stop", m(POST=svc.message_stop)),
+    ("v1/completion-messages", m(POST=svc.completion_messages)),
+    ("v1/completion-messages/<str:task_id>/stop", m(POST=svc.message_stop)),
+    ("v1/conversations", m(GET=svc.conversations)),
+    ("v1/conversations/<uuid:conversation_id>", m(DELETE=svc.conversation_delete)),
+    ("v1/conversations/<uuid:conversation_id>/name", m(POST=svc.conversation_name)),
+    ("v1/conversations/<uuid:conversation_id>/variables", m(GET=svc.conversation_variables)),
+    ("v1/conversations/<uuid:conversation_id>/variables/<uuid:variable_id>", m(PUT=svc.conversation_variable_update)),
+    ("v1/messages", m(GET=svc.messages)),
+    ("v1/messages/<uuid:message_id>/feedbacks", m(POST=svc.message_feedback)),
+    ("v1/messages/<uuid:message_id>/suggested", m(GET=svc.suggested)),
+    ("v1/app/feedbacks", m(GET=svc.app_feedbacks)),
+    ("v1/end-users/<uuid:end_user_id>", m(GET=svc.end_user_detail)),
+    ("v1/files/upload", m(POST=svc.file_upload)),
+    ("v1/files/<uuid:file_id>/preview", m(GET=svc.file_preview)),
+    ("v1/text-to-audio", m(POST=svc.text_to_audio)),
+    ("v1/audio-to-text", m(POST=svc.audio_to_text)),
+    ("v1/workflows/run", m(POST=wf_service.workflow_run)),
+    ("v1/workflows/run/<str:workflow_run_id>", m(GET=wf_service.workflow_run_detail)),
+    ("v1/workflows/logs", m(GET=wf_service.workflow_logs)),
+    ("v1/workflows/tasks/<str:task_id>/stop", m(POST=svc.workflow_stop)),
+    ("v1/workflows/<str:workflow_id>/run", m(POST=wf_service.workflow_version_run)),
+    ("v1/workflow/<str:workflow_run_id>/events", m(GET=wf_service.workflow_events)),
+    ("v1/apps/annotations", m(GET=app_api(an.service_annotations), POST=app_api(an.service_annotations))),
+    ("v1/apps/annotations/<uuid:annotation_id>", m(PUT=app_api(an.service_annotation), DELETE=app_api(an.service_annotation))),
+    ("v1/apps/annotation-reply/<str:action>", m(POST=app_api(an.service_reply_switch))),
+    ("v1/apps/annotation-reply/<str:action>/status/<uuid:job_id>", m(GET=app_api(an.service_reply_status))),
+]
+
+webapp = [
+    ("passport", m(GET=web.passport)),
+    ("site", m(GET=web.site_view)),
+    ("parameters", m(GET=web.parameters)),
+    ("meta", m(GET=web.meta)),
+    ("system-features", m(GET=web.system_features)),
+    ("webapp/access-mode", m(GET=web.access_mode)),
+    ("webapp/permission", m(GET=web.permission)),
+    ("login/status", m(GET=web.login_status)),
+    ("logout", m(POST=web.logout)),
+    *[(route, m(POST=web.enterprise_only)) for route in ("login", "email-code-login", "email-code-login/validity", "forgot-password",
+                                                          "forgot-password/validity", "forgot-password/resets")],
+    ("chat-messages", m(POST=web.chat_messages)),
+    ("chat-messages/<str:task_id>/stop", m(POST=web.message_stop)),
+    ("completion-messages", m(POST=web.completion_messages)),
+    ("completion-messages/<str:task_id>/stop", m(POST=web.message_stop)),
+    ("conversations", m(GET=web.conversations)),
+    ("conversations/<uuid:c_id>", m(DELETE=web.conversation_delete)),
+    ("conversations/<uuid:c_id>/name", m(POST=web.conversation_name)),
+    ("conversations/<uuid:c_id>/pin", m(PATCH=web.conversation_pin)),
+    ("conversations/<uuid:c_id>/unpin", m(PATCH=web.conversation_unpin)),
+    ("messages", m(GET=web.messages)),
+    ("messages/<uuid:message_id>/feedbacks", m(POST=web.message_feedback)),
+    ("messages/<uuid:message_id>/more-like-this", m(GET=web.more_like_this)),
+    ("messages/<uuid:message_id>/suggested-questions", m(GET=web.suggested_questions)),
+    ("saved-messages", m(GET=web.saved_messages, POST=web.saved_messages)),
+    ("saved-messages/<uuid:message_id>", m(DELETE=web.saved_message_delete)),
+    ("workflows/run", m(POST=web.workflow_run)),
+    ("workflows/tasks/<str:task_id>/stop", m(POST=web.workflow_stop)),
+    ("workflow/<str:task_id>/events", m(GET=web.workflow_events)),
+    ("files/upload", m(POST=web.file_upload)),
+    ("remote-files/upload", m(POST=web.remote_upload)),
+    ("remote-files/<path:url>", m(GET=web.remote_info)),
+    ("text-to-audio", m(POST=web.text_to_audio)),
+    ("audio-to-text", m(POST=web.audio_to_text)),
+]
+
 urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [path(r, v) for r, v in service] + [
+    path(f"api/{route}", view) for route, view in webapp] + [
     path("v1/workspaces/current/models/model-types/<str:model_type>", m(GET=models_views.service_model_types)),
-    path("v1/workflows/run", m(POST=wf_service.workflow_run)),
     path("files/upload/for-plugin", m(POST=plugin_endpoints.upload_for_plugin)),
     *[path(f"inner/api/{route}", m(POST=view)) for route, view in INNER],
     path("files/<uuid:file_id>/file-preview", m(GET=files.file_preview)),

@@ -207,3 +207,26 @@ def test_keyword_matches_the_stored_json_as_dify_keeps_it():
     stored = '{"name": "Bảo", "city": "Hue"}'
     assert "hue" in monitoring._ascii_json(stored)
     assert "bảo" not in monitoring._ascii_json(stored)  # Dify keeps non-ASCII text escaped, so such keywords find nothing
+
+
+@pytest.mark.django_db(transaction=True)
+def test_node_threads_hand_their_connection_back():
+    """graphon runs each node in a worker thread; the thread's database connection is returned after the node."""
+    import threading
+
+    from django.db import connection
+
+    from apps.workflows.runner import ConnectionLayer
+
+    seen = {}
+
+    def worker():
+        with ConnectionLayer().node_run_context(None):
+            connection.ensure_connection()
+            seen["during"] = connection.connection is not None
+        seen["after"] = connection.connection is None
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    thread.join()
+    assert seen == {"during": True, "after": True}

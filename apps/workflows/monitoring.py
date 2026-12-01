@@ -63,7 +63,8 @@ def _run_brief(run: WorkflowRun) -> dict:
             "created_at": epoch(run.created_at), "finished_at": epoch(run.finished_at), "exceptions_count": run.exceptions_count}
 
 
-def app_logs(request, app) -> dict:
+def app_logs(request, app, service: bool = False) -> dict:
+    """The app log list; the Service API's rows have no "evaluation" key (flow u)."""
     from apps.accounts.models import Account
     from apps.applications.models import EndUser
 
@@ -101,9 +102,12 @@ def app_logs(request, app) -> dict:
         if run is None:
             continue
         account, user = _creator(log.created_by_role, log.created_by)
-        data.append({"id": str(log.id), "workflow_run": _run_brief(run), "details": {"trigger_metadata": {}} if q.detail else None,
-                     "evaluation": [], "created_from": log.created_from, "created_by_role": log.created_by_role,
-                     "created_by_account": account, "created_by_end_user": user, "created_at": epoch(log.created_at)})
+        row = {"id": str(log.id), "workflow_run": _run_brief(run), "details": {"trigger_metadata": {}} if q.detail else None,
+               "evaluation": [], "created_from": log.created_from, "created_by_role": log.created_by_role,
+               "created_by_account": account, "created_by_end_user": user, "created_at": epoch(log.created_at)}
+        if service:
+            row.pop("evaluation")
+        data.append(row)
     return {"page": q.page, "limit": q.limit, "total": total, "has_more": total > start + q.limit, "data": data}
 
 

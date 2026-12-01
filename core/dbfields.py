@@ -36,6 +36,13 @@ class Now(Func):
     output_field = models.DateTimeField()
 
 
+class NowFn(Func):
+    """DEFAULT now()."""
+
+    template = "now()"
+    output_field = models.DateTimeField()
+
+
 class EmptyVarchar(Func):
     """DEFAULT ''::character varying (Dify uses it on some text columns too)."""
 
@@ -56,6 +63,18 @@ class VarcharKey(models.CharField):
 
     def db_type(self, connection):
         return f"character varying({self.max_length})"
+
+
+class PlainNumeric(models.DecimalField):
+    """A `numeric` column without precision or scale."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("max_digits", 30)
+        kwargs.setdefault("decimal_places", 10)
+        super().__init__(*args, **kwargs)
+
+    def db_type(self, connection):
+        return "numeric"
 
 
 class SerialAutoField(models.AutoField):

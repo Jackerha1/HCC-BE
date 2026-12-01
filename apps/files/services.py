@@ -70,7 +70,10 @@ def blacklisted(extension: str) -> bool:
     return extension.lower() in blocked
 
 
-def save_upload(ctx, name: str, data: bytes, mime_type: str | None, *, source_url: str = "") -> UploadFile:
+def save_upload(ctx, name: str, data: bytes, mime_type: str | None, *, source_url: str = "", role: str = "account",
+                user_id=None) -> UploadFile:
+    """A stored upload. ctx gives the workspace (ctx.tenant.id) and, for console accounts, the
+    uploader (ctx.account.id); end users of an app pass role="end_user" and their id."""
     extension = extension_of(name)
     # The storage key takes only letters and digits from the client's file name (no "/" or "..").
     key_extension = re.sub(r"[^A-Za-z0-9]", "", extension)[:16]
@@ -84,8 +87,8 @@ def save_upload(ctx, name: str, data: bytes, mime_type: str | None, *, source_ur
         size=len(data),
         extension=extension,
         mime_type=mime_type or mimetypes.guess_type(name)[0] or "application/octet-stream",
-        created_by=ctx.account.id,
-        created_by_role="account",
+        created_by=user_id or ctx.account.id,
+        created_by_role=role,
         hash=hashlib.sha256(data).hexdigest(),
         source_url=source_url,
     )

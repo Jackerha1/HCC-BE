@@ -26,7 +26,7 @@ class LLMCallError(Exception):
 
 
 class DaemonLLM(LLMProtocol):
-    def __init__(self, *, tenant_id: str, app_id: str | None, user_id: str, provider: str, model: str,
+    def __init__(self, *, tenant_id: str, app_id: str | None, user_id: str | None, provider: str, model: str,
                  parameters: Mapping[str, Any] | None = None, stop: Sequence[str] | None = None):
         entry = P.find(tenant_id, provider or "")
         if entry is None:
@@ -63,8 +63,11 @@ class DaemonLLM(LLMProtocol):
 
     # ------------------------------------------------------------ calls
     def _payload(self, data: dict) -> dict:
-        payload: dict = {"user_id": self._user_id, "data": {"provider": self._entry.short, "model_type": "llm", "model": self._model,
-                                                            "credentials": self._credentials, **data}}
+        payload: dict = {"data": {"provider": self._entry.short, "model_type": "llm", "model": self._model,
+                                  "credentials": self._credentials,
+                                  **data}}
+        if self._user_id is not None:  # basic chat apps send no user id (t-basic-apps sides)
+            payload["user_id"] = self._user_id
         if self._app_id is not None:  # "" for node calls a plugin makes outside any app
             payload["app_id"] = self._app_id
         return payload

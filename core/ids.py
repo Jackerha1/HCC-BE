@@ -11,3 +11,14 @@ def uuid7() -> uuid.UUID:
     value = (value & ~(0xF << 76)) | (0x7 << 76)
     value = (value & ~(0x3 << 62)) | (0x2 << 62)
     return uuid.UUID(int=value)
+
+
+NO_ROW = "ffffffff-ffff-ffff-ffff-ffffffffffff"  # no row has it: uuid4 and uuid7 set version bits
+
+
+def lookup_id(value) -> str:
+    """A client-supplied id for a query: the canonical UUID text, or an id no row has when it is not a UUID."""
+    try:
+        return str(uuid.UUID(str(value)))
+    except (TypeError, ValueError):
+        return NO_ROW

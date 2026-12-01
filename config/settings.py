@@ -325,6 +325,19 @@ WORKFLOW_CALL_MAX_DEPTH = env_int("WORKFLOW_CALL_MAX_DEPTH", 5)
 MAX_VARIABLE_SIZE = env_int("MAX_VARIABLE_SIZE", 204800)
 GRAPH_ENGINE_MAX_WORKERS = env_int("GRAPH_ENGINE_MAX_WORKERS", 10)
 WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS = env_int("WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS", 6)
+# Apps (AppExecutionConfig, ModerationConfig, SandboxExpiredRecordsCleanConfig, TenantIsolatedTaskQueueConfig of Dify 1.20.0).
+APP_DEFAULT_ACTIVE_REQUESTS = env_int("APP_DEFAULT_ACTIVE_REQUESTS", 0)
+APP_MAX_ACTIVE_REQUESTS = env_int("APP_MAX_ACTIVE_REQUESTS", 0)  # 0: no limit of concurrent answers per app
+APP_MAX_EXECUTION_TIME = env_int("APP_MAX_EXECUTION_TIME", 3600)
+HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS = env_int("HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS", 604800)
+MODERATION_BUFFER_SIZE = env_int("MODERATION_BUFFER_SIZE", 300)
+MODERATION_NON_STREAM_SEGMENT_SIZE = env_int("MODERATION_NON_STREAM_SEGMENT_SIZE", 2000)
+SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_MAX_INTERVAL = env_int("SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_MAX_INTERVAL", 200)
+SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_SIZE = env_int("SANDBOX_EXPIRED_RECORDS_CLEAN_BATCH_SIZE", 1000)
+SANDBOX_EXPIRED_RECORDS_CLEAN_GRACEFUL_PERIOD = env_int("SANDBOX_EXPIRED_RECORDS_CLEAN_GRACEFUL_PERIOD", 21)
+SANDBOX_EXPIRED_RECORDS_CLEAN_TASK_LOCK_TTL = env_int("SANDBOX_EXPIRED_RECORDS_CLEAN_TASK_LOCK_TTL", 90000)
+SANDBOX_EXPIRED_RECORDS_RETENTION_DAYS = env_int("SANDBOX_EXPIRED_RECORDS_RETENTION_DAYS", 30)
+TENANT_ISOLATED_TASK_CONCURRENCY = env_int("TENANT_ISOLATED_TASK_CONCURRENCY", 1)
 WORKFLOW_NODE_EXECUTION_STORAGE = env_str("WORKFLOW_NODE_EXECUTION_STORAGE", "rdbms")
 MAX_SUBMIT_COUNT = env_int("MAX_SUBMIT_COUNT", 100)
 WORKFLOW_VARIABLE_TRUNCATION_MAX_SIZE = env_int("WORKFLOW_VARIABLE_TRUNCATION_MAX_SIZE", 1024000)
@@ -405,6 +418,7 @@ NETWORK_ACCESS_API_URL = env_str("NETWORK_ACCESS_API_URL", "")
 NETWORK_ACCESS_TRUSTED_PROXY_CIDRS = env_str("NETWORK_ACCESS_TRUSTED_PROXY_CIDRS", "")
 MARKETPLACE_API_URL = env_str("MARKETPLACE_API_URL", "https://marketplace.dify.ai/")
 MODEL_LB_ENABLED = env_bool("MODEL_LB_ENABLED", False)
+BILLING_ENABLED = env_bool("BILLING_ENABLED", False)  # plans and quotas of Dify Cloud; off in the community edition
 BILLING_API_URL = env_str("BILLING_API_URL", "")
 BILLING_API_SECRET_KEY = env_str("BILLING_API_SECRET_KEY", "")
 BILLING_QUOTA_API_URL = env_str("BILLING_QUOTA_API_URL", "")
@@ -628,6 +642,33 @@ def _knowledge_beat() -> dict:
 
 
 CELERY_BEAT_SCHEDULE.update(_knowledge_beat())
+ENABLE_CLEAN_MESSAGES = env_bool("ENABLE_CLEAN_MESSAGES", False)
+ENABLE_CONVERSATION_CLEANUP_TASK = env_bool("ENABLE_CONVERSATION_CLEANUP_TASK", True)
+CONVERSATION_CLEANUP_TASK_INTERVAL = env_int("CONVERSATION_CLEANUP_TASK_INTERVAL", 5)
+CONVERSATION_CLEANUP_BATCH_SIZE = env_int("CONVERSATION_CLEANUP_BATCH_SIZE", 100)
+ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK = env_bool("ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK", True)
+API_TOKEN_LAST_USED_UPDATE_INTERVAL = env_int("API_TOKEN_LAST_USED_UPDATE_INTERVAL", 30)
+
+
+def _apps_beat() -> dict:
+    from datetime import timedelta
+
+    from celery.schedules import crontab
+
+    entries = {}
+    if ENABLE_CLEAN_MESSAGES:
+        entries["clean_messages"] = {"task": "schedule.clean_messages.clean_messages",
+                                     "schedule": crontab(minute="0", hour="4", day_of_month=f"*/{CELERY_BEAT_SCHEDULER_TIME}")}
+    if ENABLE_CONVERSATION_CLEANUP_TASK:
+        entries["conversation_cleanup_sweeper"] = {"task": "tasks.delete_conversation_task.sweep_deleted_conversations",
+                                                   "schedule": timedelta(minutes=CONVERSATION_CLEANUP_TASK_INTERVAL)}
+    if ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK:
+        entries["batch_update_api_token_last_used"] = {"task": "schedule.update_api_token_last_used_task.batch_update_api_token_last_used",
+                                                       "schedule": timedelta(minutes=API_TOKEN_LAST_USED_UPDATE_INTERVAL)}
+    return entries
+
+
+CELERY_BEAT_SCHEDULE.update(_apps_beat())
 if WORKFLOW_LOG_CLEANUP_ENABLED:
     from celery.schedules import crontab
 
@@ -691,6 +732,7 @@ INSTALLED_APPS = [
     "apps.indexing",
     "apps.vdb",
     "apps.workflows",
+    "apps.annotations",
 ]
 MIDDLEWARE = [
     "core.middleware.ApiResponseMiddleware",

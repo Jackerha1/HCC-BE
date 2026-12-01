@@ -55,6 +55,20 @@ def _json(text, default=None):
         return default
 
 
+def annotation_reply(app_id) -> dict:
+    """The annotation reply switch as an app's model config shows it."""
+    from apps.annotations.models import AppAnnotationSetting
+    from apps.datasets.models import DatasetCollectionBinding
+
+    setting = AppAnnotationSetting.objects.filter(app_id=app_id).first()
+    if setting is None:
+        return {"enabled": False}
+    binding = DatasetCollectionBinding.objects.filter(id=setting.collection_binding_id).first()
+    return {"id": str(setting.id), "enabled": True, "score_threshold": setting.score_threshold,
+            "embedding_model": {"embedding_provider_name": binding.provider_name, "embedding_model_name": binding.model_name}
+            if binding else {}}
+
+
 def model_config_dict(config: AppModelConfig | None) -> dict | None:
     if config is None:
         return None
@@ -65,7 +79,7 @@ def model_config_dict(config: AppModelConfig | None) -> dict | None:
         "speech_to_text": _json(config.speech_to_text, {"enabled": False}),
         "text_to_speech": _json(config.text_to_speech, {"enabled": False}),
         "retriever_resource": _json(config.retriever_resource, {"enabled": True}),
-        "annotation_reply": {"enabled": False},
+        "annotation_reply": annotation_reply(config.app_id),
         "more_like_this": _json(config.more_like_this, {"enabled": False}),
         "sensitive_word_avoidance": _json(config.sensitive_word_avoidance, {"enabled": False, "type": "", "config": {}}),
         "external_data_tools": _json(config.external_data_tools, []),
@@ -101,12 +115,14 @@ def app_detail(app: App) -> dict:
 
         row = Workflow.objects.filter(id=app.workflow_id).first()
         if row is not None:
-            workflow = {"id": str(row.id), "created_by": str(row.created_by), "created_at": epoch(row.created_at),
-                        "updated_by": str(row.updated_by) if row.updated_by else None, "updated_at": epoch(row.updated_at)}
+            workflow = {"id": str(row.id), "type": row.type, "kind": "standard", "created_by": str(row.created_by),
+                        "created_at": epoch(row.created_at), "updated_by": str(row.updated_by) if row.updated_by else None,
+                        "updated_at": epoch(row.updated_at)}
     return {
         "id": str(app.id), "name": app.name, "description": app.description, "mode": app.mode, "icon": app.icon,
         "icon_background": app.icon_background, "enable_site": app.enable_site, "enable_api": app.enable_api,
-        "model_config": model_config_dict(config), "workflow": workflow, "workflow_type": None, "workflow_kind": None,
+        "model_config": model_config_dict(config), "workflow": workflow, "workflow_type": workflow["type"] if workflow else None,
+        "workflow_kind": "standard" if workflow else None,
         "tracing": _json(app.tracing), "use_icon_as_answer_icon": app.use_icon_as_answer_icon,
         "created_by": str(app.created_by) if app.created_by else None, "created_at": epoch(app.created_at),
         "updated_by": str(app.updated_by) if app.updated_by else None, "updated_at": epoch(app.updated_at), "access_mode": None,

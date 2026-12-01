@@ -152,9 +152,25 @@ def _dependency_plugin_id(dep: dict) -> str | None:
     return uid.split(":", 1)[0] or None
 
 
+def _dependency_uid(dep: dict) -> str | None:
+    value = dep.get("value") or {}
+    return value.get("marketplace_plugin_unique_identifier") or value.get("plugin_unique_identifier") or value.get(
+        "github_plugin_unique_identifier") or None
+
+
 def leaked(tenant_id: str, deps: list[dict]) -> list[dict]:
-    installed = _installed(tenant_id)
-    return [d for d in deps if _dependency_plugin_id(d) not in installed]
+    """The dependencies the workspace lacks, asked of the daemon as Dify does (installation/missing, flow t)."""
+    from apps.plugins import daemon
+
+    uids = [uid for uid in (_dependency_uid(d) for d in deps) if uid]
+    if not uids:
+        return []
+    try:
+        missing = daemon.request("POST", tenant_id, "management/installation/missing", json_body={"plugin_unique_identifiers": uids})
+    except Exception:  # noqa: BLE001 - without the daemon every dependency counts as missing
+        return deps
+    absent = {m.get("plugin_unique_identifier") if isinstance(m, dict) else m for m in missing or []}
+    return [d for d in deps if _dependency_uid(d) in absent]
 
 
 # ------------------------------------------------------------------------------------- export
@@ -275,7 +291,7 @@ def import_dsl(ctx, text: str, overrides: dict) -> tuple[int, dict]:
 def confirm(ctx, import_id: str) -> tuple[int, dict]:
     raw = kv.client().get(_pending_key(import_id))
     if not raw:
-        raise ApiError(400, "bad_request", "Import information expired or does not exist")
+        return 400, _answer(import_id, "failed", error="Import information expired or does not exist")
     pending = json.loads(raw)
     kv.client().delete(_pending_key(import_id))
     data = yaml.safe_load(pending["yaml"]) or {}

@@ -177,10 +177,9 @@ def retrieve(dataset: Dataset, query: str, retrieval_model: dict, document_ids: 
 # ---------------------------------------------------------------------------------------- records
 
 
-def records(dataset: Dataset, hits: list[Hit]) -> list[dict]:
-    """Hit testing records: one per segment (parents with their matching child chunks), best first."""
-    from apps.datasets import fields
-
+def by_segment(dataset: Dataset, hits: list[Hit]) -> list[dict]:
+    """Hits grouped by segment, best first: {segment, score, children}. A child chunk hit (hierarchical
+    dataset) counts for its parent segment, whose score is the best of its children."""
     parents: dict[str, dict] = {}
     order: list[str] = []
     for hit in hits:
@@ -203,9 +202,15 @@ def records(dataset: Dataset, hits: list[Hit]) -> list[dict]:
         entry["score"] = max(entry["score"], hit.score)
         if child is not None:
             entry["children"].append({"id": str(child.id), "content": child.content, "position": child.position, "score": hit.score})
+    return [parents[key] for key in sorted(order, key=lambda k: parents[k]["score"], reverse=True)]
+
+
+def records(dataset: Dataset, hits: list[Hit]) -> list[dict]:
+    """Hit testing records: one per segment (parents with their matching child chunks), best first."""
+    from apps.datasets import fields
+
     out = []
-    for key in sorted(order, key=lambda k: parents[k]["score"], reverse=True):
-        entry = parents[key]
+    for entry in by_segment(dataset, hits):
         segment = entry["segment"]
         document = Document.objects.filter(id=segment.document_id).first()
         data = fields.segment_dict(segment, children=False)

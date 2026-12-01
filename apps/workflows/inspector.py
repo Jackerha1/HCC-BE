@@ -20,6 +20,7 @@ from django.http import StreamingHttpResponse
 from core.errors import ApiError
 from core.http import live_stream
 
+from . import truncation
 from .models import WorkflowNodeExecution, WorkflowRun
 from .runner import HIDDEN_NODE_TYPES, jsonable
 
@@ -68,7 +69,8 @@ def _node_entry(execution: WorkflowNodeExecution, graph_nodes: dict) -> dict:
     for name in declared_outputs(node, produced):
         if name not in produced and status == "ready":
             continue
-        outputs.append({"name": name, "status": status if name in produced else "pending", "value_preview": jsonable(produced.get(name)),
+        outputs.append({"name": name, "status": status if name in produced else "pending",
+                        "value_preview": truncation.preview(jsonable(produced.get(name))),
                         "type": None, "type_check": None, "output_check": None, "retried": 0})
     return {"node_id": execution.node_id, "node_display_name": execution.title, "node_kind": execution.node_type, "node_status": status,
             "node_started_at": _iso(execution.created_at), "node_completed_at": _iso(execution.finished_at), "outputs": outputs}

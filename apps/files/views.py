@@ -1,7 +1,6 @@
 """Uploads, previews, signed file links, remote files and the web app logo."""
 
 import ipaddress
-import socket
 import uuid
 from urllib.parse import quote, urlparse
 
@@ -127,19 +126,19 @@ def webapp_logo(request, workspace_id):
 
 
 def _blocked(url: str) -> bool:
-    """Remote URLs may not point at this machine or a private network (SSRF guard)."""
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    """Remote URLs may not name this machine or a private network by address (SSRF guard).
+
+    Measured on Dify 1.20.0 (flows e, v): an IP literal on the loopback or a private network is
+    refused before any request; a host name goes to the SSRF proxy, which applies its own rules
+    (host.docker.internal is fetched through it)."""
+    host = urlparse(url).hostname or ""
+    if host == "localhost":
         return True
     try:
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
-    except OSError:
-        return True
-    for info in infos:
-        address = ipaddress.ip_address(info[4][0])
-        if address.is_private or address.is_loopback or address.is_link_local or address.is_reserved or address.is_multicast:
-            return True
-    return False
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_private or address.is_loopback or address.is_link_local or address.is_reserved or address.is_multicast
 
 
 def _client() -> httpx.Client:
@@ -159,6 +158,9 @@ def _client() -> httpx.Client:
 
 
 def _check_remote(url: str):
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise bad_request("remote_file_invalid_url", "The remote file URL is invalid.")
     if _blocked(url):
         raise bad_request("remote_file_url_blocked", "The remote file URL is not allowed.")
 
@@ -186,6 +188,10 @@ def _fetch(client: httpx.Client, method: str, url: str, max_bytes: int | None = 
 
 @console
 def remote_info(request, ctx, url):
+    return remote_info_for(url)
+
+
+def remote_info_for(url: str):
     with _client() as client:
         resp, _ = _fetch(client, "HEAD", url)
         if resp.status_code >= 400:
@@ -199,10 +205,15 @@ class RemoteUploadPayload(BaseModel):
 
 @console
 def remote_upload(request, ctx):
+    return remote_upload_for(request, ctx)
+
+
+def remote_upload_for(request, ctx, role: str = "account"):
     payload = body(request, RemoteUploadPayload)
     largest = max(settings.UPLOAD_FILE_SIZE_LIMIT, settings.UPLOAD_IMAGE_FILE_SIZE_LIMIT, settings.UPLOAD_VIDEO_FILE_SIZE_LIMIT,
                   settings.UPLOAD_AUDIO_FILE_SIZE_LIMIT)
     with _client() as client:
+        _fetch(client, "HEAD", payload.url)  # Dify asks for the headers first, then fetches the file (flow v)
         resp, content = _fetch(client, "GET", payload.url, max_bytes=largest * 1024 * 1024)
     if resp.status_code >= 400:
         raise bad_request("remote_file_upload_error", f"Failed to fetch file from {payload.url}: {content[:200].decode(errors='replace')}")
@@ -215,7 +226,7 @@ def remote_upload(request, ctx):
     limit = services.size_limit_mb(services.extension_of(name))
     if len(content) > limit * 1024 * 1024:
         raise ApiError(413, "file_too_large", f"File size exceeded. {len(content) / 1024 / 1024:.2f} MB > {limit} MB")
-    file = services.save_upload(ctx, name, content, mime_type, source_url=payload.url)
+    file = services.save_upload(ctx, name, content, mime_type, source_url=payload.url, role=role, user_id=ctx.account.id)
     return ok(
         {
             "id": str(file.id),
