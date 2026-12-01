@@ -2404,7 +2404,7 @@ job-2d31e5eb49,job,beat,f'knowledge_fs_background_{operation}',knowledge-fs,,,ou
 job-8ca2e067e0,job,beat,human_input_form_timeout,schedule,9,,not-started,no
 job-bf6610d197,job,task,human_input_form_timeout.check_and_resume,human-input,7,ye-human-input,parity-pass,no
 job-17ce8bcafb,job,task,human_input_v2_form_timeout.handle,human-input,7,,not-started,no
-job-81cc6faaed,job,task,im_message_inbox.process_record,human-input,7,,not-started,no
+job-81cc6faaed,job,task,im_message_inbox.process_record,human-input,7,,untestable,no
 job-224a3db51b,job,beat,knowledge_fs_lifecycle_worker,knowledge-fs,,,out-of-scope,no
 job-320d8a58d0,job,beat,knowledge_fs_staged_upload_cleanup,knowledge-fs,,,out-of-scope,no
 job-324d607c78,job,beat,knowledge_fs_upgrade_file_cleanup,knowledge-fs,,,out-of-scope,no
@@ -2424,7 +2424,7 @@ job-42cad2d95d,job,task,schedule.collect_agent_sandbox_usage.collect_agent_sandb
 job-1bc2b1ce3a,job,task,schedule.create_tidb_serverless_task.create_tidb_serverless_task,background-jobs,9,,not-started,no
 job-16c1036f21,job,task,schedule.mail_clean_document_notify_task.mail_clean_document_notify_task,datasets,4,,in-progress,no
 job-c28a582835,job,task,schedule.queue_monitor_task.queue_monitor_task,background-jobs,9,,not-started,no
-job-00dbae7051,job,task,schedule.trigger_provider_refresh_task.trigger_provider_refresh,triggers,7,,not-started,no
+job-00dbae7051,job,task,schedule.trigger_provider_refresh_task.trigger_provider_refresh,triggers,7,,untestable,no
 job-864518ac00,job,task,schedule.update_api_token_last_used_task.batch_update_api_token_last_used,background-jobs,9,yf-jobs,parity-pass,no
 job-8fcda782a0,job,task,schedule.update_tidb_serverless_status_task.update_tidb_serverless_status_task,background-jobs,9,,not-started,no
 job-e21d1cd2c8,job,task,schedule.workflow_schedule_task.poll_workflow_schedules,triggers,7,yd-triggers,parity-pass,no
@@ -2439,8 +2439,8 @@ job-23aa8cd597,job,task,tasks.annotation.update_annotation_to_index_task.update_
 job-ff6ad06802,job,task,tasks.app_generate.workflow_execute_task.workflow_based_app_execution_task,triggers,7,,not-started,no
 job-6e8df49238,job,task,tasks.application_trace_task.export_application_trace,tracing,9,,not-started,no
 job-bfc221225b,job,task,tasks.application_trace_task.reconcile_application_traces,tracing,9,,not-started,no
-job-9036f9d5da,job,task,tasks.async_workflow_tasks.execute_workflow_professional,triggers,7,,not-started,no
-job-44c54cdea3,job,task,tasks.async_workflow_tasks.execute_workflow_sandbox,triggers,7,,not-started,no
+job-9036f9d5da,job,task,tasks.async_workflow_tasks.execute_workflow_professional,triggers,7,,untestable,no
+job-44c54cdea3,job,task,tasks.async_workflow_tasks.execute_workflow_sandbox,triggers,7,,untestable,no
 job-88f77684b9,job,task,tasks.async_workflow_tasks.execute_workflow_team,triggers,7,yd-triggers,parity-pass,no
 job-0989f405c2,job,task,tasks.batch_clean_document_task.batch_clean_document_task,datasets,4,,parity-pass,no
 job-a93b76cc00,job,task,tasks.batch_create_segment_to_index_task.batch_create_segment_to_index_task,datasets,4,,parity-pass,no
@@ -2471,7 +2471,7 @@ job-6cbd9c962a,job,task,tasks.enterprise_telemetry_task.process_enterprise_telem
 job-4c9be46df8,job,task,tasks.evaluation_task.reconcile_stale_evaluation_runs,evaluation,9,,not-started,no
 job-c2e7fa691a,job,task,tasks.evaluation_task.run_evaluation,evaluation,9,,not-started,no
 job-49e58ec9dd,job,task,tasks.generate_summary_index_task.generate_summary_index_task,datasets,4,,in-progress,no
-job-34b5a32aaf,job,task,tasks.human_input_im_card_tasks.update_human_input_im_card_task,human-input,7,,not-started,no
+job-34b5a32aaf,job,task,tasks.human_input_im_card_tasks.update_human_input_im_card_task,human-input,7,,untestable,no
 job-2035e9f0c3,job,task,tasks.im_contact_sync_tasks.reconcile_im_contacts_task,background-jobs,9,,not-started,no
 job-25a90a4bf2,job,task,tasks.initialize_created_app_rbac_access_task.initialize_created_app_rbac_access_task,apps,6,,untestable,no
 job-2c3efcd491,job,task,tasks.initialize_created_app_rbac_access_task.sync_joined_workspace_member_rbac_access_task,apps,6,,untestable,no
@@ -2522,8 +2522,8 @@ job-3004800000,job,task,tasks.sync_website_document_indexing_task.sync_website_d
 job-ee507e6548,job,task,tasks.trace_delivery_task.deliver_trace_event,tracing,9,,not-started,no
 job-d45f040cd7,job,task,tasks.trace_delivery_task.retry_trace_export,tracing,9,,not-started,no
 job-6749e72ecb,job,task,tasks.trace_delivery_task.sweep_trace_payloads,tracing,9,,not-started,no
-job-1b1dc223e1,job,task,tasks.trigger_processing_tasks.dispatch_triggered_workflows_async,triggers,7,,not-started,no
-job-ad6fbedb91,job,task,tasks.trigger_subscription_refresh_tasks.trigger_subscription_refresh,triggers,7,,not-started,no
+job-1b1dc223e1,job,task,tasks.trigger_processing_tasks.dispatch_triggered_workflows_async,triggers,7,,untestable,no
+job-ad6fbedb91,job,task,tasks.trigger_subscription_refresh_tasks.trigger_subscription_refresh,triggers,7,,untestable,no
 job-50bcca53c0,job,task,tasks.workflow_draft_var_tasks.save_workflow_execution_task,workflows,9,,not-started,no
 job-f5b27029f4,job,task,tasks.workflow_execution_tasks.save_workflow_execution_task,workflows,9,,not-started,no
 job-efdf2c33f2,job,task,tasks.workflow_node_execution_tasks.save_workflow_node_execution_task,workflows,9,,not-started,no
