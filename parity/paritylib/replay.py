@@ -267,6 +267,10 @@ def _unbound(value) -> list:
 UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
+AGENT_DIRECTIONS = ("api->agent", "agent->api", "agent->sandbox", "sandbox->agent")
+JOB_RE = re.compile(r"\b[0-9a-f]{16}\b")
+
+
 def _side_key(side) -> tuple:
     """Order of side exchanges within one client exchange: the backend may make independent
     daemon calls in any order, so sort by direction, method and path (ids masked), keeping the
@@ -275,8 +279,13 @@ def _side_key(side) -> tuple:
     return side["direction"], req["method"], UUID_RE.sub("<id>", req["path"])
 
 
-def normalize_side(side: dict, canon, rules) -> dict:
+def normalize_side(side: dict, canon, rules, step: str = "") -> dict:
     req = side["request"]
+    # `own_content` rules naming a side call's request (and the step of its client exchange) apply to that call:
+    # a prompt each backend words its own way is compared for presence only.
+    own = normalize.for_request(rules, req["method"], req["path"], step).get("own_root") or frozenset()
+    if own:
+        rules = {**rules, "own_root": own}
     # The query is compared as one URL query string, so the rules written for URLs (signature,
     # timestamp and nonce of a signed URL) apply to it as they do inside response bodies.
     query = "?" + urlencode([tuple(pair) for pair in req.get("query", [])]) if req.get("query") else ""
@@ -403,25 +412,50 @@ class Replayer:
                    for rule in self.rules["side_optional"] if fnmatch.fnmatchcase(line, rule["request"]))
 
     def _compare_sides(self, seq: int, step: str, actual: list, unordered: bool = False) -> list:
+        optional_checks = self._optional_presence(seq, step, actual)
         recorded = sorted((s for s in self.sides if s["parent"] == seq and s.get("attempt", 1) == 1
                            and not self._optional_side(step, s)), key=_side_key)
         actual = sorted((s for s in actual if not self._optional_side(step, s)), key=_side_key)
         if unordered:
             # Parallel branches call the sandbox (or the daemon) in any order: pair each recorded call
             # with the actual call whose normalised content is the same, as far as there is one.
-            recorded, actual = self._pair_sides(recorded, actual)
+            recorded, actual = self._pair_sides(recorded, actual, step)
         diffs = []
         if len(recorded) != len(actual):
             diffs.append(("sides.count", [" ".join(_side_key(s)) for s in recorded], [" ".join(_side_key(s)) for s in actual]))
         self._side_checks = []
         for index, (rec, act) in enumerate(zip(recorded, actual, strict=False)):
-            found = normalize.diff(normalize_side(rec, self.canon_rec, self.rules), normalize_side(act, self.canon_act, self.rules))
+            found = normalize.diff(normalize_side(rec, self.canon_rec, self.rules, step), normalize_side(act, self.canon_act, self.rules, step))
             diffs += [(f"side[{index}] {rec['direction']} {rec['request']['method']} {rec['request']['path']}{where[1:]}", r, a)
                       for where, r, a in found]
             self._side_checks.append((rec["direction"], rec["request"]["method"], rec["request"]["path"], not found))
         for rec in recorded[len(actual):]:
             self._side_checks.append((rec["direction"], rec["request"]["method"], rec["request"]["path"], False))
+        self._side_checks += optional_checks
         return diffs
+
+    def _optional_presence(self, seq: int, step: str, actual: list) -> list:
+        """Checks of the optional calls between the backend and its agent backend or sandbox (the model decides which
+        happen, so their content is not compared): a recorded call that succeeded passes when the target made a call of
+        the same route that succeeded with the same status; a recorded error (a model's wrong guess, such as an unknown
+        file id) only needs a call of the same route. They only judge routes in the matrix; they never fail the exchange."""
+        def route(side):
+            return side["direction"], side["request"]["method"], UUID_RE.sub("<id>", JOB_RE.sub("<job>", side["request"]["path"]))
+
+        made = [(route(s), s["response"]["status"]) for s in actual if s["direction"] in AGENT_DIRECTIONS and self._optional_side(step, s)]
+
+        def seen(rec) -> bool:
+            status = rec["response"]["status"]
+            return (route(rec), status) in made if 200 <= int(status) < 300 else any(r == route(rec) for r, _ in made)
+
+        if __import__("os").environ.get("PARITY_VERBOSE"):
+            for rec in self.sides:
+                if rec["parent"] == seq and rec["direction"] in AGENT_DIRECTIONS and self._optional_side(step, rec) and not seen(rec):
+                    print(f"    optional call not made: {route(rec)} {rec['response']['status']}; made {sorted(set(made))}", flush=True)
+        return [(rec["direction"], rec["request"]["method"], rec["request"]["path"], seen(rec))
+                for rec in self.sides
+                if rec["parent"] == seq and rec.get("attempt", 1) == 1 and rec["direction"] in AGENT_DIRECTIONS
+                and self._optional_side(step, rec)]
 
     def _dump(self, exchange, redacted):
         """PARITY_DUMP=<seq>,<seq>: write the target's answer of those exchanges next to the reports (debugging)."""
@@ -432,9 +466,9 @@ class Replayer:
             out = config.REPORTS / f"dump-{self.flow}-{exchange['seq']}.json"
             out.write_text(json.dumps({"recorded": exchange["response"], "actual": redacted}, ensure_ascii=False, indent=1))
 
-    def _pair_sides(self, recorded: list, actual: list) -> tuple[list, list]:
+    def _pair_sides(self, recorded: list, actual: list, step: str = "") -> tuple[list, list]:
         def content(side, canon):
-            return json.dumps(normalize_side(side, copy.deepcopy(canon), self.rules), sort_keys=True, ensure_ascii=False)
+            return json.dumps(normalize_side(side, copy.deepcopy(canon), self.rules, step), sort_keys=True, ensure_ascii=False)
 
         free = list(actual)
         ordered = []
@@ -565,7 +599,9 @@ class Replayer:
         result.diffs = self._compare(final, redacted)
         if self.recorder and not final.get("disconnect"):  # the answer goes on after the client left: sides settle later
             sides = self._control("collect", {"seq": final["seq"], "attempt": 1})["sides"]
-            result.diffs += self._compare_sides(final["seq"], final.get("step", ""), sides)
+            rules = self._rules_for(final)
+            result.diffs += self._compare_sides(final["seq"], final.get("step", ""), sides,
+                                                rules.get("sse_unordered", False) or rules.get("side_unordered", False))
             result.sides = list(self._side_checks)
         result.ok = not result.diffs
         return result
@@ -686,7 +722,8 @@ class Replayer:
                 result.diffs = self._compare(final, redacted)
                 self._dump(final, redacted)
                 if self.recorder:
-                    unordered = self._rules_for(final).get("sse_unordered", False)
+                    rules = self._rules_for(final)
+                    unordered = rules.get("sse_unordered", False) or rules.get("side_unordered", False)
                     result.diffs += self._compare_sides(final["seq"], final.get("step", ""), sides, unordered)
                     result.sides = list(self._side_checks)
                 result.ok = not result.diffs

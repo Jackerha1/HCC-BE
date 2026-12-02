@@ -25,7 +25,8 @@ FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-imp
          "n-knowledge-service-api", "o-external-knowledge", "p-knowledge-extras", "q-workflow-nodes", "r-chatflow-runtime",
          "s-workflow-management", "t-basic-apps", "u-service-api", "v-web-app", "w-generators", "x-annotations",
          "ya-tools", "yb-mcp", "yc-agent", "yd-triggers", "ye-human-input", "yf-jobs",
-         "yg-forms-timeouts", "za-rag-pipeline", "zb-datasources", "zc-agent-apps"]
+         "yg-forms-timeouts", "za-rag-pipeline", "zb-datasources", "zc-agent-apps",
+         "zd-agent-runtime", "ze-skills", "zf-agent-node", "zg-agent-jobs"]
 EXTRA_FLOWS = ["z-smoke-public", "g-root-endpoints"]  # not part of `all`: checks the harness itself without credentials
 RECORDER_PORT, PROXY_PORT, EXTERNAL_KB_PORT, FAKE_HTTP_PORT = 8090, 8091, 8092, 8093
 FAKE_MCP_PORT, FAKE_SMTP_PORT, FAKE_SMTP_HTTP_PORT = 8094, 8025, 8095
@@ -317,6 +318,10 @@ def cmd_replay(args):
     return _replay(args, flows)
 
 
+SIDE_SERVICES = {"daemon->api": "", "plugin->api": "", "agent->api": "", "api->agent": "[agent-backend] ",
+                 "sandbox->agent": "[agent-backend] ", "agent->sandbox": "[agent-sandbox] "}
+
+
 def mark_matrix(phase: str, collected):
     """Set `status` of the phase's http rows from replay results: parity-pass when every replayed
     exchange of the route passed, parity-fail when one failed. Rows without exchanges keep theirs."""
@@ -337,8 +342,11 @@ def mark_matrix(phase: str, collected):
                 verdicts.setdefault(key, []).append(result.ok)
             # Routes only the plugin daemon or a plugin calls (inner API, plugin uploads) are judged by
             # their side exchanges: each recorded call must have come back the same.
+            # The same holds for the calls between the backend, its agent backend and the agent sandbox (each side of
+            # that protocol is a row of the matrix, prefixed with the service that serves it).
             for direction, method, side_path, ok in getattr(result, "sides", []):
-                if direction in ("daemon->api", "plugin->api") and (side_key := index.match(method, side_path)):
+                prefix = SIDE_SERVICES.get(direction)
+                if prefix is not None and (side_key := index.match(method, prefix + side_path)):
                     verdicts.setdefault(side_key, []).append(ok)
     changed, untouched = 0, []
     for row in rows:

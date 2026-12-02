@@ -21,6 +21,8 @@ Rules come from normalize-rules.yaml:
   sse_unordered_requests  SSE responses of one route (in some steps) whose events between the first and
                    the last are compared as a multiset: parallel branches emit their events in any order.
                    {"request": "<METHOD> <path glob>", "steps": [<step glob>]}, each with its reason
+  side_unordered_requests  side exchanges of one route paired by content, not order (calls a backend makes in
+                   parallel); SSE events keep their order: {"request", "steps"?}
   ignore_requests  ignore_keys that apply to one route in some steps only:
                    {"request": "<METHOD> <path glob>", "steps": [<step glob>], "keys": [...]}, each with its reason
   shape_requests   responses of one route (in some steps) compared by shape only: keys and value types,
@@ -45,6 +47,7 @@ from . import config
 
 LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers", "side_optional",
              "set_compare_requests", "ignore_requests", "sse_unordered_requests", "shape_requests", "sse_keep_requests",
+             "side_unordered_requests",
              "own_content", "own_body_requests")
 
 
@@ -77,6 +80,13 @@ class Canon:
         self.seen: dict[str, str] = {}
         self.counters: dict[str, int] = {}
         self.literals = {k: v for k, v in (literals or {}).items() if k}
+
+    def fork(self) -> "Canon":
+        """A copy whose numbering does not carry back (answers compared by shape number their own values)."""
+        other = Canon.__new__(Canon)
+        other.rules, other.literals = self.rules, self.literals
+        other.seen, other.counters = dict(self.seen), dict(self.counters)
+        return other
 
     def _token(self, name, raw):
         if raw not in self.seen:
@@ -166,6 +176,8 @@ def normalize_body(body: dict, canon: Canon, rules) -> dict:
     kind = body.get("kind")
     if rules.get("shape") is not None:
         keep = rules["shape"]
+        # Values only one side has (the ids of a model's extra steps) must not shift the numbering of what follows.
+        canon = canon.fork()
         if kind == "sse":
             events = [e for e in body["events"] if e.get("event") not in rules["sse_drop_events"]]
             return {"kind": "sse", "shapes": _shape([_walk(e, canon, rules) for e in events], keep)}
@@ -206,14 +218,16 @@ def for_request(rules, method: str, path: str, step: str = "") -> dict:
     extra = [p for rule in rules["set_compare_requests"] if applies(rule) for p in rule["paths"]]
     ignored = [k for rule in rules["ignore_requests"] if applies(rule) for k in rule["keys"]]
     unordered = any(applies(rule) for rule in rules["sse_unordered_requests"])
+    side_unordered = any(applies(rule) for rule in rules.get("side_unordered_requests") or [])
     shaped = [rule for rule in rules["shape_requests"] if applies(rule)]
     keep_all = any(applies(rule) for rule in rules["sse_keep_requests"])
-    if not extra and not ignored and not unordered and not shaped and not keep_all and not own_body and not own_root:
+    if not extra and not ignored and not unordered and not side_unordered and not shaped and not keep_all and not own_body \
+            and not own_root:
         return rules
     shape = [k for rule in shaped for k in rule.get("keep") or []] if shaped else None
     return {**rules, "set_compare": rules["set_compare"] + extra, "ignore_keys": rules["ignore_keys"] + ignored, "sse_unordered": unordered,
             "shape": shape, "sse_drop_events": [] if keep_all else rules["sse_drop_events"], "own_body": own_body,
-            "own_root": own_root}
+            "own_root": own_root, "side_unordered": side_unordered}
 
 
 def normalize_response(response: dict, canon: Canon, rules) -> dict:

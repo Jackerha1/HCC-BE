@@ -157,6 +157,51 @@ class RouteIndexTest(unittest.TestCase):
         self.assertIsNone(index.match("POST", "/console/api/apps/123"))
 
 
+class AgentSideRulesTest(unittest.TestCase):
+    """Rules of the agent flows: answers compared by shape do not shift the numbering of later values, own wording sent
+    to the agent backend is compared for presence, and model-driven side calls judge routes by presence."""
+
+    U = ["%08d-0000-4000-8000-000000000000" % i for i in range(1, 6)]
+
+    def test_shape_compared_answer_keeps_later_numbering(self):
+        rules = {**normalize.load_rules(), "shape": [], "sse_drop_events": []}
+        rec, act = normalize.Canon(rules), normalize.Canon(rules)
+        normalize.normalize_body({"kind": "json", "value": {"ids": [self.U[0]]}}, rec, rules)
+        normalize.normalize_body({"kind": "json", "value": {"ids": [self.U[0], self.U[1]]}}, act, rules)
+        self.assertEqual(rec.text(self.U[2]), act.text(self.U[3]))
+
+    def test_own_content_rule_applies_to_a_side_call(self):
+        from paritylib.replay import normalize_side
+
+        rules = normalize.load_rules("zc-agent-apps")
+
+        def side(prefix):
+            body = {"composition": {"layers": [{"name": "agent_soul_prompt", "config": {"prefix": prefix}}]}}
+            return {"direction": "api->agent", "request": {"method": "POST", "path": "/runs", "body": {"kind": "json", "value": body}},
+                    "response": {"status": 202, "headers": {}, "body": {"kind": "json", "value": {}}}}
+
+        def norm(prefix, step):
+            return normalize_side(side(prefix), normalize.Canon(rules), rules, step)
+
+        self.assertEqual(normalize.diff(norm("Dify wording", "build-draft"), norm("HCC wording", "build-draft")), [])
+        self.assertTrue(normalize.diff(norm("Dify wording", "service:chat"), norm("HCC wording", "service:chat")))
+
+    def test_optional_agent_calls_judge_routes_by_presence(self):
+        from paritylib.replay import Replayer
+
+        def call(direction, path, status):
+            return {"parent": 1, "direction": direction, "request": {"method": "POST", "path": path}, "response": {"status": status}}
+
+        replayer = Replayer.__new__(Replayer)
+        replayer.rules = {"side_optional": [{"request": "POST /inner/api/agent/*"}]}
+        replayer.sides = [call("agent->api", "/inner/api/agent/files/download-request", 404),
+                          call("agent->api", "/inner/api/agent/files/download-request", 200),
+                          call("agent->api", "/inner/api/agent/tools/invoke", 200)]
+        made = [call("agent->api", "/inner/api/agent/files/download-request", 200)]
+        checks = replayer._optional_presence(1, "run", made)
+        self.assertEqual([ok for *_, ok in checks], [True, True, False])
+
+
 class ModelProxyLoopbackTest(unittest.TestCase):
     """Record against a stub upstream, then replay with the upstream gone."""
 

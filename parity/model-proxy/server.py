@@ -110,8 +110,11 @@ async def _forward(request: Request, path: str, body: bytes, normalized: dict, k
                 await resp.aclose()
                 await client.aclose()
             if key:
-                modelcache.store(key, {"request": normalized, "status": 200, "content_type": content_type,
-                                       "stream": _sse_events("".join(collected))})
+                entry = {"request": normalized, "status": 200, "content_type": content_type, "stream": _sse_events("".join(collected))}
+                raw = body.decode("utf-8", "replace")
+                if modelcache.rebinds(STATE.rules, raw):
+                    entry["raw"] = raw  # kept to rebind run-specific values when the answer is served again
+                modelcache.store(key, entry)
                 STATE.stats["stored"] += 1
 
         return StreamingResponse(gen(), status_code=200, headers={"content-type": content_type})
@@ -126,7 +129,11 @@ async def _forward(request: Request, path: str, body: bytes, normalized: dict, k
         stored = text
         if order is not None:  # store rerank indexes in sorted-document space
             stored = modelcache.remap_rerank_indexes(text, {req_pos: sorted_pos for sorted_pos, req_pos in enumerate(order)})
-        modelcache.store(key, {"request": normalized, "status": resp.status_code, "content_type": content_type, "body": stored})
+        entry = {"request": normalized, "status": resp.status_code, "content_type": content_type, "body": stored}
+        raw = body.decode("utf-8", "replace")
+        if modelcache.rebinds(STATE.rules, raw):
+            entry["raw"] = raw
+        modelcache.store(key, entry)
         STATE.stats["stored"] += 1
     elif resp.status_code != 200:
         STATE.stats["errors"] += 1
@@ -192,6 +199,11 @@ async def proxy(request: Request):
     entry = modelcache.load(key)
     if entry is not None:
         STATE.stats["hits"] += 1
+        if entry.get("raw"):
+            mapping = modelcache.rebind_map(STATE.rules, entry["raw"], body.decode("utf-8", "replace"))
+            if mapping:
+                entry = {**entry, "stream": [modelcache.apply_map(e, mapping) for e in entry["stream"]] if entry.get("stream") else None,
+                         "body": modelcache.apply_map(entry["body"], mapping) if entry.get("body") else entry.get("body")}
         return _replay_response(_serve_rerank(entry, order))
     STATE.stats["misses"] += 1
     if STATE.mode == "replay":

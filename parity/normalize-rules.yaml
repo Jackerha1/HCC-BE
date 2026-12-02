@@ -150,6 +150,12 @@ compare_headers:
 own_content:
   - where: {type: builtin, plugin_id: null, plugin_unique_identifier: ""}
     keys: [author, label, description, human_description, llm_description, placeholder]
+  # The built-in tools an agent's composer offers (`composer/candidates`): a provider shows its label and
+  # description, a tool its label as description (each backend's own wording, as above).
+  - where: {granularity: provider, plugin_id: null}
+    keys: [name, description]
+  - where: {granularity: tool, plugin_id: null}
+    keys: [description]
   - request: "GET /console/api/workspaces/current/tool-provider/builtin/audio/tools"
     keys: [author, label, description, human_description, llm_description, placeholder]
   - request: "GET /console/api/workspaces/current/tool-provider/builtin/code/tools"
@@ -509,6 +515,120 @@ flows:
       # The number of distinct chunk hashes is still compared.
       - request: "STATE *"
         keys: ["cached"]
+  zc-agent-apps: &agent_rules
+    own_content:
+      # The build chat's last run: the build-mode wrapper of the agent's prompt and the instruction to persist what
+      # the chat changed are each backend's own wording (HCC-BE's are its own); their presence is compared.
+      - request: "POST /runs"
+        steps: ["build-draft"]
+        keys: [prefix, text]
+    volatile:
+      # Shell job ids of the agent sandbox (16 hex digits, also in output paths and the <metadata> the agent
+      # reads back): a new one for every job, and jobs start in parallel, so numbering them by appearance
+      # would pair them differently on each run.
+      - name: job
+        pattern: '\b[0-9a-f]{16}\b'
+      # The token the agent backend hands a sandbox job to call it back (JWE, fresh for every job), and the
+      # Redis stream ids of a run's events (epoch milliseconds and a counter).
+      - name: jwe
+        pattern: 'eyJ[A-Za-z0-9_-]*\.\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+'
+      - name: streamid
+        pattern: '\b1[6-9]\d{11}-\d+\b'
+      # The signature of a signed file URL printed as JSON by the agent CLI, where "&" is written \u0026.
+      - name: sign
+        pattern: '(?<=u0026sign=)[A-Za-z0-9_%=-]+'
+    ignore_keys:
+      # The time left to a sandbox job (seconds as a float of the clock, 59.999998...).
+      - timeout
+      # The agent backend's session: the message history of the binding's runs, as the model wrote it.
+      - session_snapshot
+    # Agent runs: HCC-BE's agent backend words its prompts its own way (spec-03 mục 11), so the model's answers, the
+    # tools it picks and the shell jobs, file and knowledge calls that follow differ from Dify's by design. Those calls
+    # are left out of the comparison; the binding, the run's composition (without the session), cancel, destroy and home
+    # snapshots are compared, and the chat stream and the logs that hold the answers are compared by shape.
+    side_optional: &agent_side_optional
+      - {request: "POST /inner/api/agent/llm/invoke"}
+      - {request: "POST /plugin/*/dispatch/llm/invoke"}
+      - {request: "POST /plugin/*/dispatch/llm/num_tokens"}
+      - {request: "POST /plugin/*/dispatch/model/schema"}
+      - {request: "POST /inner/api/agent/tools/invoke"}
+      - {request: "POST /inner/api/knowledge/retrieve"}
+      - {request: "POST /plugin/*/dispatch/text_embedding/invoke"}
+      - {request: "POST /inner/api/agent/files/*"}
+      - {request: "POST /inner/api/agent-config/*"}
+      - {request: "POST /agent-stub/*"}
+      - {request: "GET /files/*"}
+      - {request: "POST /files/upload/for-plugin"}
+      - {request: "POST /v1/jobs/run"}
+      - {request: "DELETE /v1/jobs/*"}
+      - {request: "GET /runs/*/events/sse"}
+      - {request: "GET /runs/*"}
+    shape_requests: &agent_shapes
+      - request: "POST /v1/chat-messages"
+        keep: ["event"]
+      - request: "GET /console/api/agent/*/logs*"
+        steps: ["logs", "after"]
+      - request: "GET /console/api/agent/*/messages/*"
+        steps: ["logs", "after"]
+      - request: "GET /console/api/agent/*/statistics/summary"
+        steps: ["logs", "after"]
+    side_unordered_requests:
+      # The agent backend deletes finished sandbox jobs and fetches configuration files in parallel: the order
+      # of those calls changes between runs (zc self-replay rec-2, 2026-12-02).
+      - request: "*"
+    ignore_requests:
+      # The tools a run's model picked (their names key `tool_labels`): the model's choice, as its answers are.
+      - request: "POST /v1/chat-messages"
+        keys: ["tool_labels"]
+      - request: "GET /console/api/agent/*/messages/*"
+        keys: ["tool_labels"]
+      # Response times and token rates of the runs (measured durations), and the tokens counted: a stopped run
+      # has used as many tokens as it had when the stop arrived (zd run:stop).
+      - request: "GET /console/api/agent/*/statistics/summary"
+        keys: ["average_response_time", "tokens_per_second", "tps", "latency", "total_tokens", "token_count"]
+  zd-agent-runtime: *agent_rules
+  ze-skills:
+    <<: *agent_rules
+    set_compare_requests:
+      # The tags of a skill: Dify reads them back without an order (ze self-replay rec-2: "thu-tuc" before
+      # "gplx" in the detail right after creation).
+      - request: "* /console/api/workspaces/current/skills*"
+        paths: ["tags", "data[].tags"]
+    own_content:
+      # A new skill's description and SKILL.md are each backend's own wording (HCC-BE's default text).
+      - request: "* /console/api/workspaces/current/skills*"
+        steps: ["create"]
+        keys: [description, content, size, hash]
+      # The skill assistant's answer, suggestions and the SKILL.md it writes come from a prompt each backend words
+      # its own way (HCC-BE's prompt is its own); they are compared for presence from then on.
+      - request: "* /console/api/workspaces/current/skills/*"
+        steps: ["assist", "agent", "delete-skill", "delete"]
+        keys: [answer, suggestions, content, size, hash]
+    # The skill assistant's model call carries HCC-BE's own prompt (as the generators of flow w): it is left out of the
+    # comparison and the assistant's stream is compared by shape (event names, stages, error codes).
+    side_optional:
+      - {request: "POST /inner/api/agent/llm/invoke"}
+      - {request: "POST /plugin/*/dispatch/llm/invoke"}
+      - {request: "POST /plugin/*/dispatch/llm/num_tokens"}
+      - {request: "POST /plugin/*/dispatch/model/schema"}
+      - {request: "POST /inner/api/agent/tools/invoke"}
+      - {request: "POST /inner/api/knowledge/retrieve"}
+      - {request: "POST /plugin/*/dispatch/text_embedding/invoke"}
+      - {request: "POST /inner/api/agent/files/*"}
+      - {request: "POST /inner/api/agent-config/*"}
+      - {request: "POST /agent-stub/*"}
+      - {request: "GET /files/*"}
+      - {request: "POST /files/upload/for-plugin"}
+      - {request: "POST /v1/jobs/run"}
+      - {request: "DELETE /v1/jobs/*"}
+      - {request: "GET /runs/*/events/sse"}
+      - {request: "GET /runs/*"}
+    shape_requests:
+      - request: "POST /console/api/workspaces/current/skills/*/assist/messages"
+        keep: ["event", "stage", "code", "status"]
+      - request: "POST /v1/chat-messages"
+        keep: ["event"]
+  zf-agent-node: *agent_rules
   zb-datasources:
     side_optional:
       # Model schemas are cached in Redis for an hour per model and credentials (flow i, j): the Dify
@@ -535,3 +655,25 @@ model_proxy:
       replace: '<epoch>'
     - pattern: '\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?'
       replace: '<datetime>'
+    # Requests of Dify's agent backend (its shell-workspace system prompt): agent and config version ids,
+    # shell job ids and their output paths, workspace and home folders, and the tool call ids the model
+    # answered with change on every run (zc self-replay, model-proxy misses 2026-12-02).
+    - pattern: '\b(?:chatcmpl-tool-[0-9a-f]+|call_[A-Za-z0-9]{8,}|call-[0-9a-f]{8}-[0-9a-f-]{27})'
+      replace: '<toolcall>'
+      when: 'isolated shell workspace'
+    - pattern: 'dify-file-ref:[A-Za-z0-9+/=_-]+'
+      replace: 'dify-file-ref:<ref>'
+      when: 'isolated shell workspace'
+      rebind: true
+    - pattern: '((?:[?&]|\\u0026)(?:timestamp|nonce|sign)=)[^&"\s\\)]+'
+      replace: '\1<signed>'
+      when: 'isolated shell workspace'
+      rebind: true
+    - pattern: '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+      replace: '<uuid>'
+      when: 'isolated shell workspace'
+      rebind: true
+    - pattern: '\b[0-9a-f]{16}\b'
+      replace: '<job>'
+      when: 'isolated shell workspace'
+      rebind: true

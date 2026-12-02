@@ -26,17 +26,50 @@ def load_rules() -> dict:
     if config.NORMALIZE_RULES.exists():
         data = yaml.safe_load(config.NORMALIZE_RULES.read_text()) or {}
         rules.update(data.get("model_proxy") or {})
-    rules["compiled"] = [(re.compile(p["pattern"]), p["replace"]) for p in rules.get("placeholders", [])]
+    # A placeholder with `when` applies only to requests whose text matches it (one kind of caller), so
+    # adding one never changes the keys of other flows' cached requests.
+    rules["compiled"] = [(re.compile(p["pattern"]), p["replace"], re.compile(p["when"]) if p.get("when") else None, bool(p.get("rebind")))
+                         for p in rules.get("placeholders", [])]
     return rules
 
 
-def _scrub(value, rules):
+def rebinds(rules: dict, text: str) -> bool:
+    """Whether a request has values a cached answer may repeat (placeholders marked `rebind`)."""
+    return any(rebind and (when is None or when.search(text)) and pattern.search(text)
+               for pattern, _replace, when, rebind in rules["compiled"])
+
+
+def rebind_map(rules: dict, cached_raw: str, current_raw: str) -> dict[str, str]:
+    """Run-specific values of a cached request paired, in order of appearance, with the current request's: an
+    answer that repeats one (an agent copying a file reference into its next command) gets the current one."""
+    mapping: dict[str, str] = {}
+    for pattern, _replace, when, rebind in rules["compiled"]:
+        if not rebind or (when is not None and not when.search(current_raw)):
+            continue
+        old = [m.group(0) for m in pattern.finditer(cached_raw)]
+        new = [m.group(0) for m in pattern.finditer(current_raw)]
+        if len(old) != len(new):
+            continue
+        for a, b in zip(old, new, strict=True):
+            if a != b and len(a) >= 6:
+                mapping.setdefault(a, b)
+    return mapping
+
+
+def apply_map(text: str, mapping: dict[str, str]) -> str:
+    for old in sorted(mapping, key=len, reverse=True):
+        text = text.replace(old, mapping[old])
+    return text
+
+
+def _scrub(value, rules, compiled=None):
+    compiled = rules["compiled"] if compiled is None else compiled
     if isinstance(value, dict):
-        return {k: _scrub(v, rules) for k, v in value.items() if k not in rules["drop_fields"]}
+        return {k: _scrub(v, rules, compiled) for k, v in value.items() if k not in rules["drop_fields"]}
     if isinstance(value, list):
-        return [_scrub(v, rules) for v in value]
+        return [_scrub(v, rules, compiled) for v in value]
     if isinstance(value, str):
-        for pattern, replace in rules["compiled"]:
+        for pattern, replace, _when, _rebind in compiled:
             value = pattern.sub(replace, value)
     return value
 
@@ -46,7 +79,9 @@ def normalize_request(method: str, path: str, body: bytes, rules: dict) -> dict:
         payload = json.loads(body) if body else None
     except ValueError:
         payload = {"__raw__": body.decode("utf-8", "replace")}
-    return {"method": method.upper(), "path": path, "body": _scrub(payload, rules)}
+    text = body.decode("utf-8", "replace") if body else ""
+    compiled = [rule for rule in rules["compiled"] if rule[2] is None or rule[2].search(text)]
+    return {"method": method.upper(), "path": path, "body": _scrub(payload, rules, compiled)}
 
 
 def cache_key(normalized: dict) -> str:

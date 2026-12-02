@@ -44,6 +44,8 @@ assign:
   - {file: '^controllers/console/app/mcp_server\.py$', module: mcp, phase: 7}
   - {file: '^controllers/console/app/agent\.py$', module: agent-chat, phase: 7}
   # ---- console: agent apps, RAG pipeline (phase 8); KnowledgeFS (out of scope)
+  # the agent composer of a snippet's workflow node needs snippets (phase 9): Dify serves it from the agent app controllers
+  - {surface: console, path: '^/console/api/snippets/', module: snippets, phase: 9}
   - {file: '^controllers/console/workspace/skills\.py$', module: agent-apps, phase: 8}
   - {file: '^controllers/console/app/(agent_app_[a-z_]+|agent_config_inspector)\.py$', module: agent-apps, phase: 8}
   - {file: '^controllers/console/agent/', module: agent-apps, phase: 8}
