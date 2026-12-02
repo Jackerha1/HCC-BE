@@ -117,6 +117,12 @@ def dataset_create(request, ctx):
 @console
 def dataset_get(request, ctx, dataset_id):
     dataset = editable_dataset(ctx, dataset_id)
+    if dataset.runtime_mode == "rag_pipeline" and not dataset.indexing_technique:
+        # A pipeline knowledge base without index settings yet looks up the workspace's model providers
+        # (Dify asks the daemon for its models and their plugins here, za empty:create).
+        from apps.models import providers
+
+        providers.catalog(str(ctx.tenant.id))
     return ok(fields.dataset_dict(dataset, embedding=fields.embedding_available(dataset)))
 
 
@@ -435,6 +441,17 @@ class InitPayload(BaseModel):
 
 
 def _create_documents(ctx, dataset: Dataset, payload) -> dict:
+    if payload.data_source.type == "website_crawl":
+        services.adopt_first_documents(dataset, ctx.account.id, payload.indexing_technique, payload.embedding_model,
+                                       payload.embedding_model_provider, payload.retrieval_model, payload.data_source.type)
+        with transaction.atomic():
+            documents, batch = services.create_website_documents(dataset, ctx.account.id,
+                                                                 payload.data_source.info_list.website_info_list or {},
+                                                                 payload.process_rule, payload.doc_form, payload.doc_language)
+            services.start_indexing(dataset, documents)
+        dataset.refresh_from_db()
+        return {"dataset": fields.dataset_brief(dataset), "documents": [fields.document_dict(d, dataset) for d in documents],
+                "batch": batch}
     files = services.upload_files(ctx.tenant.id, _file_ids(payload.data_source.info_list))
     services.adopt_first_documents(
         dataset,

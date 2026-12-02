@@ -20,11 +20,11 @@ def _signature(kind: str, file_id: str, timestamp: str, nonce: str) -> str:
     return base64.urlsafe_b64encode(digest).decode()
 
 
-def signed_url(file_id, kind: str = "file-preview") -> str:
+def signed_url(file_id, kind: str = "file-preview", base: str | None = None) -> str:
     timestamp = str(int(time.time()))
     nonce = os.urandom(16).hex()
     sign = _signature(kind, str(file_id), timestamp, nonce)
-    base = (settings.FILES_URL or "").rstrip("/")
+    base = (settings.FILES_URL if base is None else base or "").rstrip("/")
     return f"{base}/files/{file_id}/{kind}?timestamp={timestamp}&nonce={nonce}&sign={quote(sign, safe='')}"
 
 

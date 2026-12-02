@@ -36,6 +36,8 @@ def graph_hash(graph: dict) -> str:
 
 
 def workflow_type(app) -> str:
+    if app.mode == "rag-pipeline":
+        return "rag-pipeline"
     return "chat" if app.mode == "advanced-chat" else "workflow"
 
 
@@ -73,7 +75,8 @@ def save_draft(app, account_id, *, graph: dict, features: dict, conversation_var
     else:
         draft.updated_by = account_id
     draft.graph = json.dumps(graph, ensure_ascii=False)
-    draft.features = json.dumps(normalized_features(features), ensure_ascii=False)
+    # a pipeline keeps its features as sent (no app features)
+    draft.features = json.dumps(features if app.mode == "rag-pipeline" else normalized_features(features), ensure_ascii=False)
     if conversation_variables is not None:
         draft.conversation_variables = json.dumps(wvars.stored_conversation_variables(conversation_variables), ensure_ascii=False)
     if environment_variables is not None:
@@ -108,24 +111,30 @@ def sync_dataset_joins(app, graph: dict):
 
 def publish(app, account_id, marked_name: str | None, marked_comment: str | None) -> Workflow:
     draft = require_draft(app)
+    pipeline = app.mode == "rag-pipeline"  # a pipeline's versions are not numbered (za publish, version_number null)
     with transaction.atomic():
-        counter, _ = WorkflowVersionCounter.objects.select_for_update().get_or_create(app_id=app.id, defaults={"last_version_number": 0})
-        counter.last_version_number += 1
-        counter.save()
+        number = None
+        if not pipeline:
+            counter, _ = WorkflowVersionCounter.objects.select_for_update().get_or_create(app_id=app.id,
+                                                                                         defaults={"last_version_number": 0})
+            counter.last_version_number += 1
+            counter.save()
+            number = counter.last_version_number
         now = datetime.now(UTC).replace(tzinfo=None)
         version = Workflow.objects.create(
             tenant_id=app.tenant_id, app_id=app.id, type=draft.type, version=str(now), graph=draft.graph, features=draft.features,
             created_by=account_id, created_at=now.replace(microsecond=0), updated_by=None, updated_at=now.replace(microsecond=0),
             environment_variables=draft.environment_variables, conversation_variables=draft.conversation_variables,
             marked_name=marked_name or "", marked_comment=marked_comment or "", rag_pipeline_variables=draft.rag_pipeline_variables,
-            kind=draft.kind, version_number=counter.last_version_number)
+            kind=draft.kind, version_number=number)
         app.workflow_id = version.id
         app.updated_by, app.updated_at = account_id, utcnow_seconds()
         app.save(update_fields=["workflow_id", "updated_by", "updated_at"])
-        sync_dataset_joins(app, json.loads(version.graph))
-        from apps.triggers.services import on_publish
+        if not pipeline:
+            sync_dataset_joins(app, json.loads(version.graph))
+            from apps.triggers.services import on_publish
 
-        on_publish(app, version)
+            on_publish(app, version)
     return version
 
 
@@ -148,7 +157,8 @@ def delete_version(app, version: Workflow):
     if version.version == "draft":
         raise ApiError(400, "bad_request", "Cannot delete draft workflow versions")
     if app.workflow_id and str(app.workflow_id) == str(version.id):
-        raise ApiError(400, "bad_request", f"Cannot delete workflow that is currently in use by app '{app.id}'")
+        owner = "pipeline" if app.mode == "rag-pipeline" else "app"
+        raise ApiError(400, "bad_request", f"Cannot delete workflow that is currently in use by {owner} '{app.id}'")
     version.delete()
 
 

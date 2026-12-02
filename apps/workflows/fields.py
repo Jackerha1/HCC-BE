@@ -47,7 +47,24 @@ def _creator(role: str, created_by) -> tuple[dict | None, dict | None]:
     return account_brief(created_by) or None, None
 
 
+def _datasource_extras(row: WorkflowNodeExecution, graph: dict | None) -> dict:
+    from apps.workflows.runtime.pipeline_nodes import DatasourceNodeData, datasource_icon
+
+    try:  # the run kept the icon with the datasource info
+        shown = (json.loads(row.execution_metadata or "{}") or {}).get("datasource_info") or {}
+    except ValueError:
+        shown = {}
+    if shown.get("icon"):
+        return {"icon": shown["icon"]}
+
+    node = next((n for n in (graph or {}).get("nodes") or [] if n.get("id") == row.node_id), None)
+    data = DatasourceNodeData.model_validate({**((node or {}).get("data") or {}), "type": "datasource"})
+    return {"icon": datasource_icon(row.tenant_id, data)}
+
+
 def _extras(row: WorkflowNodeExecution, graph: dict | None = None, cache: dict | None = None) -> dict:
+    if row.node_type == "datasource":
+        return _datasource_extras(row, graph)
     if row.node_type == "tool" and graph:
         from apps.tools.runtime import node_extras
 

@@ -33,10 +33,29 @@ def record_id(file: File) -> str | None:
     return file.related_id
 
 
-def tool_file_url(tool_file_id: str, extension: str) -> str:
+def tool_file_url(tool_file_id: str, extension: str, base: str | None = None) -> str:
     timestamp, nonce, sign = filesign.sign("tool-file", str(tool_file_id))
-    base = (settings.FILES_URL or "").rstrip("/")
+    base = (settings.FILES_URL if base is None else base or "").rstrip("/")
     return f"{base}/files/tools/{tool_file_id}{extension}?timestamp={timestamp}&nonce={nonce}&sign={sign}"
+
+
+def plugin_file_url(file: File) -> str | None:
+    """Where a plugin downloads a file it is given: through INTERNAL_FILES_URL when set (the address the
+    plugin daemon reaches), else FILES_URL."""
+    if file.transfer_method == FileTransferMethod.REMOTE_URL:
+        return file.remote_url
+    rid = record_id(file)
+    if not rid:
+        return None
+    base = settings.INTERNAL_FILES_URL or settings.FILES_URL or ""
+    if file.transfer_method == FileTransferMethod.TOOL_FILE:
+        return tool_file_url(rid, file.extension or "", base)
+    return filesign.signed_url(rid, base=base)
+
+
+def plugin_file(file: File) -> dict:
+    """A file as a plugin receives it: its fields and the URL to download it from."""
+    return {**file.model_dump(mode="json"), "url": plugin_file_url(file)}
 
 
 def _proxies() -> str | None:
@@ -183,3 +202,35 @@ def _is_uuid(value) -> bool:
         return True
     except ValueError:
         return False
+
+
+# ------------------------------------------------------------------ RAG pipeline data sources
+
+
+def datasource_file(tenant_id: str, upload_file_id) -> File:
+    """An uploaded file chosen as a pipeline's `local_file` data source (file type `custom`)."""
+    upload = UploadFile.objects.get(id=upload_file_id, tenant_id=tenant_id)
+    # it keeps the upload's id and an empty remote url (za draft:datasource, the node's file output)
+    return from_upload(upload, file_type="custom").model_copy(update={"id": str(upload.id), "remote_url": ""})
+
+
+def datasource_blob_file(services, answers: list, info: dict) -> File:
+    """The file an online-drive data source downloaded (blob messages of the plugin), kept as a tool file."""
+    import base64
+
+    data = b""
+    mime = "application/octet-stream"
+    name = info.get("name")
+    for answer in answers:
+        if not isinstance(answer, dict) or answer.get("type") not in ("blob", "blob_chunk"):
+            continue
+        message, meta = answer.get("message") or {}, answer.get("meta") or {}
+        blob = message.get("blob")
+        if isinstance(blob, str):
+            data += base64.b64decode(blob)
+        elif isinstance(blob, (bytes, bytearray)):
+            data += bytes(blob)
+        mime = meta.get("mime_type") or mime
+        name = meta.get("file_name") or name
+    tool_file = ToolFileManager(services).create_file_by_raw(file_binary=data, mimetype=mime, filename=name)
+    return from_tool_file(tool_file)

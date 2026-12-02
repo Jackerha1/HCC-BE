@@ -276,7 +276,13 @@ def document_website_sync(request, ctx, dataset_id, document_id):
     _, document = _doc(ctx, dataset_id, document_id)
     if document.data_source_type != "website_crawl":
         raise bad_request("invalid_param", "Document is not a website document.")
-    raise bad_request("invalid_param", "Website sync is not available.")
+    from apps.datasources.tasks import sync_website_document_indexing_task
+
+    info = json.loads(document.data_source_info or "{}")
+    info["mode"] = "scrape"
+    Document.objects.filter(id=document.id).update(data_source_info=json.dumps(info), updated_at=utcnow_seconds())
+    sync_website_document_indexing_task.delay(str(document.dataset_id), str(document.id))
+    return ok({"result": "success"})
 
 
 class LegacyMetadataPayload(BaseModel):

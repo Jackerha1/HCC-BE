@@ -110,6 +110,20 @@ def typed_segment(value_type: str | None, value) -> Segment:
         return build_segment(value)
 
 
+def fits_type(value_type: str | None, value) -> bool:
+    """Whether a value can be kept as a variable of this declared type."""
+    from graphon.variables.factory import build_segment_with_type
+    from graphon.variables.types import SegmentType
+
+    if not value_type:
+        return True
+    try:
+        build_segment_with_type(SegmentType(value_type), value)
+    except Exception:  # noqa: BLE001 - any refusal means the value does not fit
+        return False
+    return True
+
+
 def _value_json(value) -> str:
     from .runner import jsonable
 

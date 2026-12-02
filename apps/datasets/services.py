@@ -137,10 +137,14 @@ def normalized_retrieval(model: dict | None) -> dict | None:
     }
     for key in RETRIEVAL_KEYS:
         out[key] = model.get(key, defaults.get(key))
+    threshold = out.get("score_threshold")
+    if threshold is not None:
+        out["score_threshold"] = float(threshold)  # kept as a float (zb website dataset: 0 -> 0.0)
     reranking = model.get("reranking_model")
-    out["reranking_model"] = {
-        "reranking_provider_name": (reranking or {}).get("reranking_provider_name") or "",
-        "reranking_model_name": (reranking or {}).get("reranking_model_name") or "",
+    # a request without a reranking model keeps none (zb website dataset); one sent is kept with both names
+    out["reranking_model"] = None if reranking is None else {
+        "reranking_provider_name": reranking.get("reranking_provider_name") or "",
+        "reranking_model_name": reranking.get("reranking_model_name") or "",
     }
     return out
 
@@ -318,6 +322,27 @@ def create_documents(
                 )
             )
             UploadFile.objects.filter(id=file.id).update(used=True, used_by=account_id, used_at=utcnow())
+    return documents, batch
+
+
+def create_website_documents(dataset: Dataset, account_id, website: dict, process_rule: dict, doc_form: str,
+                             doc_language: str | None) -> tuple[list[Document], str]:
+    """Documents of crawled pages [Hợp đồng: data_source_info {job_id, mode, only_main_content, provider, url},
+    the url is the document's name]."""
+    batch = new_batch()
+    with transaction.atomic():
+        rule = save_process_rule(dataset, account_id, process_rule)
+        position = Document.objects.filter(dataset_id=dataset.id).aggregate(top=Max("position"))["top"] or 0
+        documents = []
+        for url in website.get("urls") or []:
+            position += 1
+            info = {"url": url, "provider": website.get("provider"), "job_id": website.get("job_id"),
+                    "only_main_content": website.get("only_main_content", False), "mode": "crawl"}
+            documents.append(Document.objects.create(
+                tenant_id=dataset.tenant_id, dataset_id=dataset.id, position=position, data_source_type="website_crawl",
+                data_source_info=json.dumps(info), dataset_process_rule_id=rule.id, batch=batch, name=url, created_from="web",
+                created_by=account_id, doc_form=doc_form or "text_model", doc_language=doc_language, indexing_status="waiting",
+                enabled=True))
     return documents, batch
 
 

@@ -50,7 +50,7 @@ from graphon.nodes.variable_assigner.v2.node import VariableAssignerNode as Assi
 from graphon.runtime.init_params import InitParams
 from graphon.runtime.runtime_state import RuntimeState
 
-from . import agent, files, http, llm, sandbox, tools, triggers
+from . import agent, files, http, llm, pipeline_nodes, sandbox, tools, triggers
 from .knowledge import KnowledgeRetrievalNode, KnowledgeRetrievalNodeData
 
 
@@ -122,6 +122,10 @@ class NodeFactory:
             return triggers.NODE_CLASSES[node_type]
         if node_type == "agent":
             return agent.AgentNode
+        if node_type == "datasource":
+            return pipeline_nodes.DatasourceNode
+        if node_type == "knowledge-index":
+            return pipeline_nodes.KnowledgeIndexNode
         if node_type == BuiltinNodeTypes.KNOWLEDGE_RETRIEVAL:
             return KnowledgeRetrievalNode
         if node_type == BuiltinNodeTypes.LEGACY_VARIABLE_AGGREGATOR:
@@ -144,6 +148,10 @@ class NodeFactory:
             triggers.TriggerNodeData.model_validate(data)
         elif node_cls is agent.AgentNode:
             agent.AgentNodeData.model_validate(data)
+        elif node_cls is pipeline_nodes.DatasourceNode:
+            pipeline_nodes.DatasourceNodeData.model_validate(data)
+        elif node_cls is pipeline_nodes.KnowledgeIndexNode:
+            pipeline_nodes.KnowledgeIndexNodeData.model_validate(data)
         elif node_cls is KnowledgeRetrievalNode:
             KnowledgeRetrievalNodeData.model_validate(data)
         elif node_cls is VariableAggregatorNode:
@@ -166,6 +174,10 @@ class NodeFactory:
             return node_cls(data=triggers.TriggerNodeData.model_validate(data), **base)
         if node_cls is agent.AgentNode:
             return agent.AgentNode(data=agent.AgentNodeData.model_validate(data), **base, services=s)
+        if node_cls is pipeline_nodes.DatasourceNode:
+            return pipeline_nodes.DatasourceNode(data=pipeline_nodes.DatasourceNodeData.model_validate(data), **base, services=s)
+        if node_cls is pipeline_nodes.KnowledgeIndexNode:
+            return pipeline_nodes.KnowledgeIndexNode(data=pipeline_nodes.KnowledgeIndexNodeData.model_validate(data), **base, services=s)
         if node_cls is TemplateTransformNode:
             return TemplateTransformNode(data=TemplateTransformNodeData.model_validate(data), **base,
                                          jinja2_template_renderer=sandbox.SandboxJinja2Renderer(),

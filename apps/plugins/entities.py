@@ -39,6 +39,26 @@ def i18n2_deep(value):
     return value
 
 
+def i18n4_deep(value):
+    """i18n4 on every text object inside a structure (labels, helps, placeholders, options)."""
+    if isinstance(value, dict):
+        if value and "en_US" in value and set(value) <= LANG_KEYS:
+            return i18n4(value)
+        return {k: i18n4_deep(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [i18n4_deep(v) for v in value]
+    return value
+
+
+def datasource_provider(src: dict | None) -> dict | None:
+    """A plugin's datasource provider as Dify shows it in a declaration: its identity, credential and
+    OAuth schemas and type, texts in the four languages, without the list of datasources (zb uploads)."""
+    if src is None:
+        return None
+    return {"credentials_schema": i18n4_deep(src.get("credentials_schema")), "identity": i18n4_deep(src.get("identity")),
+            "oauth_schema": i18n4_deep(src.get("oauth_schema")), "provider_type": src.get("provider_type")}
+
+
 def i18n2(value):
     """Model-provider texts carry exactly en_US and zh_Hans (other languages are dropped)."""
     if not isinstance(value, dict):
@@ -218,7 +238,7 @@ def declaration(src: dict | None, plugin_id: str | None = None) -> dict | None:
         "model": model_provider(src.get("model")),
         "endpoint": src.get("endpoint"),
         "agent_strategy": tool_provider(src.get("agent_strategy"), None, "strategies"),
-        "datasource": src.get("datasource"),
+        "datasource": datasource_provider(src.get("datasource")),
         "trigger": src.get("trigger"),
         "meta": {"version": meta.get("version"), "minimum_dify_version": meta.get("minimum_dify_version")},
     }

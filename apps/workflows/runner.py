@@ -163,6 +163,9 @@ class RunSpec:
     preset: dict = field(default_factory=dict)  # (node id, name) -> value put in the pool before the run (container runs)
     sys_workflow_run_id: str | None = None  # container runs: sys.workflow_run_id is an id of its own, not the run's
     app_log_from: str | None = None  # runs of the published app keep a workflow app log ("service-api", "web-app")
+    # RAG pipeline runs: {"datasource_type", "datasource_info", "variables" (the pipeline's input fields),
+    # "document_id", "original_document_id", "batch", "dataset_id"}; the root is the chosen datasource node
+    pipeline: dict | None = None
 
     @property
     def created_by_role(self) -> str:
@@ -181,8 +184,25 @@ def start_node(graph: dict) -> dict | None:
     return next((n for n in graph.get("nodes", []) if (n.get("data") or {}).get("type") == "start"), None)
 
 
+def pipeline_inputs(spec: RunSpec) -> dict:
+    """The pipeline's input fields of the run's data source (shared ones and the source's own) checked as a
+    start node's: a required field without value or default is refused."""
+    root = spec.root_node_id
+    values = dict(spec.inputs or {})
+    for variable in (spec.pipeline or {}).get("variables") or []:
+        if variable.get("belong_to_node_id") not in ("shared", root):
+            continue
+        name = variable.get("variable")
+        # a default value does not stand in for a required field the run did not send (za draft:run-invalid)
+        if values.get(name) in (None, "") and variable.get("required"):
+            raise InputError(f"{name} is required in input form")
+    return values
+
+
 def validate_inputs(spec: RunSpec, graph: dict) -> dict:
     """Start-node inputs checked and converted (files become file values), as the run form sends them."""
+    if spec.pipeline is not None:
+        return pipeline_inputs(spec)
     node = start_node(graph)
     if node is None:
         from .runtime.triggers import trigger_root
@@ -227,9 +247,19 @@ def validate_inputs(spec: RunSpec, graph: dict) -> dict:
 # ------------------------------------------------------------------------------------- engine
 
 
+PIPELINE_SYS = ("document_id", "original_document_id", "batch", "dataset_id", "datasource_type", "datasource_info", "invoke_from")
+
+
 def system_variables(spec: RunSpec, run_id: str) -> dict:
+    if spec.pipeline is not None:
+        out: dict[str, Any] = {"files": [], "user_id": spec.user_ref, "app_id": str(spec.app.id), "workflow_id": str(spec.workflow.id),
+                               "workflow_run_id": spec.sys_workflow_run_id or run_id}
+        for key in PIPELINE_SYS:
+            if spec.pipeline.get(key) is not None:
+                out[key] = spec.pipeline[key]
+        return out
     # Key order as Dify keeps the run inputs (a JSON text with ASCII escapes, GET /v1/workflows/run/<id>, flow u).
-    out: dict[str, Any] = {"files": [wfiles.from_mapping(spec.tenant_id, f) for f in spec.files or []], "user_id": spec.user_ref,
+    out = {"files": [wfiles.from_mapping(spec.tenant_id, f) for f in spec.files or []], "user_id": spec.user_ref,
            "app_id": str(spec.app.id), "timestamp": int(time.time()), "workflow_id": str(spec.workflow.id),
            "workflow_run_id": spec.sys_workflow_run_id or run_id}
     if spec.single_container and spec.chat is not None:
@@ -252,6 +282,17 @@ def build_pool(spec: RunSpec, run_id: str, start_inputs: dict, start_id: str | N
     if start_id:
         for name, value in start_inputs.items():
             pool.add((start_id, name), value)
+    if spec.pipeline is not None:
+        # Input fields are read as rag.<owner>.<field>; the pool holds two-part selectors, so each owner's
+        # fields are one object under ("rag", owner) and the third part is a key of it.
+        groups: dict[str, dict] = {}
+        for variable in spec.pipeline.get("variables") or []:
+            name, owner = variable.get("variable"), variable.get("belong_to_node_id")
+            value = start_inputs.get(name, variable.get("default_value"))
+            if value is not None:
+                groups.setdefault(owner, {})[name] = value
+        for owner, values in groups.items():
+            pool.add(("rag", owner), values)
     for selector, value in spec.preset.items():
         pool.add(selector, value)
     return pool
@@ -275,9 +316,13 @@ def request_stop(task_id: str):
     UUID is refused on the console, web app and Service API routes alike (Dify 1.20.0, sdk-check)."""
     from graphon.engine.command.entities import AbortCommand
 
+    from .views import PIPELINE_ROUTE
+
     try:
         uuid.UUID(str(task_id))
     except ValueError as exc:
+        if PIPELINE_ROUTE.get():
+            return  # a pipeline's stop route takes any task id (za stop:draft, "not-a-task" answers success)
         raise ApiError(400, "invalid_param", "Invalid task ID: expected a UUID") from exc
     kv.client().set(_stop_key(task_id), "1", ex=600)
     RedisChannel(kv.client(), channel_key(task_id)).send_command(AbortCommand(reason="User requested stop"))
@@ -378,8 +423,9 @@ class RunStream:
             graph=json.dumps(self.graph, ensure_ascii=False), inputs=json.dumps(jsonable(inputs_for_record)),
             status="running", created_by_role=self.spec.created_by_role, created_by=self.spec.created_by, created_at=utcnow())
 
-    def _finish_run(self):
+    def _finish_run(self, save: bool = True):
         run = self.run
+        assert run is not None
         run.status = self.status
         run.outputs = json.dumps(jsonable(self.outputs), ensure_ascii=False) if self.outputs is not None else None
         run.error = self.error
@@ -388,6 +434,8 @@ class RunStream:
         run.total_steps = self.steps
         run.exceptions_count = self.exceptions
         run.finished_at = utcnow().replace(microsecond=0)
+        if not save:
+            return
         run.save()
         if self.spec.app_log_from:
             WorkflowAppLog.objects.create(tenant_id=self.spec.tenant_id, app_id=self.spec.app.id, workflow_id=self.spec.workflow.id,
@@ -457,6 +505,14 @@ class RunStream:
         if event.node_type in CONTAINER_TYPES:
             return None
         extras = dict(event.extras or {})
+        if event.node_type == "datasource":
+            from .runtime.pipeline_nodes import DatasourceNodeData, datasource_icon
+
+            node = next((n for n in self.graph.get("nodes", []) if n["id"] == event.node_id), None)
+            # the started event reads the provider's icon on its own (zb pipe:draft-run: one daemon call more than
+            # the node's own run)
+            extras = {"icon": datasource_icon(self.spec.tenant_id, DatasourceNodeData.model_validate(
+                {**((node or {}).get("data") or {}), "type": "datasource"}))}
         if event.node_type == "tool":
             from apps.tools.runtime import node_extras
 
@@ -610,6 +666,8 @@ class RunStream:
                                  call_depth=0)
         services = RunServices(tenant_id=self.spec.tenant_id, app_id=str(self.spec.app.id), user_id=self.spec.user_ref,
                                invoke_from=self.spec.invoke_from, memory=self.spec.chat.memory() if self.spec.chat else None)
+        if self.spec.pipeline is not None:
+            services.extras["pipeline"] = self.spec.pipeline
         from .human_input import HitlCallback
 
         services.hitl = HitlCallback(self.spec, self)
@@ -672,10 +730,16 @@ class RunStream:
             yield from self.rejected(exc.message)
             return
         sys_vars = system_variables(self.spec, self.run_id)
+        shown_inputs = start_inputs
+        if self.spec.pipeline is not None:  # a pipeline run records its shared fields, not the data source's own (zb pipe:draft-run)
+            own = {v.get("variable") for v in self.spec.pipeline.get("variables") or [] if v.get("belong_to_node_id") != "shared"}
+            shown_inputs = {k: v for k, v in start_inputs.items() if k not in own}
         # sys.conversation_id is in the pool but not among the inputs a run records
-        record_inputs = {**start_inputs, **{f"sys.{k}": v for k, v in sys_vars.items() if k != "conversation_id"}}
+        record_inputs = {**shown_inputs, **{f"sys.{k}": v for k, v in sys_vars.items() if k != "conversation_id"}}
         self._create_run(record_inputs)
         started_inputs = {k: v for k, v in record_inputs.items() if k != "sys.timestamp"}
+        if self.spec.pipeline is not None:  # the run keeps the pipeline's own system values, its started event does not
+            started_inputs = {k: v for k, v in started_inputs.items() if k.removeprefix("sys.") not in PIPELINE_SYS}
         if self.spec.chat is not None:
             self.spec.chat.attach_run(self.run_id)
         yield self.started_payload(started_inputs)
@@ -733,7 +797,9 @@ class RunStream:
                 except queue.Empty:
                     yield from pings.due()
                     if stop_requested(self.task_id):
-                        self.status, self.error, self.outputs = "stopped", "Aborted: User requested stop", {}
+                        # a pipeline names the stop its own way (za stop:draft)
+                        reason = "Stopped by user." if self.spec.pipeline is not None else "Aborted: User requested stop"
+                        self.status, self.error, self.outputs = "stopped", reason, {}
                         self._abort_running()
                         break
                     continue
@@ -760,7 +826,8 @@ class RunStream:
 
             keep_pause(self)
             return
-        self._finish_run()
+        # a stopped pipeline run stays recorded as running, without steps (za draft history); its event is complete
+        self._finish_run(save=not (self.status == "stopped" and self.spec.pipeline is not None))
         if self.spec.chat is not None:
             yield from self.spec.chat.finish(self)
         yield self.finished_payload()
@@ -782,6 +849,8 @@ class RunStream:
         if isinstance(event, ne.NodeRunStartedEvent):
             return self.node_started(event)
         if isinstance(event, ne.NodeRunSucceededEvent):
+            if event.node_type == "knowledge-index":
+                self.pipeline_outputs = jsonable(dict(event.node_run_result.outputs or {}))
             return self.node_result(event, "succeeded")
         if isinstance(event, ne.NodeRunExceptionEvent):
             self.exceptions += 1
@@ -808,6 +877,8 @@ class RunStream:
                 "node_id": event.node_id})
         if isinstance(event, ge.GraphRunSucceededEvent):
             self.status, self.outputs = "succeeded", dict(event.outputs or {})
+            if self.spec.pipeline is not None:
+                self.outputs = dict(getattr(self, "pipeline_outputs", None) or {})
             self.files = output_files(self.outputs)
         elif isinstance(event, ge.GraphRunPartialSucceededEvent):
             self.status, self.outputs = "partial-succeeded", dict(event.outputs or {})
@@ -846,13 +917,18 @@ def sse(payload: dict) -> str:
 
 
 def stream_response(stream: RunStream):
+    return event_stream(stream.events())
+
+
+def event_stream(payloads):
+    """An SSE answer: a ping, then each event payload."""
     from django.http import StreamingHttpResponse
 
     from core.http import live_stream
 
     def body():
         yield "event: ping\n\n"
-        for payload in stream.events():
+        for payload in payloads:
             yield sse_text(payload)
 
     resp = StreamingHttpResponse(live_stream(body()), content_type="text/event-stream; charset=utf-8")

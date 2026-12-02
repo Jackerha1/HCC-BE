@@ -16,6 +16,7 @@ import json
 import threading
 import time
 import uuid
+from typing import Any
 
 from celery import shared_task
 from django.conf import settings
@@ -39,7 +40,7 @@ def to_payload(spec, channel: str) -> str:
         "inputs": spec.inputs, "files": spec.files or [], "account_id": spec.account_id,
         "end_user_id": str(spec.end_user.id) if spec.end_user is not None else None, "user_ref": spec.user_ref,
         "invoke_from": spec.invoke_from, "triggered_from": spec.triggered_from, "graph": spec.graph, "root_node_id": spec.root_node_id,
-        "app_log_from": spec.app_log_from,
+        "app_log_from": spec.app_log_from, "pipeline": spec.pipeline,
         "chat": None if chat is None else {"conversation_id": str(chat.conversation.id), "message_id": str(chat.message.id),
                                              "query": chat.query, "dialogue_count": chat.dialogue_count, "new": chat.new,
                                              "invoke_from": chat.invoke_from},
@@ -53,7 +54,13 @@ def from_payload(data: dict):
     from .models import Workflow
     from .runner import RunSpec
 
-    app = App.objects.get(id=data["app_id"])
+    app: Any
+    if data.get("pipeline") is not None:
+        from apps.rag_pipeline.models import Pipeline
+
+        app = Pipeline.objects.get(id=data["app_id"])
+    else:
+        app = App.objects.get(id=data["app_id"])
     workflow = Workflow.objects.get(id=data["workflow_id"])
     end_user = EndUser.objects.get(id=data["end_user_id"]) if data.get("end_user_id") else None
     chat = None
@@ -64,7 +71,7 @@ def from_payload(data: dict):
     return RunSpec(tenant_id=data["tenant_id"], app=app, workflow=workflow, inputs=data.get("inputs") or {}, files=data.get("files") or [],
                    account_id=data.get("account_id"), end_user=end_user, user_ref=data.get("user_ref") or "",
                    invoke_from=data["invoke_from"], triggered_from=data["triggered_from"], chat=chat, graph=data.get("graph"),
-                   root_node_id=data.get("root_node_id"), app_log_from=data.get("app_log_from"))
+                   root_node_id=data.get("root_node_id"), app_log_from=data.get("app_log_from"), pipeline=data.get("pipeline"))
 
 
 def _add(client, key: str, fields: dict) -> None:

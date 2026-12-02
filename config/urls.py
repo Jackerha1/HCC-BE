@@ -14,6 +14,8 @@ from apps.datasets import documents as kdocs
 from apps.datasets import external as kext
 from apps.datasets import service_api as ksvc
 from apps.datasets import views as kviews
+from apps.datasources import inner as ds_inner
+from apps.datasources import views as ds
 from apps.files import views as files
 from apps.human_input import views as hi
 from apps.human_input import workspace as hiv2
@@ -22,6 +24,9 @@ from apps.models import views as models_views
 from apps.plugins import endpoints as plugin_endpoints
 from apps.plugins import inner as plugin_inner
 from apps.plugins import views as plugins
+from apps.rag_pipeline import service_api as rps
+from apps.rag_pipeline import views as rp
+from apps.rag_pipeline.views import as_pipeline as P
 from apps.service_api import views as svc
 from apps.service_api.auth import app_api
 from apps.system import views as system
@@ -634,6 +639,98 @@ webapp = [
     ("remote-files/<path:url>", m(GET=web.remote_info)),
     ("text-to-audio", m(POST=web.text_to_audio)),
     ("audio-to-text", m(POST=web.audio_to_text)),
+]
+
+# ---- RAG pipelines and data sources (Phase 8)
+RAG = "rag/pipelines/<uuid:pipeline_id>"
+RD = f"{RAG}/workflows/draft"
+RPUB = f"{RAG}/workflows/published"
+AUTH_DS = "auth/plugin/datasource/<path:provider_id>"
+console += [
+    ("rag/pipeline/templates", m(GET=rp.template_list)),
+    ("rag/pipeline/templates/<str:template_id>", m(GET=rp.template_detail)),
+    ("rag/pipeline/customized/templates/<str:template_id>",
+     m(PATCH=rp.customized_template, POST=rp.customized_template, DELETE=rp.customized_template)),
+    ("rag/pipeline/dataset", m(POST=rp.dataset_from_dsl)),
+    ("rag/pipeline/empty-dataset", m(POST=rp.empty_dataset)),
+    ("rag/pipelines/datasource-plugins", m(GET=rp.datasource_plugins)),
+    ("rag/pipelines/recommended-plugins", m(GET=rp.recommended_plugins)),
+    ("rag/pipelines/imports", m(POST=rp.imports)),
+    ("rag/pipelines/imports/<str:import_id>/confirm", m(POST=rp.import_confirm)),
+    ("rag/pipelines/imports/<str:pipeline_id>/check-dependencies", m(GET=rp.check_dependencies)),
+    ("rag/pipelines/transform/datasets/<uuid:dataset_id>", m(POST=rp.transform)),
+    ("rag/pipelines/<str:pipeline_id>/customized/publish", m(POST=rp.customized_publish)),
+    ("rag/pipelines/<str:pipeline_id>/exports", m(GET=rp.export)),
+    (f"{RAG}/workflow-runs", m(GET=rp.workflow_runs)),
+    (f"{RAG}/workflow-runs/<uuid:run_id>", m(GET=P(wf.workflow_run_detail))),
+    (f"{RAG}/workflow-runs/<uuid:run_id>/node-executions", m(GET=P(wf.workflow_run_node_executions))),
+    (f"{RAG}/workflow-runs/tasks/<str:task_id>/stop", m(POST=P(wf.workflow_task_stop))),
+    (f"{RAG}/workflows", m(GET=P(wf.versions))),
+    (f"{RAG}/workflows/default-workflow-block-configs", m(GET=P(wf.block_configs))),
+    (f"{RAG}/workflows/default-workflow-block-configs/<str:block_type>", m(GET=P(wf.block_config))),
+    (f"{RAG}/workflows/publish", m(GET=rp.publish, POST=rp.publish)),
+    (RD, m(GET=rp.draft, POST=rp.draft)),
+    (f"{RD}/datasource/nodes/<str:node_id>/run", m(POST=rp.draft_datasource_run)),
+    (f"{RD}/datasource/variables-inspect", m(POST=rp.datasource_variables_inspect)),
+    (f"{RD}/environment-variables", m(GET=P(wf.environment_variables_get))),
+    (f"{RD}/system-variables", m(GET=P(wf.system_variables))),
+    (f"{RD}/iteration/nodes/<str:node_id>/run", m(POST=P(wf.iteration_run))),
+    (f"{RD}/loop/nodes/<str:node_id>/run", m(POST=P(wf.loop_run))),
+    (f"{RD}/nodes/<str:node_id>/last-run", m(GET=P(wf.node_last_run))),
+    (f"{RD}/nodes/<str:node_id>/run", m(POST=P(wf.draft_node_run))),
+    (f"{RD}/nodes/<str:node_id>/variables", m(GET=P(wf.node_variables), DELETE=P(wf.node_variables_delete))),
+    (f"{RD}/pre-processing/parameters", m(GET=rp.draft_pre_parameters)),
+    (f"{RD}/processing/parameters", m(GET=rp.draft_parameters)),
+    (f"{RD}/run", m(POST=rp.draft_run)),
+    (f"{RD}/variables", m(GET=P(wf.draft_variables), DELETE=P(wf.draft_variables_delete))),
+    (f"{RD}/variables/<uuid:variable_id>", m(GET=P(wf.draft_variable_get), PATCH=P(wf.draft_variable_patch),
+                                              DELETE=P(wf.draft_variable_delete))),
+    (f"{RD}/variables/<uuid:variable_id>/reset", m(PUT=P(wf.draft_variable_reset))),
+    (f"{RPUB}/datasource/nodes/<str:node_id>/preview", m(POST=rp.published_datasource_preview)),
+    (f"{RPUB}/datasource/nodes/<str:node_id>/run", m(POST=rp.published_datasource_run)),
+    (f"{RPUB}/pre-processing/parameters", m(GET=rp.published_pre_parameters)),
+    (f"{RPUB}/processing/parameters", m(GET=rp.published_parameters)),
+    (f"{RPUB}/run", m(POST=rp.published_run)),
+    (f"{RAG}/workflows/<str:workflow_id>", m(PATCH=P(wf.version_patch), DELETE=P(wf.version_delete))),
+    (f"{RAG}/workflows/<str:workflow_id>/restore", m(POST=P(wf.version_restore))),
+    # datasource plugins: credentials and OAuth
+    ("auth/plugin/datasource/list", m(GET=ds.auth_list)),
+    ("auth/plugin/datasource/default-list", m(GET=ds.auth_default_list)),
+    (f"{AUTH_DS}/custom-client", m(POST=ds.auth_custom_client, DELETE=ds.auth_custom_client)),
+    (f"{AUTH_DS}/default", m(POST=ds.auth_default)),
+    (f"{AUTH_DS}/delete", m(POST=ds.auth_delete)),
+    (f"{AUTH_DS}/update", m(POST=ds.auth_update)),
+    (f"{AUTH_DS}/update-name", m(POST=ds.auth_update_name)),
+    (AUTH_DS, m(GET=ds.auth_provider, POST=ds.auth_provider)),
+    ("oauth/plugin/<path:provider_id>/datasource/get-authorization-url", m(GET=ds.oauth_authorization_url)),
+    ("oauth/plugin/<path:provider_id>/datasource/callback", m(GET=ds.oauth_callback)),
+    # website crawl and Notion integration built into the backend
+    ("api-key-auth/data-source", m(GET=ds.api_key_sources)),
+    ("api-key-auth/data-source/binding", m(POST=ds.api_key_binding)),
+    ("api-key-auth/data-source/<uuid:binding_id>", m(DELETE=ds.api_key_source_delete)),
+    ("website/crawl", m(POST=ds.website_crawl)),
+    ("website/crawl/status/<str:job_id>", m(GET=ds.website_crawl_status)),
+    ("data-source/integrates", m(GET=ds.integrates)),
+    ("data-source/integrates/<uuid:binding_id>/<str:action>", m(PATCH=ds.integrate_action)),
+    ("oauth/data-source/callback/<str:provider>", m(GET=ds.notion_callback)),
+    ("oauth/data-source/binding/<str:provider>", m(GET=ds.notion_binding)),
+    ("oauth/data-source/<str:provider>/<uuid:binding_id>/sync", m(GET=ds.notion_binding_sync)),
+    ("oauth/data-source/<str:provider>", m(GET=ds.notion_oauth)),
+    ("notion/pre-import/pages", m(GET=ds.notion_pre_import)),
+    ("notion/pages/<uuid:page_id>/<str:page_type>/preview", m(GET=ds.notion_preview)),
+    ("datasets/notion-indexing-estimate", m(POST=ds.notion_estimate)),
+    ("datasets/<uuid:dataset_id>/notion/sync", m(GET=ds.dataset_notion_sync)),
+    ("datasets/<uuid:dataset_id>/documents/<uuid:document_id>/notion/sync", m(GET=ds.document_notion_sync)),
+]
+service += [
+    ("v1/datasets/pipeline/file-upload", m(POST=rps.file_upload)),
+    ("v1/datasets/<uuid:dataset_id>/pipeline/datasource-plugins", m(GET=rps.datasource_plugins)),
+    ("v1/datasets/<uuid:dataset_id>/pipeline/datasource/nodes/<str:node_id>/run", m(POST=rps.datasource_node_run)),
+    ("v1/datasets/<uuid:dataset_id>/pipeline/run", m(POST=rps.pipeline_run)),
+]
+INNER += [
+    ("invoke/datasource", ds_inner.invoke_datasource),
+    ("datasource-credentials/default", ds_inner.datasource_default_credentials),
 ]
 
 urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [path(r, v) for r, v in service] + [

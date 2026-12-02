@@ -44,6 +44,16 @@ def _temp_path(extension: str) -> tuple[str, str]:
 def document_parts(document: Document) -> list[extract.Part]:
     """Read the document's upload file and extract its parts (with Dify's chunk metadata)."""
     info = json.loads(document.data_source_info or "{}")
+    if document.data_source_type == "notion_import":
+        from apps.datasources import notion
+
+        return [extract.Part(notion.page_text(document.tenant_id, info), {})]
+    if document.data_source_type == "website_crawl":
+        from apps.datasources import crawl
+
+        page = crawl.page_text(document.tenant_id, info)
+        return [extract.Part(page.get("markdown") or "", {"source_url": info.get("url"), "title": page.get("title"),
+                                                          "description": page.get("description")})]
     file_id = info.get("upload_file_id")
     file = UploadFile.objects.filter(id=file_id).first() if file_id else None
     if file is None:
@@ -84,6 +94,9 @@ def embedding_ref(dataset: Dataset) -> models.ModelRef:
     return models.ModelRef(str(dataset.tenant_id), dataset.embedding_model_provider or "", dataset.embedding_model or "", "text-embedding")
 
 
+VECTOR_METADATA = ("source", "row", "page", "doc_type", "source_url", "title", "description")
+
+
 def vector_items(dataset: Dataset, document_id, nodes: list[tuple[str, str, str, dict]]) -> list[dict]:
     """nodes: (index_node_id, text, doc_hash, metadata) -> objects with their vectors."""
     if not nodes:
@@ -92,7 +105,8 @@ def vector_items(dataset: Dataset, document_id, nodes: list[tuple[str, str, str,
     items = []
     for (node_id, text, doc_hash, metadata), vector in zip(nodes, vectors, strict=True):
         props = {"text": text, "doc_id": node_id, "document_id": str(document_id), "dataset_id": str(dataset.id), "doc_hash": doc_hash}
-        props.update({k: v for k, v in metadata.items() if k in ("source", "row", "page", "doc_type")})
+        # file chunks keep where they came from; web pages their title, description and address (zb website dataset)
+        props.update({k: v for k, v in metadata.items() if k in VECTOR_METADATA})
         items.append({"id": node_id, "properties": props, "vector": vector})
     return items
 
@@ -168,6 +182,7 @@ def _save_segments(document: Document, dataset: Dataset, chunks: list[chunking.C
                 document_id=document.id,
                 position=position,
                 content=chunk.content,
+                answer=getattr(chunk, "answer", None),
                 word_count=len(chunk.content),
                 tokens=tokens.for_dataset(dataset, chunk.content),
                 index_node_id=str(uuid.uuid4()),

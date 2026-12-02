@@ -15,6 +15,7 @@ import datetime as dt
 import html
 import json
 import re
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -110,21 +111,23 @@ def resolve(tenant_id, provider_type: str, provider_id: str, tool_name: str) -> 
 
 def cached_resolve(cache: dict | None, tenant_id, provider_type: str, provider_id: str, tool_name: str) -> ToolTarget:
     """resolve() once per run and tool (a run asks the daemon for a plugin provider once, as Dify does)."""
+    if cache is None:
+        return resolve(tenant_id, provider_type, provider_id, tool_name)
     key = (str(provider_type), provider_id, tool_name)
-    if cache is not None and key in cache:
-        found = cache[key]
-        if isinstance(found, Exception):
-            raise found
-        return found
-    try:
-        found = resolve(tenant_id, provider_type, provider_id, tool_name)
-    except ToolMissing as exc:
-        if cache is not None:
+    # the engine thread (the node's runtime) and the run's own thread (its started event) ask at the same moment
+    with cache.setdefault("lock", threading.Lock()):
+        if key in cache:
+            found = cache[key]
+            if isinstance(found, Exception):
+                raise found
+            return found
+        try:
+            found = resolve(tenant_id, provider_type, provider_id, tool_name)
+        except ToolMissing as exc:
             cache[key] = exc
-        raise
-    if cache is not None:
+            raise
         cache[key] = found
-    return found
+        return found
 
 
 def node_extras(tenant_id, data: dict, cache: dict | None = None, base: str = "") -> dict:
@@ -246,11 +249,51 @@ def _builtin(target: ToolTarget, p: dict, ctx: CallContext) -> Iterator[tuple[st
 # plugin ------------------------------------------------------------------------------------
 
 
+def _cast(kind: str | None, value):
+    """One parameter value as its declared type: a canvas constant arrives as text ("0", "True")."""
+    if value is None:
+        return None
+    if kind == "number" and isinstance(value, str):
+        try:
+            return float(value) if "." in value else int(value)
+        except ValueError:
+            return value
+    if kind == "number" and isinstance(value, bool):
+        return int(value)
+    if kind == "boolean" and isinstance(value, str):
+        return value.strip().lower() in ("true", "yes", "y", "1")
+    if kind == "boolean" and isinstance(value, (int, float)):
+        return bool(value)
+    if kind in ("string", "secret-input", "select") and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
+def _plugin_value(value):
+    """Files go to a plugin as data it can download from; other values as they are."""
+    from graphon.file import File
+
+    from apps.workflows.runtime.files import plugin_file
+
+    if isinstance(value, File):
+        return plugin_file(value)
+    if isinstance(value, list) and value and all(isinstance(v, File) for v in value):
+        return [plugin_file(v) for v in value]
+    return value
+
+
+def cast_parameters(declared: list, params: dict) -> dict:
+    """Parameters as the tool declares them, the way the plugin daemon receives them from Dify
+    (za rec-1: chunk_overlap_length 0, replace_consecutive_spaces_newlines_tabs true)."""
+    types = {p.get("name"): p.get("type") for p in declared or []}
+    return {name: _plugin_value(_cast(types.get(name), value)) for name, value in params.items()}
+
+
 def _plugin(target: ToolTarget, p: dict, ctx: CallContext) -> Iterator[tuple[str, Any]]:
     _, short = plugin_id_of(target.provider_id)
     payload = {"user_id": ctx.user_id, "conversation_id": ctx.conversation_id, "app_id": ctx.app_id, "message_id": ctx.message_id,
                "data": {"provider": short, "tool": target.tool_name, "credentials": {}, "credential_type": "api-key",
-                        "tool_parameters": dict(p)}}
+                        "tool_parameters": cast_parameters(target.parameters, p)}}
     try:
         for chunk in daemon.stream(str(ctx.tenant_id), "dispatch/tool/invoke", payload, plugin_id=target.plugin_id,
                                    plugin_unique_identifier=target.plugin_unique_identifier):

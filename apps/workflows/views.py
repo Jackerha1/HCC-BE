@@ -2,6 +2,7 @@
 Dify 1.20.0's /console/api/apps/<app_id>/workflows..., /workflow-runs..., /advanced-chat/...]."""
 
 import json
+from contextvars import ContextVar
 from datetime import timedelta
 from typing import Literal
 
@@ -22,7 +23,15 @@ from .models import Workflow, WorkflowDraftVariable, WorkflowNodeExecution, Work
 WORKFLOW_MODES = ("workflow", "advanced-chat")
 
 
+# Set by the RAG pipeline routes, which reuse these views with a pipeline in place of an app.
+PIPELINE_ROUTE: ContextVar[bool] = ContextVar("pipeline_route", default=False)
+
+
 def workflow_app(ctx, app_id, modes=WORKFLOW_MODES):
+    if PIPELINE_ROUTE.get():
+        from apps.rag_pipeline.service import pipeline_of
+
+        return pipeline_of(ctx.tenant.id, app_id)
     app = get_app(ctx, app_id)
     if app.mode not in modes:
         raise ApiError(400, "app_unavailable", "App unavailable, please check your app configurations.")
@@ -146,6 +155,11 @@ def _container_run(request, ctx, app_id, node_id, modes):
     app = workflow_app(ctx, app_id, modes)
     payload = body(request, ContainerRunPayload, style="pydantic")
     draft = drafts.require_draft(app)
+    if PIPELINE_ROUTE.get() and not any(n.get("id") == node_id for n in json.loads(draft.graph or "{}").get("nodes") or []):
+        # a pipeline answers an unknown container node with an error event (za containers:loop)
+        kind = "loop" if "/loop/" in request.path else "iteration"
+        return runner.event_stream([{"event": "error", "workflow_run_id": None, "status": 400, "code": "invalid_param",
+                                     "message": f"{kind} node id not found in workflow graph"}])
     chat = None
     if app.mode == "advanced-chat":  # a chatflow's container run is a message of a new conversation, with an empty query
         from .chat import ChatContext
@@ -378,6 +392,10 @@ def draft_variable_patch(request, ctx, app_id, variable_id):
     row = _variable(app, ctx, variable_id)
     data = json_body(request) or {}
     payload = body(request, VariablePatch)
+    if PIPELINE_ROUTE.get() and data.get("value") is not None and not wvars.fits_type(row.value_type, data["value"]):
+        from core.errors import internal_error
+
+        raise internal_error()  # a pipeline refuses a value of another type with a server error (za draft:inspect)
     wvars.edit(row, payload.name, data.get("value") if "value" in data else None)
     return ok(wvars.item(row, with_value=True))
 
@@ -607,7 +625,9 @@ def block_config(request, ctx, app_id, block_type):
     language = (filters or {}).get("code_language")
     variant = next((b for b in blocks if b.get("variant") == f"{block_type}:{language}"), None) if language else None
     match = variant or next((b for b in blocks if b.get("type") == block_type and "variant" not in b), None)
-    return ok({k: v for k, v in match.items() if k != "variant"} if match else {})
+    if match is None:
+        return ok(None if PIPELINE_ROUTE.get() else {})  # a pipeline answers null for a type without a default
+    return ok({k: v for k, v in match.items() if k != "variant"})
 
 
 # ------------------------------------------------------------------------------------- output inspector

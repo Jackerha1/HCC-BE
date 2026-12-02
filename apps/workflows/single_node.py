@@ -18,7 +18,7 @@ from graphon.runtime.init_params import InitParams
 from graphon.runtime.runtime_state import RuntimeState
 from graphon.runtime.variable_pool import VariablePool
 
-from core.errors import ApiError
+from core.errors import ApiError, internal_error
 from core.timefmt import utcnow
 
 from . import variables as wvars
@@ -31,6 +31,10 @@ from .runtime.factory import NodeFactory, RunServices
 def node_config(graph: dict, node_id: str) -> dict:
     node = next((n for n in graph.get("nodes") or [] if n.get("id") == node_id), None)
     if node is None:
+        from .views import PIPELINE_ROUTE
+
+        if PIPELINE_ROUTE.get():
+            raise internal_error()  # a pipeline's single-node run of an unknown node is a server error there
         raise ApiError(400, "invalid_param", f"Node {node_id} not found in workflow")
     return node
 
@@ -94,6 +98,18 @@ def _preload_draft(spec: RunSpec, pool: VariablePool, graph: dict, config: dict)
             pool.add(selector, _file_value(spec.tenant_id, value))
 
 
+def _add(pool: VariablePool, selector: list[str], value) -> None:
+    """A pipeline input field (rag.<owner>.<field>) joins the object of its owner; other values are
+    stored under their node and name."""
+    if selector[0] == "rag" and len(selector) == 3:
+        current = pool.get(selector[:2])
+        merged = dict(current.value) if current is not None and isinstance(current.value, dict) else {}
+        merged[selector[2]] = value
+        pool.add(selector[:2], merged)
+        return
+    pool.add(selector[:2], value)
+
+
 def build_pool(spec: RunSpec, factory_probe: NodeFactory, graph: dict, config: dict, user_inputs: dict, run_id: str) -> VariablePool:
     pool = VariablePool()
     _preload_draft(spec, pool, graph, config)
@@ -110,8 +126,11 @@ def build_pool(spec: RunSpec, factory_probe: NodeFactory, graph: dict, config: d
         selector = list(selector)
         if len(selector) < 2:
             continue
-        if key in user_inputs:
-            value = user_inputs[key]
+        # the key without its node id is taken too: "#extract.text#" for "chunk.#extract.text#",
+        # "input_selector" for "iter.input_selector" (za draft:node-run, containers:iteration)
+        short = key.split(".", 1)[1] if "." in key else key
+        if key in user_inputs or short in user_inputs:
+            value = user_inputs[key] if key in user_inputs else user_inputs[short]
         elif config["data"].get("type") == "start" and selector[0] == config["id"]:
             continue
         else:
@@ -120,7 +139,7 @@ def build_pool(spec: RunSpec, factory_probe: NodeFactory, graph: dict, config: d
                 if selector[0] in ("sys", "env", "conversation") and pool.get(selector) is not None:
                     continue
                 raise ApiError(400, "invalid_param", f"Variable key {key} not found in user inputs.")
-        pool.add(selector[:2], _file_value(spec.tenant_id, value))
+        _add(pool, selector, _file_value(spec.tenant_id, value))
     if config["data"].get("type") == "start":
         for name, value in user_inputs.items():
             pool.add((config["id"], name), _file_value(spec.tenant_id, value))
@@ -133,6 +152,9 @@ def run_node(spec: RunSpec, node_id: str, user_inputs: dict) -> WorkflowNodeExec
     run_id = str(uuid.uuid4())
     init_params = InitParams(workflow_id=str(spec.workflow.id), graph_config=graph, run_context={}, call_depth=0)
     services = RunServices(tenant_id=spec.tenant_id, app_id=str(spec.app.id), user_id=spec.user_ref, invoke_from="debugger")
+    services.extras["single_node"] = True
+    if spec.pipeline is not None:
+        services.extras["pipeline"] = spec.pipeline
     probe = NodeFactory(
         graph_config=graph,
         init_params=init_params,
@@ -184,4 +206,5 @@ def run_node(spec: RunSpec, node_id: str, user_inputs: dict) -> WorkflowNodeExec
 
 def _keep_outputs(spec, row, event):
     outputs = jsonable(dict(event.node_run_result.outputs or {}))
-    wvars.save_node_outputs(spec, row, event, outputs, sort_names=True)
+    # an app's single-node run keeps its variables in name order, a pipeline's in output order (za draft:node-run)
+    wvars.save_node_outputs(spec, row, event, outputs, sort_names=spec.app.mode != "rag-pipeline")

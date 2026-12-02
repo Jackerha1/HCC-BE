@@ -162,6 +162,14 @@ def embedding_available(dataset: Dataset) -> bool:
     return P.find(dataset.tenant_id, dataset.embedding_model_provider) is not None
 
 
+def _pipeline_published(dataset: Dataset) -> bool:
+    if not dataset.pipeline_id:
+        return False
+    from apps.rag_pipeline.models import Pipeline
+
+    return bool(Pipeline.objects.filter(id=dataset.pipeline_id, is_published=True).exists())
+
+
 def dataset_dict(dataset: Dataset, *, embedding: bool | None = None, members: list | None = None, list_item: bool = False) -> dict:
     documents = Document.objects.filter(dataset_id=dataset.id)
     author = Account.objects.filter(id=dataset.created_by).values_list("name", flat=True).first()
@@ -202,7 +210,7 @@ def dataset_dict(dataset: Dataset, *, embedding: bool | None = None, members: li
         "runtime_mode": dataset.runtime_mode,
         "chunk_structure": dataset.chunk_structure,
         "icon_info": {"icon_type": None, "icon": None, "icon_background": None, "icon_url": None, **(dataset.icon_info or {})},
-        "is_published": False,
+        "is_published": _pipeline_published(dataset),
         "total_documents": documents.count(),
         "total_available_documents": documents.filter(indexing_status="completed", enabled=True, archived=False).count(),
         "enable_api": dataset.enable_api,
@@ -278,6 +286,18 @@ def process_rule_short(rule: DatasetProcessRule | None) -> dict | None:
     return {"mode": rule.mode, "rules": out}
 
 
+# A document without its own rule (made by a pipeline) shows the dataset's latest rule, else this default
+# (za published:documents).
+DEFAULT_RULE_SHORT = {"mode": "custom", "rules": {
+    "pre_processing_rules": [{"enabled": True, "id": "remove_extra_spaces"}, {"enabled": False, "id": "remove_urls_emails"}],
+    "segmentation": {"chunk_overlap": 50, "max_tokens": 1024, "separator": "\n"}}}
+
+
+def _dataset_rule_short(dataset: Dataset) -> dict | None:
+    latest = DatasetProcessRule.objects.filter(dataset_id=dataset.id).order_by("-created_at").first()
+    return process_rule_short(latest) if latest is not None else DEFAULT_RULE_SHORT
+
+
 # ---------------------------------------------------------------------------------------- documents
 
 
@@ -323,6 +343,8 @@ def data_source_detail(document: Document) -> dict:
                     "created_at": stamp_float(file.created_at),
                 }
             }
+    if document.data_source_type == "website_crawl":
+        return dict(info)  # the crawl it came from: job_id, mode, only_main_content, provider, url (zb crawl:dataset)
     return {}
 
 
@@ -410,7 +432,7 @@ def document_detail(document: Document, dataset: Dataset, metadata: str = "all")
         "data_source_info": data_source_info(document),
         "data_source_detail_dict": data_source_detail(document),
         "dataset_process_rule_id": str(document.dataset_process_rule_id) if document.dataset_process_rule_id else None,
-        "dataset_process_rule": process_rule_short(rule),
+        "dataset_process_rule": process_rule_short(rule) if rule is not None else _dataset_rule_short(dataset),
         "document_process_rule": process_rule_short(rule),
         "name": document.name,
         "created_from": document.created_from,
