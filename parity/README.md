@@ -267,6 +267,7 @@ Các luồng agent chạy ở workspace B và trả workspace về trạng thái
 - Lời nhắc của agent backend là của mỗi bên, nên khi phát lại vào HCC-BE model được gọi thật: `bin/parity proxy-mode record`. Lời gọi do model quyết định nằm trong `side_optional`; câu trả lời chat, log và thống kê so theo hình dạng (`shape_requests`). Khi chấm ma trận, một lời gọi tùy chọn mà đích có gọi thì chấm route đó; không gọi thì không tính.
 - Bước gọi thẳng dịch vụ: driver ghi `c.state(nhãn, service="<probe>")`; probe chạy một lần một chuỗi gọi cố định tới sandbox (`127.0.0.1:15004` của bridge khi ghi, `5004` của HCC-BE) hoặc agent backend (`15050`, `5050`). Mỗi lời gọi chấm route `[agent-sandbox] …` hoặc `[agent-backend] …` của nó.
 - Luồng có cờ: ghi bằng `PARITY_<CỜ>=<giá trị> bin/parity sides up` (ví dụ `PARITY_AGENT_SHELL_ENABLED=false`; `docker/workflow-sides.yaml` đặt cờ cho `api` và `worker`), rồi `bin/parity sides up` để trả về mặc định. Phát lại thì khởi động HCC-BE với cùng biến môi trường.
+- Muốn ghi luồng agent thì kernel của Docker phải có Landlock. `local_sandbox` của Dify cần Landlock, nên trên kernel không có Landlock lượt chạy agent không tới được sandbox. Docker Desktop 4.101.0 (kernel `7.0.14-linuxkit`) đã có. Kiểm bằng `docker run --rm --privileged alpine sh -c 'mount -t securityfs securityfs /sys/kernel/security; cat /sys/kernel/security/lsm'`: kết quả phải có `landlock`.
 - Agent Knowledge Base (`dify-agent knowledge`) là dữ liệu KnowledgeFS, nằm ngoài phạm vi. Phần đo sandbox E2B (`AGENT_SANDBOX_METERING_*`) mang `untestable`.
 
 ```sh
