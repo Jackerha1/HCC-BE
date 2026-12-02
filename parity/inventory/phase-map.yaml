@@ -18,7 +18,10 @@ assign:
   - {surface: docs, module: api-docs, phase: 9}
   - {file: '^libs/external_api\.py$', module: api-docs, phase: 9}   # default root page of each API blueprint
   - {surface: system, module: system, phase: 2}
-  - {surface: agent-backend-docs, module: agent-backend, phase: 8}
+  # an agent run's trace batches are sent only to a tracing provider set up for the app: with ops tracing (phase 9)
+  - {surface: inner, path: '^/inner/api/agent/tracing/', module: tracing, phase: 9}
+  # the agent backend's API documentation pages go with the other API documentation (phase 9)
+  - {surface: agent-backend-docs, module: api-docs, phase: 9}
   - {surface: agent-backend, module: agent-backend, phase: 8}
   - {surface: agent-sandbox, module: agent-sandbox, phase: 8}
 
@@ -212,6 +215,9 @@ out_of_scope:
   - {module: '^vdb$', reason: other-vector-dbs}
   # KnowledgeFS is Cloud/Enterprise-only in Dify (Community needs a dev flag); not built
   - {module: '^knowledge-fs$', reason: knowledge-fs}
+  # the Agent Knowledge Base an agent browses with `dify-agent knowledge` is KnowledgeFS data (Dify 1.20.0 Community
+  # answers its commands with KNOWLEDGE_SESSION_EXPIRED / KNOWLEDGE_INVALID_COMMAND, flow zh); not built
+  - {path: '(^/inner/api/agent/knowledge/|/agent-stub/knowledge/)', reason: knowledge-fs}
   # marketplace routes need marketplace.dify.ai (internet); plugins are installed from .difypkg only; not built
   - {path: 'marketplace', reason: marketplace}
   # sandbox-plan record cleanup (old messages and logs) only runs with Dify Cloud billing; HCC has no billing

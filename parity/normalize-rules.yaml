@@ -520,8 +520,12 @@ flows:
       # The build chat's last run: the build-mode wrapper of the agent's prompt and the instruction to persist what
       # the chat changed are each backend's own wording (HCC-BE's are its own); their presence is compared.
       - request: "POST /runs"
-        steps: ["build-draft"]
+        steps: ["build-draft", "build", "build-sandbox"]
         keys: [prefix, text]
+      # A new skill's default description and SKILL.md are each backend's own wording (as in ze).
+      - request: "POST /console/api/workspaces/current/skills"
+        steps: ["skill-tree"]
+        keys: [description, content, size, hash]
     volatile:
       # Shell job ids of the agent sandbox (16 hex digits, also in output paths and the <metadata> the agent
       # reads back): a new one for every job, and jobs start in parallel, so numbering them by appearance
@@ -534,6 +538,9 @@ flows:
         pattern: 'eyJ[A-Za-z0-9_-]*\.\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+'
       - name: streamid
         pattern: '\b1[6-9]\d{11}-\d+\b'
+      # The archive name the sandbox command gives a skill folder it uploads (a random number, zh skills push).
+      - name: skillarchive
+        pattern: 'skill-archive-\d+\.zip'
       # The signature of a signed file URL printed as JSON by the agent CLI, where "&" is written \u0026.
       - name: sign
         pattern: '(?<=u0026sign=)[A-Za-z0-9_%=-]+'
@@ -555,14 +562,18 @@ flows:
       - {request: "POST /inner/api/knowledge/retrieve"}
       - {request: "POST /plugin/*/dispatch/text_embedding/invoke"}
       - {request: "POST /inner/api/agent/files/*"}
-      - {request: "POST /inner/api/agent-config/*"}
-      - {request: "POST /agent-stub/*"}
+      - {request: "* /inner/api/agent-config/*"}
+      - {request: "* /agent-stub/*"}
       - {request: "GET /files/*"}
       - {request: "POST /files/upload/for-plugin"}
       - {request: "POST /v1/jobs/run"}
       - {request: "DELETE /v1/jobs/*"}
       - {request: "GET /runs/*/events/sse"}
       - {request: "GET /runs/*"}
+      # the agent resource job's calls: background in every Dify recording; when the target's worker runs it late it can
+      # meet a later request (zg rec-1 DELETE)
+      - {request: "POST /execution-bindings/destroy"}
+      - {request: "POST /home-snapshots/delete"}
     shape_requests: &agent_shapes
       - request: "POST /v1/chat-messages"
         keep: ["event"]
@@ -615,8 +626,8 @@ flows:
       - {request: "POST /inner/api/knowledge/retrieve"}
       - {request: "POST /plugin/*/dispatch/text_embedding/invoke"}
       - {request: "POST /inner/api/agent/files/*"}
-      - {request: "POST /inner/api/agent-config/*"}
-      - {request: "POST /agent-stub/*"}
+      - {request: "* /inner/api/agent-config/*"}
+      - {request: "* /agent-stub/*"}
       - {request: "GET /files/*"}
       - {request: "POST /files/upload/for-plugin"}
       - {request: "POST /v1/jobs/run"}
@@ -629,6 +640,47 @@ flows:
       - request: "POST /v1/chat-messages"
         keep: ["event"]
   zf-agent-node: *agent_rules
+  zg-agent-jobs: *agent_rules
+  zh-agent-cli:
+    <<: *agent_rules
+    # Each message is one command, sent verbatim, and the model runs it once (both recordings, every step): the calls
+    # the command makes to the agent backend's stub, and the inner calls behind them, are compared in full. Only the
+    # model's calls, the backend's own sandbox jobs, uploads (multipart bodies), downloads and the run events stay
+    # optional.
+    side_optional:
+      - {request: "POST /inner/api/agent/llm/invoke"}
+      - {request: "POST /plugin/*/dispatch/llm/invoke"}
+      - {request: "POST /plugin/*/dispatch/llm/num_tokens"}
+      - {request: "POST /plugin/*/dispatch/model/schema"}
+      # the Agent Knowledge Base (`dify-agent knowledge`) is KnowledgeFS, out of scope: HCC-BE has no such command
+      - {request: "POST /agent-stub/knowledge/*"}
+      # a plain curl to the stub: Dify's sandbox reaches the stub only through the proxy its own command uses, so the
+      # recorded curl never arrived (exit 6); HCC-BE's sandbox reaches it directly
+      - {request: "GET /agent-stub/config/skills/*", step: "cli:skill-inspect"}
+      - {request: "GET /inner/api/agent-config/*", step: "cli:skill-inspect"}
+      - {request: "GET /files/*"}
+      - {request: "POST /files/upload/for-plugin"}
+      - {request: "POST /v1/jobs/run"}
+      - {request: "DELETE /v1/jobs/*"}
+      - {request: "GET /runs/*/events/sse"}
+      - {request: "GET /runs/*"}
+      - {request: "POST /execution-bindings/destroy"}
+      - {request: "POST /home-snapshots/delete"}
+  zi-agent-console: *agent_rules
+  zj-agent-services: *agent_rules
+  zk-agent-no-shell: *agent_rules
+  zl-skills-off:
+    <<: *agent_rules
+    side_optional:
+      # A new agent's model is looked up in the plugin daemon's provider list only while Dify's provider cache is cold
+      # (rec-1 asked, rec-2 did not).
+      - {request: "GET /plugin/*/management/models"}
+    own_content:
+      # A new skill's default description and SKILL.md are each backend's own wording (as in ze, zi).
+      - request: "* /console/api/workspaces/current/skills"
+        steps: ["skills", "delete"]
+        keys: [description, content, size, hash]
+  zm-agent-fake: *agent_rules
   zb-datasources:
     side_optional:
       # Model schemas are cached in Redis for an hour per model and credentials (flow i, j): the Dify

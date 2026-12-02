@@ -26,7 +26,9 @@ FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-imp
          "s-workflow-management", "t-basic-apps", "u-service-api", "v-web-app", "w-generators", "x-annotations",
          "ya-tools", "yb-mcp", "yc-agent", "yd-triggers", "ye-human-input", "yf-jobs",
          "yg-forms-timeouts", "za-rag-pipeline", "zb-datasources", "zc-agent-apps",
-         "zd-agent-runtime", "ze-skills", "zf-agent-node", "zg-agent-jobs"]
+         "zd-agent-runtime", "ze-skills", "zf-agent-node", "zg-agent-jobs", "zh-agent-cli", "zi-agent-console",
+         "zj-agent-services", "zk-agent-no-shell", "zl-skills-off", "zm-agent-fake",
+         "zn-appdeploy-files"]
 EXTRA_FLOWS = ["z-smoke-public", "g-root-endpoints"]  # not part of `all`: checks the harness itself without credentials
 RECORDER_PORT, PROXY_PORT, EXTERNAL_KB_PORT, FAKE_HTTP_PORT = 8090, 8091, 8092, 8093
 FAKE_MCP_PORT, FAKE_SMTP_PORT, FAKE_SMTP_HTTP_PORT = 8094, 8025, 8095
@@ -319,7 +321,9 @@ def cmd_replay(args):
 
 
 SIDE_SERVICES = {"daemon->api": "", "plugin->api": "", "agent->api": "", "api->agent": "[agent-backend] ",
-                 "sandbox->agent": "[agent-backend] ", "agent->sandbox": "[agent-sandbox] "}
+                 "sandbox->agent": "[agent-backend] ", "agent->sandbox": "[agent-sandbox] ",
+                 # direct calls of a service probe (paritylib/services.py)
+                 "probe->sandbox": "[agent-sandbox] ", "probe->agent": "[agent-backend] "}
 
 
 def mark_matrix(phase: str, collected):

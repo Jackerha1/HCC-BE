@@ -25,6 +25,12 @@ x-parity-mail: &parity-mail
 x-parity-templates: &parity-templates
   HOSTED_FETCH_PIPELINE_TEMPLATES_MODE: builtin
   AGENT_BACKEND_BASE_URL: http://host.docker.internal:5020
+  # switches of agent apps a flow records with a value other than Dify's default (set for one `parity sides up`,
+  # for example PARITY_AGENT_SHELL_ENABLED=false); the defaults are Dify's own
+  AGENT_SHELL_ENABLED: ${PARITY_AGENT_SHELL_ENABLED:-true}
+  ENABLE_SKILL: ${PARITY_ENABLE_SKILL:-true}
+  AGENT_BACKEND_USE_FAKE: ${PARITY_AGENT_BACKEND_USE_FAKE:-false}
+  AGENT_BACKEND_FAKE_SCENARIO: ${PARITY_AGENT_BACKEND_FAKE_SCENARIO:-success}
 #   agent_backend the agent backend calls the inner API and /files (5021 `agent->api`), drives the local
 #                 sandbox (5022 `agent->sandbox`) and the plugin daemon (5023 `agent->daemon`), and tells
 #                 the agent runtime in the sandbox to reach its /agent-stub routes and the API's files

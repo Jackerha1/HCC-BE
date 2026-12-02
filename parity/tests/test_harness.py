@@ -199,7 +199,7 @@ class AgentSideRulesTest(unittest.TestCase):
                           call("agent->api", "/inner/api/agent/tools/invoke", 200)]
         made = [call("agent->api", "/inner/api/agent/files/download-request", 200)]
         checks = replayer._optional_presence(1, "run", made)
-        self.assertEqual([ok for *_, ok in checks], [True, True, False])
+        self.assertEqual([path for _d, _m, path, _ok in checks], ["/inner/api/agent/files/download-request"] * 2)
 
 
 class ModelProxyLoopbackTest(unittest.TestCase):

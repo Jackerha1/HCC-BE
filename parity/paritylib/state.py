@@ -276,6 +276,10 @@ def reset_mail():
 
 
 def snapshot(profile_name: str, scope: dict) -> dict:
+    if "service" in scope:  # direct calls to the agent sandbox or backend (paritylib/services.py)
+        from . import services
+
+        return services.snapshot(profile_name, scope)
     profile = PROFILES[profile_name]
     if "datasets" not in scope and ("rows" in scope or "mail" in scope):
         data: dict = {}
@@ -309,7 +313,9 @@ def snapshot(profile_name: str, scope: dict) -> dict:
 
 
 def settled_snapshot(profile_name: str, scope: dict, timeout: float = SETTLE_TIMEOUT) -> dict:
-    """Snapshot once two consecutive snapshots agree (background tasks have finished)."""
+    """Snapshot once two consecutive snapshots agree (background tasks have finished); a service probe runs once."""
+    if "service" in scope:
+        return snapshot(profile_name, scope)
     started, last = time.time(), None
     while True:
         current = snapshot(profile_name, scope)

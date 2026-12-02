@@ -3,23 +3,23 @@ config-381c116e2b,config,setting,ACCESS_TOKEN_EXPIRE_MINUTES,foundation-config,2
 config-9b1eb4e3d6,config,setting,ACCOUNT_DELETION_TOKEN_EXPIRY_MINUTES,foundation-config,2,,parity-pass,no
 config-f54f4c6929,config,setting,ADMIN_API_KEY,foundation-config,2,,parity-pass,no
 config-b9828bf937,config,setting,ADMIN_API_KEY_ENABLE,foundation-config,2,,parity-pass,no
-config-142c1643ca,config,setting,AGENT_APP_TEXT_DELTA_DEBOUNCE_SECONDS,agent-apps,8,,not-started,yes
-config-a912b26210,config,setting,AGENT_BACKEND_API_TOKEN,agent-apps,8,,not-started,yes
-config-eec479d19d,config,setting,AGENT_BACKEND_BASE_URL,agent-apps,8,,not-started,yes
-config-f95a90c46e,config,setting,AGENT_BACKEND_BINDING_FILE_DOWNLOAD_TIMEOUT_SECONDS,agent-apps,8,,not-started,yes
-config-8ee5a1c6c6,config,setting,AGENT_BACKEND_FAKE_SCENARIO,agent-apps,8,,not-started,yes
-config-c81c2c9680,config,setting,AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS,agent-apps,8,,not-started,yes
-config-dcf526f307,config,setting,AGENT_BACKEND_STREAM_MAX_RECONNECTS,agent-apps,8,,not-started,yes
-config-0053ebf8e3,config,setting,AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS,agent-apps,8,,not-started,yes
-config-8d786fb2d0,config,setting,AGENT_BACKEND_USE_FAKE,agent-apps,8,,not-started,yes
+config-142c1643ca,config,setting,AGENT_APP_TEXT_DELTA_DEBOUNCE_SECONDS,agent-apps,8,,parity-pass,yes
+config-a912b26210,config,setting,AGENT_BACKEND_API_TOKEN,agent-apps,8,,parity-pass,yes
+config-eec479d19d,config,setting,AGENT_BACKEND_BASE_URL,agent-apps,8,,parity-pass,yes
+config-f95a90c46e,config,setting,AGENT_BACKEND_BINDING_FILE_DOWNLOAD_TIMEOUT_SECONDS,agent-apps,8,,parity-pass,yes
+config-8ee5a1c6c6,config,setting,AGENT_BACKEND_FAKE_SCENARIO,agent-apps,8,zm-agent-fake,parity-pass,yes
+config-c81c2c9680,config,setting,AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS,agent-apps,8,,parity-pass,yes
+config-dcf526f307,config,setting,AGENT_BACKEND_STREAM_MAX_RECONNECTS,agent-apps,8,,parity-pass,yes
+config-0053ebf8e3,config,setting,AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS,agent-apps,8,,parity-pass,yes
+config-8d786fb2d0,config,setting,AGENT_BACKEND_USE_FAKE,agent-apps,8,zm-agent-fake,parity-pass,yes
 config-0bf3bc2b83,config,setting,AGENT_PACKAGE_MAX_BYTES,foundation-config,2,,parity-pass,no
 config-69bcffbfba,config,setting,AGENT_PACKAGE_MAX_ENTRIES,foundation-config,2,,parity-pass,no
 config-83ac29fcad,config,setting,AGENT_PACKAGE_MAX_MANIFEST_BYTES,foundation-config,2,,parity-pass,no
-config-8efaf41718,config,setting,AGENT_SANDBOX_METERING_ENABLED,agent-apps,8,,not-started,yes
-config-5d6e8f207e,config,setting,AGENT_SANDBOX_METERING_INTERVAL_SECONDS,agent-apps,8,,not-started,yes
-config-29ebe31829,config,setting,AGENT_SANDBOX_METERING_PROJECT_ID,agent-apps,8,,not-started,yes
-config-946759053c,config,setting,AGENT_SANDBOX_METERING_START_AT,agent-apps,8,,not-started,yes
-config-86220fba0d,config,setting,AGENT_SHELL_ENABLED,agent-apps,8,,not-started,yes
+config-8efaf41718,config,setting,AGENT_SANDBOX_METERING_ENABLED,agent-apps,8,,untestable,yes
+config-5d6e8f207e,config,setting,AGENT_SANDBOX_METERING_INTERVAL_SECONDS,agent-apps,8,,untestable,yes
+config-29ebe31829,config,setting,AGENT_SANDBOX_METERING_PROJECT_ID,agent-apps,8,,untestable,yes
+config-946759053c,config,setting,AGENT_SANDBOX_METERING_START_AT,agent-apps,8,,untestable,yes
+config-86220fba0d,config,setting,AGENT_SHELL_ENABLED,agent-apps,8,zk-agent-no-shell,parity-pass,yes
 config-363343a170,config,setting,ALIBABACLOUD_MYSQL_CHARSET,vdb,,,out-of-scope,no
 config-c6cde20ef5,config,setting,ALIBABACLOUD_MYSQL_DATABASE,vdb,,,out-of-scope,no
 config-215a602ca5,config,setting,ALIBABACLOUD_MYSQL_DISTANCE_FUNCTION,vdb,,,out-of-scope,no
@@ -247,7 +247,7 @@ config-64f33ceb04,config,setting,ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK,platform
 config-dc02bb27b6,config,setting,ENABLE_OAUTH_BEARER,foundation-config,2,,parity-pass,no
 config-e9bd3117bb,config,setting,ENABLE_OTEL,tracing,9,,not-started,no
 config-0b83897a18,config,setting,ENABLE_REQUEST_LOGGING,foundation-config,2,,parity-pass,no
-config-5dc30c33a0,config,setting,ENABLE_SKILL,agent-apps,8,,not-started,yes
+config-5dc30c33a0,config,setting,ENABLE_SKILL,agent-apps,8,zl-skills-off,parity-pass,yes
 config-6d538525a7,config,setting,ENABLE_SOCIAL_OAUTH_LOGIN,foundation-config,2,,parity-pass,no
 config-a1d0a04eff,config,setting,ENABLE_STEP_BY_STEP_TOUR,foundation-config,2,,parity-pass,no
 config-b0f3ed0cdb,config,setting,ENABLE_TRACE_PAYLOAD_SWEEP_TASK,platform-extras,9,,not-started,no
@@ -955,7 +955,7 @@ http-e2cdd20bd2,http,GET,/console/api/agent/<uuid:agent_id>/config/files/<string
 http-01cbd6d391,http,POST,/console/api/agent/<uuid:agent_id>/config/files/batch,agent-apps,8,,parity-pass,yes
 http-9a64c682c0,http,GET,/console/api/agent/<uuid:agent_id>/config/manifest,agent-apps,8,,parity-pass,yes
 http-3f0d4005ac,http,GET,/console/api/agent/<uuid:agent_id>/config/skills,agent-apps,8,,parity-pass,yes
-http-0f8abdc87b,http,DELETE,/console/api/agent/<uuid:agent_id>/config/skills/<string:name>,agent-apps,8,,not-started,yes
+http-0f8abdc87b,http,DELETE,/console/api/agent/<uuid:agent_id>/config/skills/<string:name>,agent-apps,8,,parity-pass,yes
 http-83586433ed,http,GET,/console/api/agent/<uuid:agent_id>/config/skills/<string:name>/download,agent-apps,8,,parity-pass,yes
 http-d888b3236e,http,GET,/console/api/agent/<uuid:agent_id>/config/skills/<string:name>/files/content,agent-apps,8,,parity-pass,yes
 http-a744900d42,http,GET,/console/api/agent/<uuid:agent_id>/config/skills/<string:name>/files/download,agent-apps,8,,parity-pass,yes
@@ -1022,12 +1022,12 @@ http-80ef5e59ab,http,POST,/console/api/apps/<uuid:app_id>/agent/config/files,age
 http-f094a82e32,http,DELETE,/console/api/apps/<uuid:app_id>/agent/config/files/<string:name>,agent-apps,8,,parity-pass,yes
 http-e21d4af455,http,GET,/console/api/apps/<uuid:app_id>/agent/config/files/<string:name>/download,agent-apps,8,,parity-pass,yes
 http-328d6d43ae,http,GET,/console/api/apps/<uuid:app_id>/agent/config/files/<string:name>/preview,agent-apps,8,,parity-pass,yes
-http-72bdbe7246,http,POST,/console/api/apps/<uuid:app_id>/agent/config/files/batch,agent-apps,8,,not-started,yes
+http-72bdbe7246,http,POST,/console/api/apps/<uuid:app_id>/agent/config/files/batch,agent-apps,8,,parity-pass,yes
 http-80bc6e8991,http,GET,/console/api/apps/<uuid:app_id>/agent/config/manifest,agent-apps,8,,parity-pass,yes
 http-0485c17ca6,http,GET,/console/api/apps/<uuid:app_id>/agent/config/skills,agent-apps,8,,parity-pass,yes
 http-5016269134,http,DELETE,/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>,agent-apps,8,,parity-pass,yes
 http-30e9d49fa8,http,GET,/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/download,agent-apps,8,,parity-pass,yes
-http-715c6a3577,http,GET,/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/files/content,agent-apps,8,,not-started,yes
+http-715c6a3577,http,GET,/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/files/content,agent-apps,8,,parity-pass,yes
 http-6e522e30be,http,GET,/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/files/download,agent-apps,8,,parity-pass,yes
 http-5f330a965a,http,GET,/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/files/preview,agent-apps,8,,parity-pass,yes
 http-106886a829,http,GET,/console/api/apps/<uuid:app_id>/agent/config/skills/<string:name>/inspect,agent-apps,8,,parity-pass,yes
@@ -1100,8 +1100,8 @@ http-c62e9d22d5,http,DELETE,/console/api/apps/<uuid:app_id>/trace-config,tracing
 http-9bf2b96ff5,http,GET,/console/api/apps/<uuid:app_id>/trace-config,tracing,9,,not-started,no
 http-f4648da14e,http,PATCH,/console/api/apps/<uuid:app_id>/trace-config,tracing,9,,not-started,no
 http-c7b546d87c,http,POST,/console/api/apps/<uuid:app_id>/trace-config,tracing,9,,not-started,no
-http-95209aeda5,http,GET,/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>,agent-apps,8,,not-started,yes
-http-4e67a6344e,http,POST,/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>/retry,agent-apps,8,,not-started,yes
+http-95209aeda5,http,GET,/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>,agent-apps,8,,parity-pass,yes
+http-4e67a6344e,http,POST,/console/api/apps/<uuid:app_id>/trace-runs/<string:source_kind>/<uuid:source_id>/retry,agent-apps,8,,parity-pass,yes
 http-21f877d624,http,POST,/console/api/apps/<uuid:app_id>/trigger-enable,triggers,7,yd-triggers,parity-pass,no
 http-ce7b56e889,http,GET,/console/api/apps/<uuid:app_id>/triggers,triggers,7,yd-triggers,parity-pass,no
 http-bc79726aab,http,GET,/console/api/apps/<uuid:app_id>/workflow-app-logs,workflows,5,s-workflow-management yd-triggers,parity-pass,no
@@ -1631,14 +1631,14 @@ http-a629e35608,http,PATCH,/console/api/tags/<uuid:tag_id>,tags,2,e-foundation f
 http-0efd46fc2f,http,GET,/console/api/trial-apps/<uuid:app_id>,explore,9,,not-started,no
 http-47cdd467b2,http,GET,/console/api/trial-apps/<uuid:app_id>/agent-composer,explore,9,,not-started,no
 http-b7a84db3b9,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/files,agent-apps,8,,parity-pass,yes
-http-b58b39525e,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/files/<string:name>/download,agent-apps,8,,not-started,yes
-http-07d9c035b8,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/files/<string:name>/preview,agent-apps,8,,not-started,yes
-http-d3cb312f18,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills,agent-apps,8,,not-started,yes
-http-e3253427b5,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/download,agent-apps,8,,not-started,yes
-http-dbefc21f3f,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/files/content,agent-apps,8,,not-started,yes
-http-5c060c70d2,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/files/download,agent-apps,8,,not-started,yes
-http-51de80dbda,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/files/preview,agent-apps,8,,not-started,yes
-http-bebd07a83a,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/inspect,agent-apps,8,,not-started,yes
+http-b58b39525e,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/files/<string:name>/download,agent-apps,8,,parity-pass,yes
+http-07d9c035b8,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/files/<string:name>/preview,agent-apps,8,,parity-pass,yes
+http-d3cb312f18,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills,agent-apps,8,,parity-pass,yes
+http-e3253427b5,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/download,agent-apps,8,,parity-pass,yes
+http-dbefc21f3f,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/files/content,agent-apps,8,,parity-pass,yes
+http-5c060c70d2,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/files/download,agent-apps,8,,parity-pass,yes
+http-51de80dbda,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/files/preview,agent-apps,8,,parity-pass,yes
+http-bebd07a83a,http,GET,/console/api/trial-apps/<uuid:app_id>/agent/config/skills/<string:name>/inspect,agent-apps,8,,parity-pass,yes
 http-a72fc6c641,http,POST,/console/api/trial-apps/<uuid:app_id>/audio-to-text,explore,9,,not-started,yes
 http-6cb9e9f908,http,POST,/console/api/trial-apps/<uuid:app_id>/chat-messages,explore,9,,not-started,no
 http-d8f54b6d85,http,POST,/console/api/trial-apps/<uuid:app_id>/chat-messages/<string:task_id>/stop,explore,9,,not-started,no
@@ -1877,7 +1877,7 @@ http-2ba9a48740,http,POST,/console/api/workspaces/current/skills/<string:skill_i
 http-783cd0ad62,http,POST,/console/api/workspaces/current/skills/<string:skill_id>/duplicate,agent-apps,8,,parity-pass,yes
 http-328d536a93,http,GET,/console/api/workspaces/current/skills/<string:skill_id>/export,agent-apps,8,,parity-pass,yes
 http-b798566c15,http,PATCH,/console/api/workspaces/current/skills/<string:skill_id>/files,agent-apps,8,,parity-pass,yes
-http-99bbbb0823,http,PUT,/console/api/workspaces/current/skills/<string:skill_id>/files,agent-apps,8,,not-started,yes
+http-99bbbb0823,http,PUT,/console/api/workspaces/current/skills/<string:skill_id>/files,agent-apps,8,,parity-pass,yes
 http-39b0294252,http,POST,/console/api/workspaces/current/skills/<string:skill_id>/files/check,agent-apps,8,,parity-pass,yes
 http-16fd9d7745,http,GET,/console/api/workspaces/current/skills/<string:skill_id>/files/content,agent-apps,8,,parity-pass,yes
 http-8e4cbfe3fe,http,GET,/console/api/workspaces/current/skills/<string:skill_id>/files/preview,agent-apps,8,,parity-pass,yes
@@ -1960,11 +1960,11 @@ http-39ecccae86,http,GET,/fastopenapi/redoc,api-docs,9,,not-started,no
 http-0f9068a50b,http,GET,/files/,api-docs,9,,not-started,no
 http-dfd84fe69c,http,GET,/files/<uuid:file_id>/file-preview,files,2,e-foundation,parity-pass,no
 http-0915ede5b7,http,GET,/files/<uuid:file_id>/image-preview,files,2,e-foundation,parity-pass,no
-http-582e4d3e10,http,GET,/files/appdeploy/<uuid:file_id>/content,agent-apps,8,,not-started,yes
-http-40233d0a14,http,POST,/files/appdeploy/produced,agent-apps,8,,not-started,yes
-http-80f14b3956,http,POST,/files/appdeploy/remote-upload,agent-apps,8,,not-started,yes
-http-6d39338772,http,POST,/files/appdeploy/resolve,agent-apps,8,,not-started,yes
-http-6522a9f9d4,http,POST,/files/appdeploy/upload,agent-apps,8,,not-started,yes
+http-582e4d3e10,http,GET,/files/appdeploy/<uuid:file_id>/content,agent-apps,8,,parity-pass,yes
+http-40233d0a14,http,POST,/files/appdeploy/produced,agent-apps,8,,parity-pass,yes
+http-80f14b3956,http,POST,/files/appdeploy/remote-upload,agent-apps,8,,parity-pass,yes
+http-6d39338772,http,POST,/files/appdeploy/resolve,agent-apps,8,,parity-pass,yes
+http-6522a9f9d4,http,POST,/files/appdeploy/upload,agent-apps,8,,parity-pass,yes
 http-f773088ea2,http,GET,/files/openapi.json,api-docs,9,,not-started,no
 http-0e3d1a8f68,http,GET,/files/swagger-ui.html,api-docs,9,,not-started,no
 http-823beb8ef1,http,GET,/files/tools/<uuid:file_id>.<string:extension>,tools,7,ya-tools,parity-pass,no
@@ -1973,22 +1973,22 @@ http-90b0398a09,http,GET,/files/workspaces/<uuid:workspace_id>/webapp-logo,files
 http-b6351677f0,http,GET,/health,system,2,g-root-endpoints,parity-pass,no
 http-c7bb6630df,http,GET,/inner/api/,api-docs,9,,not-started,no
 http-8c45f856c7,http,POST,/inner/api/agent-config/<string:agent_id>/download-request,agent-apps,8,,parity-pass,yes
-http-3fd71f45fa,http,PATCH,/inner/api/agent-config/<string:agent_id>/env,agent-apps,8,,not-started,yes
-http-b9edc6181c,http,GET,/inner/api/agent-config/<string:agent_id>/manifest,agent-apps,8,,not-started,yes
-http-671cace5c9,http,PUT,/inner/api/agent-config/<string:agent_id>/note,agent-apps,8,,not-started,yes
-http-e60144a4a3,http,GET,/inner/api/agent-config/<string:agent_id>/prompt,agent-apps,8,,not-started,yes
-http-3726f7e137,http,PUT,/inner/api/agent-config/<string:agent_id>/prompt,agent-apps,8,,not-started,yes
-http-b8364d8b1c,http,POST,/inner/api/agent-config/<string:agent_id>/push,agent-apps,8,,not-started,yes
-http-9e037e2fca,http,GET,/inner/api/agent-config/<string:agent_id>/skills/<string:name>/inspect,agent-apps,8,,not-started,yes
+http-3fd71f45fa,http,PATCH,/inner/api/agent-config/<string:agent_id>/env,agent-apps,8,,parity-pass,yes
+http-b9edc6181c,http,GET,/inner/api/agent-config/<string:agent_id>/manifest,agent-apps,8,,parity-pass,yes
+http-671cace5c9,http,PUT,/inner/api/agent-config/<string:agent_id>/note,agent-apps,8,,parity-pass,yes
+http-e60144a4a3,http,GET,/inner/api/agent-config/<string:agent_id>/prompt,agent-apps,8,,parity-pass,yes
+http-3726f7e137,http,PUT,/inner/api/agent-config/<string:agent_id>/prompt,agent-apps,8,,parity-pass,yes
+http-b8364d8b1c,http,POST,/inner/api/agent-config/<string:agent_id>/push,agent-apps,8,,parity-pass,yes
+http-9e037e2fca,http,GET,/inner/api/agent-config/<string:agent_id>/skills/<string:name>/inspect,agent-apps,8,,untestable,yes
 http-7113655302,http,POST,/inner/api/agent/files/download-request,agent-apps,8,,parity-pass,yes
 http-3709a2b48f,http,POST,/inner/api/agent/files/upload-request,agent-apps,8,,parity-pass,yes
-http-11a2a4010b,http,POST,/inner/api/agent/knowledge/investigations,agent-apps,8,,not-started,yes
-http-2869023ec1,http,POST,/inner/api/agent/knowledge/prepare,agent-apps,8,,not-started,yes
+http-11a2a4010b,http,POST,/inner/api/agent/knowledge/investigations,agent-apps,,,out-of-scope,no
+http-2869023ec1,http,POST,/inner/api/agent/knowledge/prepare,agent-apps,,,out-of-scope,no
 http-e909753cca,http,POST,/inner/api/agent/llm/invoke,agent-apps,8,,parity-pass,yes
-http-f1a0569ee7,http,POST,/inner/api/agent/sandbox-usage/events,agent-apps,8,,not-started,yes
-http-217d489f6f,http,GET,/inner/api/agent/sandbox-usage/state,agent-apps,8,,not-started,yes
+http-f1a0569ee7,http,POST,/inner/api/agent/sandbox-usage/events,agent-apps,8,,untestable,yes
+http-217d489f6f,http,GET,/inner/api/agent/sandbox-usage/state,agent-apps,8,,untestable,yes
 http-799d6ddca3,http,POST,/inner/api/agent/tools/invoke,agent-apps,8,,parity-pass,yes
-http-714b32bdb2,http,POST,/inner/api/agent/tracing/batches,agent-apps,8,,not-started,yes
+http-714b32bdb2,http,POST,/inner/api/agent/tracing/batches,tracing,9,,not-started,yes
 http-8d39e3c66e,http,POST,/inner/api/billing/mail,enterprise-inner-api,9,,not-started,no
 http-628d447160,http,POST,/inner/api/datasource-credentials/default,datasource,8,,untestable,no
 http-7829535099,http,POST,/inner/api/download/file/request,plugin-inner-api,3,,untestable,yes
@@ -2034,7 +2034,7 @@ http-8a9883b3ed,http,POST,/inner/api/knowledge-fs/texts,knowledge-fs,,,out-of-sc
 http-8e16a832fe,http,POST,/inner/api/knowledge-fs/vectors,knowledge-fs,,,out-of-scope,no
 http-670060d8e0,http,POST,/inner/api/knowledge/retrieve,agent-apps,8,,parity-pass,yes
 http-5acfe6f70a,http,GET,/inner/api/openapi.json,api-docs,9,,not-started,no
-http-9a4ac67045,http,GET,/inner/api/skills/<string:skill_id>/pull,agent-apps,8,,not-started,yes
+http-9a4ac67045,http,GET,/inner/api/skills/<string:skill_id>/pull,agent-apps,8,,untestable,yes
 http-86c3822dc4,http,GET,/inner/api/swagger-ui.html,api-docs,9,,not-started,no
 http-d2c7dc6d1c,http,POST,/inner/api/upload/file/request,plugin-inner-api,3,,parity-pass,yes
 http-4ff44a1310,http,GET,/mcp/,api-docs,9,,not-started,no
@@ -2344,45 +2344,45 @@ http-912eb108b5,http,POST,/v1/workflows/run,service-app,6,s-workflow-management 
 http-272329d57c,http,GET,/v1/workflows/run/<string:workflow_run_id>,service-app,6,u-service-api ye-human-input yg-forms-timeouts,parity-pass,no
 http-e5962666b1,http,POST,/v1/workflows/tasks/<string:task_id>/stop,service-app,6,u-service-api,parity-pass,no
 http-b66317bafa,http,GET,/v1/workspaces/current/models/model-types/<string:model_type>,models,3,i-model-providers,parity-pass,no
-http-a337a0af15,http,GET,[agent-backend-docs] /docs,agent-backend,8,,not-started,yes
-http-28a4aa5738,http,GET,[agent-backend-docs] /docs/oauth2-redirect,agent-backend,8,,not-started,yes
-http-8c86df31c4,http,GET,[agent-backend-docs] /openapi.json,agent-backend,8,,not-started,yes
-http-75a675b17c,http,GET,[agent-backend-docs] /redoc,agent-backend,8,,not-started,yes
-http-fb30efd29c,http,PATCH,[agent-backend] /agent-stub/config/env,agent-backend,8,,not-started,yes
-http-ead60658ca,http,GET,[agent-backend] /agent-stub/config/manifest,agent-backend,8,,not-started,yes
-http-247a904cf3,http,PUT,[agent-backend] /agent-stub/config/note,agent-backend,8,,not-started,yes
-http-5391972e6c,http,GET,[agent-backend] /agent-stub/config/prompt,agent-backend,8,,not-started,yes
-http-1bae2f4201,http,PUT,[agent-backend] /agent-stub/config/prompt,agent-backend,8,,not-started,yes
-http-fd4f54479e,http,POST,[agent-backend] /agent-stub/config/push,agent-backend,8,,not-started,yes
-http-e9fc26bf6e,http,GET,[agent-backend] /agent-stub/config/skills/{name}/inspect,agent-backend,8,,not-started,yes
-http-0522c93feb,http,POST,[agent-backend] /agent-stub/connections,agent-backend,8,,not-started,yes
+http-a337a0af15,http,GET,[agent-backend-docs] /docs,api-docs,9,,not-started,yes
+http-28a4aa5738,http,GET,[agent-backend-docs] /docs/oauth2-redirect,api-docs,9,,not-started,yes
+http-8c86df31c4,http,GET,[agent-backend-docs] /openapi.json,api-docs,9,,not-started,yes
+http-75a675b17c,http,GET,[agent-backend-docs] /redoc,api-docs,9,,not-started,yes
+http-fb30efd29c,http,PATCH,[agent-backend] /agent-stub/config/env,agent-backend,8,,parity-pass,yes
+http-ead60658ca,http,GET,[agent-backend] /agent-stub/config/manifest,agent-backend,8,,parity-pass,yes
+http-247a904cf3,http,PUT,[agent-backend] /agent-stub/config/note,agent-backend,8,,parity-pass,yes
+http-5391972e6c,http,GET,[agent-backend] /agent-stub/config/prompt,agent-backend,8,,parity-pass,yes
+http-1bae2f4201,http,PUT,[agent-backend] /agent-stub/config/prompt,agent-backend,8,,parity-pass,yes
+http-fd4f54479e,http,POST,[agent-backend] /agent-stub/config/push,agent-backend,8,,parity-pass,yes
+http-e9fc26bf6e,http,GET,[agent-backend] /agent-stub/config/skills/{name}/inspect,agent-backend,8,,untestable,yes
+http-0522c93feb,http,POST,[agent-backend] /agent-stub/connections,agent-backend,8,,parity-pass,yes
 http-79de3c9332,http,POST,[agent-backend] /agent-stub/files/download-request,agent-backend,8,,parity-pass,yes
 http-f44f895b41,http,POST,[agent-backend] /agent-stub/files/upload-request,agent-backend,8,,parity-pass,yes
-http-fead9f4582,http,POST,[agent-backend] /agent-stub/knowledge/commands,agent-backend,8,,not-started,yes
+http-fead9f4582,http,POST,[agent-backend] /agent-stub/knowledge/commands,agent-backend,,,out-of-scope,no
 http-8e4d9534dd,http,POST,[agent-backend] /execution-bindings,agent-backend,8,,parity-pass,yes
-http-8903cb6540,http,POST,[agent-backend] /execution-bindings/destroy,agent-backend,8,,not-started,yes
-http-2a2d0dfd30,http,POST,[agent-backend] /execution-bindings/files/download,agent-backend,8,,not-started,yes
-http-67f4b91995,http,POST,[agent-backend] /execution-bindings/files/list,agent-backend,8,,not-started,yes
-http-169940601a,http,POST,[agent-backend] /execution-bindings/files/read,agent-backend,8,,not-started,yes
-http-864969c826,http,POST,[agent-backend] /home-snapshots/delete,agent-backend,8,,not-started,yes
+http-8903cb6540,http,POST,[agent-backend] /execution-bindings/destroy,agent-backend,8,zg-agent-jobs,parity-pass,yes
+http-2a2d0dfd30,http,POST,[agent-backend] /execution-bindings/files/download,agent-backend,8,,parity-pass,yes
+http-67f4b91995,http,POST,[agent-backend] /execution-bindings/files/list,agent-backend,8,,parity-pass,yes
+http-169940601a,http,POST,[agent-backend] /execution-bindings/files/read,agent-backend,8,,parity-pass,yes
+http-864969c826,http,POST,[agent-backend] /home-snapshots/delete,agent-backend,8,zg-agent-jobs,parity-pass,yes
 http-c949763575,http,POST,[agent-backend] /home-snapshots/from-binding,agent-backend,8,,parity-pass,yes
-http-733bbed9b1,http,POST,[agent-backend] /internal/e2b/usage/collect,agent-backend,8,,not-started,yes
+http-733bbed9b1,http,POST,[agent-backend] /internal/e2b/usage/collect,agent-backend,8,,untestable,yes
 http-1c33fb96bd,http,POST,[agent-backend] /runs,agent-backend,8,,parity-pass,yes
-http-e6577263bf,http,GET,[agent-backend] /runs/{run_id},agent-backend,8,,not-started,yes
-http-940cf7005d,http,POST,[agent-backend] /runs/{run_id}/cancel,agent-backend,8,,not-started,yes
-http-a444f2b209,http,GET,[agent-backend] /runs/{run_id}/events,agent-backend,8,,not-started,yes
+http-e6577263bf,http,GET,[agent-backend] /runs/{run_id},agent-backend,8,,parity-pass,yes
+http-940cf7005d,http,POST,[agent-backend] /runs/{run_id}/cancel,agent-backend,8,,parity-pass,yes
+http-a444f2b209,http,GET,[agent-backend] /runs/{run_id}/events,agent-backend,8,,parity-pass,yes
 http-2a324d0366,http,GET,[agent-backend] /runs/{run_id}/events/sse,agent-backend,8,,parity-pass,yes
-http-1f03e12e42,http,GET,[agent-sandbox] /healthz,agent-sandbox,8,,not-started,yes
-http-97a431a82c,http,GET,[agent-sandbox] /v1/jobs,agent-sandbox,8,,not-started,yes
+http-1f03e12e42,http,GET,[agent-sandbox] /healthz,agent-sandbox,8,,parity-pass,yes
+http-97a431a82c,http,GET,[agent-sandbox] /v1/jobs,agent-sandbox,8,,parity-pass,yes
 http-2694f01944,http,POST,[agent-sandbox] /v1/jobs/run,agent-sandbox,8,,parity-pass,yes
 http-a309e2bd10,http,DELETE,[agent-sandbox] /v1/jobs/{job_id},agent-sandbox,8,,parity-pass,yes
-http-b8ef715876,http,GET,[agent-sandbox] /v1/jobs/{job_id},agent-sandbox,8,,not-started,yes
-http-e7b632b91e,http,POST,[agent-sandbox] /v1/jobs/{job_id}/input,agent-sandbox,8,,not-started,yes
-http-25b4996942,http,GET,[agent-sandbox] /v1/jobs/{job_id}/log/tail,agent-sandbox,8,,not-started,yes
-http-1d664b1bf1,http,POST,[agent-sandbox] /v1/jobs/{job_id}/terminate,agent-sandbox,8,,not-started,yes
-http-a6543750e3,http,POST,[agent-sandbox] /v1/jobs/{job_id}/wait,agent-sandbox,8,,not-started,yes
-http-357b111a7c,http,POST,[agent-sandbox] /v1/snapshot/restore,agent-sandbox,8,,not-started,yes
-http-69061ffa8a,http,POST,[agent-sandbox] /v1/snapshot/save,agent-sandbox,8,,not-started,yes
+http-b8ef715876,http,GET,[agent-sandbox] /v1/jobs/{job_id},agent-sandbox,8,,parity-pass,yes
+http-e7b632b91e,http,POST,[agent-sandbox] /v1/jobs/{job_id}/input,agent-sandbox,8,,parity-pass,yes
+http-25b4996942,http,GET,[agent-sandbox] /v1/jobs/{job_id}/log/tail,agent-sandbox,8,,parity-pass,yes
+http-1d664b1bf1,http,POST,[agent-sandbox] /v1/jobs/{job_id}/terminate,agent-sandbox,8,,parity-pass,yes
+http-a6543750e3,http,POST,[agent-sandbox] /v1/jobs/{job_id}/wait,agent-sandbox,8,,parity-pass,yes
+http-357b111a7c,http,POST,[agent-sandbox] /v1/snapshot/restore,agent-sandbox,8,,parity-pass,yes
+http-69061ffa8a,http,POST,[agent-sandbox] /v1/snapshot/save,agent-sandbox,8,,parity-pass,yes
 job-4a148e8b89,job,task,DELIVERY_TASK,knowledge-fs,,,out-of-scope,no
 job-671eeb3986,job,task,OPERATION_TASK,knowledge-fs,,,out-of-scope,no
 job-bff08a8fc9,job,beat,batch_update_api_token_last_used,apps,6,,parity-pass,no
@@ -2393,7 +2393,7 @@ job-7874900c44,job,beat,clean_oauth_access_tokens_task,oauth-provider,9,,not-sta
 job-9c3407c64c,job,beat,clean_unused_datasets_task,datasets,4,,in-progress,no
 job-a1d9229e7f,job,beat,clean_workflow_runlogs_precise,apps,6,,parity-pass,no
 job-795f7c5a83,job,beat,clean_workflow_runs_task,apps,6,,parity-pass,no
-job-9440dd34fe,job,beat,collect_agent_sandbox_usage,agent-apps,8,,not-started,yes
+job-9440dd34fe,job,beat,collect_agent_sandbox_usage,agent-apps,8,,untestable,yes
 job-782ee398fb,job,task,community_telemetry.send_heartbeat,tracing,9,,not-started,no
 job-287c5fcb42,job,beat,community_telemetry_heartbeat,tracing,9,,not-started,no
 job-347a2788e3,job,beat,conversation_cleanup_sweeper,apps,6,,parity-pass,no
@@ -2420,7 +2420,7 @@ job-35ed1441e2,job,task,schedule.clean_oauth_access_tokens_task.clean_oauth_acce
 job-02bcad361b,job,task,schedule.clean_unused_datasets_task.clean_unused_datasets_task,datasets,4,,in-progress,no
 job-ee10e007f8,job,task,schedule.clean_workflow_runlogs_precise.clean_workflow_runlogs_precise,workflows,5,,parity-pass,no
 job-be165c4c3d,job,task,schedule.clean_workflow_runs_task.clean_workflow_runs_task,workflows,5,,parity-pass,no
-job-42cad2d95d,job,task,schedule.collect_agent_sandbox_usage.collect_agent_sandbox_usage,agent-apps,8,,not-started,yes
+job-42cad2d95d,job,task,schedule.collect_agent_sandbox_usage.collect_agent_sandbox_usage,agent-apps,8,zg-agent-jobs,parity-pass,yes
 job-1bc2b1ce3a,job,task,schedule.create_tidb_serverless_task.create_tidb_serverless_task,background-jobs,9,,not-started,no
 job-16c1036f21,job,task,schedule.mail_clean_document_notify_task.mail_clean_document_notify_task,datasets,4,,in-progress,no
 job-c28a582835,job,task,schedule.queue_monitor_task.queue_monitor_task,background-jobs,9,,not-started,no
@@ -2447,7 +2447,7 @@ job-a93b76cc00,job,task,tasks.batch_create_segment_to_index_task.batch_create_se
 job-fcdc4bb315,job,task,tasks.clean_dataset_task.clean_dataset_task,datasets,4,,parity-pass,no
 job-8632c13ab6,job,task,tasks.clean_document_task.clean_document_task,datasets,4,,parity-pass,no
 job-e49fb9d0b0,job,task,tasks.clean_notion_document_task.clean_notion_document_task,datasets,4,,in-progress,no
-job-a91c0c7084,job,task,tasks.collect_agent_resources_task.collect_agent_resources,agent-apps,8,,not-started,yes
+job-a91c0c7084,job,task,tasks.collect_agent_resources_task.collect_agent_resources,agent-apps,8,zg-agent-jobs,parity-pass,yes
 job-99516a587d,job,task,tasks.create_segment_to_index_task.create_segment_to_index_task,datasets,4,,parity-pass,no
 job-a1f2f5522d,job,task,tasks.deal_dataset_index_update_task.deal_dataset_index_update_task,datasets,4,,in-progress,no
 job-add0b61796,job,task,tasks.deal_dataset_vector_index_task.deal_dataset_vector_index_task,datasets,4,,untestable,no

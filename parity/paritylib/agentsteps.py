@@ -37,3 +37,18 @@ def chat(c, auth: dict, user: str, query: str, conversation: str | None = None, 
     end = next((e for e in reversed(events) if e.get("event") == "message_end"), {})
     first = next((e for e in events if e.get("conversation_id")), {})
     return end.get("message_id") or end.get("id"), first.get("conversation_id") or conversation
+
+
+def published_agent(c, ctx, name: str, prompt: str, agents: list) -> tuple[str, dict]:
+    """A roster agent with the proxy model and a prompt, published, with a Service API key: (console base, auth)."""
+    agent = c.post("/console/api/agent", json={"name": name, "description": "Trợ lý kiểm tra"}).json()
+    agents.append(agent["id"])
+    base = f"/console/api/agent/{agent['id']}"
+    soul = c.get(f"{base}/composer").json()["agent_soul"]
+    soul["prompt"]["system_prompt"] = prompt
+    soul["model"] = MODEL
+    c.put(f"{base}/composer", json={"variant": "agent_app", "save_strategy": "save_to_current_version", "agent_soul": soul}, **E)
+    c.post(f"{base}/publish", json={})
+    c.post(f"{base}/api-enable", json={"enable_api": True})
+    key = c.post(f"{base}/api-keys", json={}).json()
+    return base, {"Authorization": f"Bearer {key['token']}"}

@@ -385,7 +385,7 @@ class Replayer:
             scope = self.bindings.apply(record.get("scope") or {})
             expected = state_mod.canonical(record["snapshot"])
             started, last = time.time(), None
-            while True:
+            while "service" not in scope:  # a service probe runs once: its calls start and stop jobs
                 actual = state_mod.canonical(state_mod.snapshot(self.state_profile, scope))
                 if not self._state_diff(expected, actual, probe=True, record=record):
                     break
@@ -396,7 +396,13 @@ class Replayer:
                 last = actual
                 result.attempts += 1
                 time.sleep(state_mod.SETTLE_INTERVAL)
+            if "service" in scope:
+                actual = state_mod.canonical(state_mod.snapshot(self.state_profile, scope))
             result.diffs = self._state_diff(expected, actual, probe=False, record=record)
+            if "service" in scope:
+                from . import services
+
+                result.sides = services.checks(expected, actual, result.diffs)
             if __import__("os").environ.get("PARITY_VERBOSE") and result.diffs:
                 print("    state diffs:", result.diffs[:3], flush=True)
             result.ok = not result.diffs
@@ -438,7 +444,8 @@ class Replayer:
         """Checks of the optional calls between the backend and its agent backend or sandbox (the model decides which
         happen, so their content is not compared): a recorded call that succeeded passes when the target made a call of
         the same route that succeeded with the same status; a recorded error (a model's wrong guess, such as an unknown
-        file id) only needs a call of the same route. They only judge routes in the matrix; they never fail the exchange."""
+        file id) only needs a call of the same route. A call made judges its route in the matrix; one not made judges
+        nothing. They never fail the exchange."""
         def route(side):
             return side["direction"], side["request"]["method"], UUID_RE.sub("<id>", JOB_RE.sub("<job>", side["request"]["path"]))
 
@@ -452,10 +459,11 @@ class Replayer:
             for rec in self.sides:
                 if rec["parent"] == seq and rec["direction"] in AGENT_DIRECTIONS and self._optional_side(step, rec) and not seen(rec):
                     print(f"    optional call not made: {route(rec)} {rec['response']['status']}; made {sorted(set(made))}", flush=True)
-        return [(rec["direction"], rec["request"]["method"], rec["request"]["path"], seen(rec))
+        # a call the target's model did not make is no verdict on the route (the model chose differently); one it made is
+        return [(rec["direction"], rec["request"]["method"], rec["request"]["path"], True)
                 for rec in self.sides
                 if rec["parent"] == seq and rec.get("attempt", 1) == 1 and rec["direction"] in AGENT_DIRECTIONS
-                and self._optional_side(step, rec)]
+                and self._optional_side(step, rec) and seen(rec)]
 
     def _dump(self, exchange, redacted):
         """PARITY_DUMP=<seq>,<seq>: write the target's answer of those exchanges next to the reports (debugging)."""

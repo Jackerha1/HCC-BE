@@ -229,7 +229,7 @@ bin/parity replay ya-tools,yb-mcp,yc-agent,yd-triggers,ye-human-input,yf-jobs,yg
 
 ## RAG pipeline và nguồn dữ liệu (Phase 8)
 
-2 luồng mới, kịch bản ở `flows/`: `za-rag-pipeline` (mẫu, kho rỗng, nháp, chạy riêng node, chạy nháp, dừng, iteration/loop, xuất bản, phiên bản, chạy bản đã xuất bản, mẫu tùy chỉnh, DSL 0.1.0, cha–con, hỏi–đáp, chuyển kho cũ, Service API) và `zb-datasources` (credential và OAuth của plugin datasource, crawl web kiểu cũ và đồng bộ lại, Notion kiểu cũ, node datasource Firecrawl/GitLab/Azure Blob, Service API). `zc-agent-apps` là bản nháp, chờ sandbox của agent (xem báo cáo Phase 8). Cả hai luồng trả workspace B về trạng thái đầu.
+2 luồng mới, kịch bản ở `flows/`: `za-rag-pipeline` (mẫu, kho rỗng, nháp, chạy riêng node, chạy nháp, dừng, iteration/loop, xuất bản, phiên bản, chạy bản đã xuất bản, mẫu tùy chỉnh, DSL 0.1.0, cha–con, hỏi–đáp, chuyển kho cũ, Service API) và `zb-datasources` (credential và OAuth của plugin datasource, crawl web kiểu cũ và đồng bộ lại, Notion kiểu cũ, node datasource Firecrawl/GitLab/Azure Blob, Service API). Cả hai luồng trả workspace B về trạng thái đầu.
 
 - `paritylib/pipeline.py`: dựng đồ thị và DSL pipeline cho driver (node datasource, chunker plugin, knowledge-index, biến `shared`).
 - `fake-http/datasources.py`: Firecrawl v1/v2, GitLab API v4 và OAuth, Azure Blob (liệt kê, HEAD/GET có range). Credential của plugin trỏ `base_url`, `gitlab_url`, `BlobEndpoint` về `http://host.docker.internal:5018/...` (cổng phụ `node->http` của recorder).
@@ -244,6 +244,35 @@ Phát lại vào HCC-BE (như Phase 7; worker nghe `-Q celery,workflow_team,work
 bin/parity up recorder --profile hcc && bin/parity up model-proxy --mode replay && bin/parity up fake-http
 bin/parity reseal-credentials --target http://localhost:8000 && bin/parity reset-plugins --target http://localhost:8000
 bin/parity replay za-rag-pipeline,zb-datasources --target http://localhost:8000 --host localhost --mark-phase 8
+```
+
+## App agent, skill, node `agent_v2` (Phase 8)
+
+Các luồng agent chạy ở workspace B và trả workspace về trạng thái đầu. Driver không có kịch bản riêng trong `flows/`: mô tả nằm ở đầu mỗi file `drivers/z*.py`.
+
+| Luồng | Nội dung |
+|---|---|
+| `zc-agent-apps` | Route console của agent: tạo, composer, bản nháp build, build chat, phiên bản, xuất bản, tính năng, sao chép, API key, file và skill cấu hình, log, thống kê, trace, Service API |
+| `zd-agent-runtime` | Lượt chạy qua Service API: tool, file trong sandbox, tri thức, file của agent, tệp đính kèm, blocking, dừng |
+| `ze-skills` | Skill của workspace: tạo, file nháp, xuất bản, phiên bản, nhập, xuất, trợ lý soạn, gắn cho agent |
+| `zf-agent-node` | Node `agent_v2`: composer của node, roster, lượt chạy (bản Community không có bộ chạy) |
+| `zg-agent-jobs` | Job `collect_agent_resources`, `collect_agent_sandbox_usage`, so bảng `agent_*` |
+| `zh-agent-cli` | Lệnh `dify-agent` trong sandbox, mỗi tin nhắn một lệnh, so đủ lời gọi stub và inner |
+| `zi-agent-console` | Route console còn lại: cấu hình qua app, trial apps, trace của app, cây file skill, sandbox của build chat |
+| `zj-agent-services` | Gọi thẳng API job, snapshot của sandbox và trang sự kiện của agent backend (`paritylib/services.py`) |
+| `zk-agent-no-shell`, `zl-skills-off`, `zm-agent-fake` | Các cờ `AGENT_SHELL_ENABLED=false`, `ENABLE_SKILL=false`, `AGENT_BACKEND_USE_FAKE=true` |
+| `zn-appdeploy-files` | Route `/files/appdeploy/*`: không có grant hợp lệ (bản Community không cấp) thì trả 401 `grant_invalid` |
+
+- Agent backend của Dify đi qua các cổng phụ của recorder: API→agent `5020`, agent→API `5021`, agent→sandbox `5022`, agent→daemon `5023`, sandbox→agent `5024`. Hồ sơ `hcc` trỏ `5020` về agent backend của HCC-BE (`5050`), `5022` về sandbox của HCC-BE (`5004`).
+- Lời nhắc của agent backend là của mỗi bên, nên khi phát lại vào HCC-BE model được gọi thật: `bin/parity proxy-mode record`. Lời gọi do model quyết định nằm trong `side_optional`; câu trả lời chat, log và thống kê so theo hình dạng (`shape_requests`). Khi chấm ma trận, một lời gọi tùy chọn mà đích có gọi thì chấm route đó; không gọi thì không tính.
+- Bước gọi thẳng dịch vụ: driver ghi `c.state(nhãn, service="<probe>")`; probe chạy một lần một chuỗi gọi cố định tới sandbox (`127.0.0.1:15004` của bridge khi ghi, `5004` của HCC-BE) hoặc agent backend (`15050`, `5050`). Mỗi lời gọi chấm route `[agent-sandbox] …` hoặc `[agent-backend] …` của nó.
+- Luồng có cờ: ghi bằng `PARITY_<CỜ>=<giá trị> bin/parity sides up` (ví dụ `PARITY_AGENT_SHELL_ENABLED=false`; `docker/workflow-sides.yaml` đặt cờ cho `api` và `worker`), rồi `bin/parity sides up` để trả về mặc định. Phát lại thì khởi động HCC-BE với cùng biến môi trường.
+- Agent Knowledge Base (`dify-agent knowledge`) là dữ liệu KnowledgeFS, nằm ngoài phạm vi. Phần đo sandbox E2B (`AGENT_SANDBOX_METERING_*`) mang `untestable`.
+
+```sh
+bin/parity up recorder --profile hcc && bin/parity proxy-mode record
+bin/parity replay zc-agent-apps,zd-agent-runtime,ze-skills,zf-agent-node,zg-agent-jobs,zh-agent-cli,zi-agent-console,zj-agent-services,zn-appdeploy-files --target http://localhost:8000 --host localhost --mark-phase 8
+# zk, zl, zm: HCC-BE started with AGENT_SHELL_ENABLED=false, ENABLE_SKILL=false, AGENT_BACKEND_USE_FAKE=true in turn
 ```
 
 ## Kiểm kê (ma trận đối chiếu)
