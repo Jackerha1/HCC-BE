@@ -227,6 +227,25 @@ bin/parity replay ya-tools,yb-mcp,yc-agent,yd-triggers,ye-human-input,yf-jobs,yg
 - Recorder luôn cho stream `text/event-stream` đi qua ngay, kể cả khi không ghi (client MCP chờ sự kiện đầu của stream SSE không bao giờ đóng).
 - So ảnh chụp: dòng được xếp lại theo nội dung không tính `elapsed_time`. Luật `yd-triggers` bỏ qua `Connection`, `X-Forwarded-For`, `X-Forwarded-Proto` của request webhook (do nginx của Dify thêm hoặc bỏ).
 
+## RAG pipeline và nguồn dữ liệu (Phase 8)
+
+2 luồng mới, kịch bản ở `flows/`: `za-rag-pipeline` (mẫu, kho rỗng, nháp, chạy riêng node, chạy nháp, dừng, iteration/loop, xuất bản, phiên bản, chạy bản đã xuất bản, mẫu tùy chỉnh, DSL 0.1.0, cha–con, hỏi–đáp, chuyển kho cũ, Service API) và `zb-datasources` (credential và OAuth của plugin datasource, crawl web kiểu cũ và đồng bộ lại, Notion kiểu cũ, node datasource Firecrawl/GitLab/Azure Blob, Service API). `zc-agent-apps` là bản nháp, chờ sandbox của agent (xem báo cáo Phase 8). Cả hai luồng trả workspace B về trạng thái đầu.
+
+- `paritylib/pipeline.py`: dựng đồ thị và DSL pipeline cho driver (node datasource, chunker plugin, knowledge-index, biến `shared`).
+- `fake-http/datasources.py`: Firecrawl v1/v2, GitLab API v4 và OAuth, Azure Blob (liệt kê, HEAD/GET có range). Credential của plugin trỏ `base_url`, `gitlab_url`, `BlobEndpoint` về `http://host.docker.internal:5018/...` (cổng phụ `node->http` của recorder).
+- Gói plugin `dify_extractor`, `general_chunker`, `parentchild_chunker`, `qa_chunk` nằm ở `HCC/plugin-packages`. HCC-BE kèm 4 gói này trong `apps/rag_pipeline/plugins/` để cài khi chuyển kho cũ sang pipeline.
+- `docker/workflow-sides.yaml`: Dify đặt `HOSTED_FETCH_PIPELINE_TEMPLATES_MODE=builtin`; agent backend của Dify đi qua các cổng phụ 5020–5024.
+- Mặt nạ của credential bí mật (6 ký tự đầu, 12 dấu sao, 2 ký tự cuối của bản mã) không phải bí mật: recorder và replay giữ nguyên, luật `maskedcipher` so dạng của nó. Bản ghi cũ đã che mặt nạ thành `{{secret:h:...}}` được mở lại từ vault khi replay.
+- Luật cho một ảnh chụp viết theo request `STATE <nhãn>` (`ignore_requests`, `set_compare_requests`).
+
+Phát lại vào HCC-BE (như Phase 7; worker nghe `-Q celery,workflow_team,workflow_based_app_execution`; HCC-BE đặt `HOSTED_FETCH_PIPELINE_TEMPLATES_MODE=builtin` và `INTERNAL_FILES_URL=http://host.docker.internal:8000` để plugin tải được file):
+
+```sh
+bin/parity up recorder --profile hcc && bin/parity up model-proxy --mode replay && bin/parity up fake-http
+bin/parity reseal-credentials --target http://localhost:8000 && bin/parity reset-plugins --target http://localhost:8000
+bin/parity replay za-rag-pipeline,zb-datasources --target http://localhost:8000 --host localhost --mark-phase 8
+```
+
 ## Kiểm kê (ma trận đối chiếu)
 
 - `inventory/extract-routes.py`:

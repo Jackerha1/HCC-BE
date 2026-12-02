@@ -20,15 +20,26 @@ x-parity-mail: &parity-mail
   SMTP_USE_TLS: "false"
   SMTP_OPPORTUNISTIC_TLS: "false"
 
+#   api, worker   pipeline templates come from the copy built into Dify (`builtin`), not from
+#                 tmpl.dify.ai (the default `remote` mode downloads them)
+x-parity-templates: &parity-templates
+  HOSTED_FETCH_PIPELINE_TEMPLATES_MODE: builtin
+  AGENT_BACKEND_BASE_URL: http://host.docker.internal:5020
+#   agent_backend the agent backend calls the inner API and /files (5021 `agent->api`), drives the local
+#                 sandbox (5022 `agent->sandbox`) and the plugin daemon (5023 `agent->daemon`), and tells
+#                 the agent runtime in the sandbox to reach its /agent-stub routes and the API's files
+#                 through 5024 (`sandbox->agent`) and 5021
+#   agent_ssrf_proxy  the sandbox's only way out may reach host.docker.internal (the recorder ports)
+
 services:
   api:
     environment:
       CODE_EXECUTION_ENDPOINT: http://host.docker.internal:5017
-      <<: *parity-mail
+      <<: [*parity-mail, *parity-templates]
   worker:
     environment:
       CODE_EXECUTION_ENDPOINT: http://host.docker.internal:5017
-      <<: *parity-mail
+      <<: [*parity-mail, *parity-templates]
   ssrf_proxy:
     environment:
       SSRF_PROXY_ALLOW_PRIVATE_DOMAINS: host.docker.internal
@@ -38,3 +49,13 @@ services:
       THIRD_PARTY_SIGNATURE_VERIFICATION_PUBLIC_KEYS: /app/keys/hcc-local.public.pem
     volumes:
       - ../../plugin-packages/keys/hcc-local.public.pem:/app/keys/hcc-local.public.pem:ro
+  agent_backend:
+    environment:
+      DIFY_AGENT_INNER_API_URL: http://host.docker.internal:5021
+      DIFY_AGENT_SANDBOX_FILES_BASE_URL: http://host.docker.internal:5021
+      DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT: http://host.docker.internal:5022
+      DIFY_AGENT_PLUGIN_DAEMON_URL: http://host.docker.internal:5023
+      DIFY_AGENT_STUB_API_BASE_URL: http://host.docker.internal:5024/agent-stub
+  agent_ssrf_proxy:
+    environment:
+      SSRF_PROXY_ALLOW_PRIVATE_DOMAINS: host.docker.internal

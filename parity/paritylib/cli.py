@@ -25,7 +25,7 @@ FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-imp
          "n-knowledge-service-api", "o-external-knowledge", "p-knowledge-extras", "q-workflow-nodes", "r-chatflow-runtime",
          "s-workflow-management", "t-basic-apps", "u-service-api", "v-web-app", "w-generators", "x-annotations",
          "ya-tools", "yb-mcp", "yc-agent", "yd-triggers", "ye-human-input", "yf-jobs",
-         "yg-forms-timeouts"]
+         "yg-forms-timeouts", "za-rag-pipeline", "zb-datasources", "zc-agent-apps"]
 EXTRA_FLOWS = ["z-smoke-public", "g-root-endpoints"]  # not part of `all`: checks the harness itself without credentials
 RECORDER_PORT, PROXY_PORT, EXTERNAL_KB_PORT, FAKE_HTTP_PORT = 8090, 8091, 8092, 8093
 FAKE_MCP_PORT, FAKE_SMTP_PORT, FAKE_SMTP_HTTP_PORT = 8094, 8025, 8095
@@ -35,25 +35,35 @@ FAKE_MCP_PORT, FAKE_SMTP_PORT, FAKE_SMTP_HTTP_PORT = 8094, 8025, 8095
 # server through 5018, and MCP tool providers reach the fake MCP server through 5019 (see
 # recorder/addon.py and `parity sides`).
 SIDE_PORTS = {"api->daemon": 5012, "daemon->api": 5011, "plugin->api": 5016, "api->sandbox": 5017, "node->http": 5018,
-              "tool->mcp": 5019}
+              "tool->mcp": 5019, "api->agent": 5020, "agent->api": 5021, "agent->sandbox": 5022, "agent->daemon": 5023,
+              "sandbox->agent": 5024}
+# Phase 8: the agent backend. The API calls it (api->agent), it calls the API's inner routes and files
+# (agent->api), drives the local sandbox (agent->sandbox) and the plugin daemon (agent->daemon), and the
+# agent runtime inside the sandbox calls its /agent-stub routes back (sandbox->agent).
 # Where each recorder port forwards to. Dify's api, plugin_daemon and sandbox ports are not published,
 # so for Dify a bridge container (parity-bridge, `parity sides up`) exposes them on 15001, 15002, 15194.
 PROFILES = {
     "dify": {"client": "http://localhost:80", "api->daemon": "http://localhost:15002", "daemon->api": "http://localhost:15001",
              "plugin->api": "http://localhost:80", "api->sandbox": "http://localhost:15194",
-             "node->http": f"http://localhost:{FAKE_HTTP_PORT}", "tool->mcp": f"http://localhost:{FAKE_MCP_PORT}"},
+             "node->http": f"http://localhost:{FAKE_HTTP_PORT}", "tool->mcp": f"http://localhost:{FAKE_MCP_PORT}",
+             "api->agent": "http://localhost:15050", "agent->api": "http://localhost:15001", "agent->sandbox": "http://localhost:15004",
+             "agent->daemon": "http://localhost:15002", "sandbox->agent": "http://localhost:15050"},
     "hcc": {"client": "http://localhost:8000", "api->daemon": "http://localhost:5013", "daemon->api": "http://localhost:8000",
             "plugin->api": "http://localhost:8000", "api->sandbox": "http://localhost:8194",
-            "node->http": f"http://localhost:{FAKE_HTTP_PORT}", "tool->mcp": f"http://localhost:{FAKE_MCP_PORT}"},
+            "node->http": f"http://localhost:{FAKE_HTTP_PORT}", "tool->mcp": f"http://localhost:{FAKE_MCP_PORT}",
+            "api->agent": "http://localhost:5050", "agent->api": "http://localhost:8000", "agent->sandbox": "http://localhost:5004",
+            "agent->daemon": "http://localhost:5013", "sandbox->agent": "http://localhost:5050"},
 }
 BRIDGE = {"name": "parity-bridge", "image": "alpine/socat:1.8.0.3", "network": "docker_default",
-          "ports": {15002: "plugin_daemon:5002", 15001: "api:5001", 15194: "sandbox:8194"},
-          "extra_networks": ["docker_ssrf_proxy_network"]}  # the sandbox is only on Dify's SSRF proxy network
+          "ports": {15002: "plugin_daemon:5002", 15001: "api:5001", 15194: "sandbox:8194", 15050: "agent_backend:5050",
+                    15004: "local_sandbox:5004"},
+          # the code sandbox is only on Dify's SSRF proxy network, the agent sandbox only on the agent network
+          "extra_networks": ["docker_ssrf_proxy_network", "docker_agent_sandbox_network"]}
 # Compose override `sides up` adds: Dify's backend runs code through the recorder and its SSRF proxy may
 # reach the host (recorder node->http port, fake HTTP server, external knowledge server).
 SIDES_OVERRIDE = ROOT / "docker" / "workflow-sides.yaml"
 DIFY_DOCKER = ROOT.parents[1] / "dify" / "docker"
-DIFY_ROUTED = ["api", "worker", "plugin_daemon", "ssrf_proxy"]  # containers whose addresses `sides up` changes
+DIFY_ROUTED = ["api", "worker", "plugin_daemon", "ssrf_proxy", "agent_backend", "agent_ssrf_proxy"]  # containers whose addresses `sides up` changes
 
 
 def _recorder_cmd(args):

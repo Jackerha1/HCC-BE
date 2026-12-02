@@ -101,3 +101,14 @@ class VectorCopyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnmaskTest(unittest.TestCase):
+    def test_masked_ciphertexts_stay_in_clear(self):
+        from paritylib import redact
+
+        vault = {"{{secret:h:aaaaaaaaaaaa}}": "SFlCUk************==", "{{secret:h:bbbbbbbbbbbb}}": "real-secret"}
+        body = {"credential": {"api_key": "{{secret:h:aaaaaaaaaaaa}}", "token": "{{secret:h:bbbbbbbbbbbb}}"}}
+        self.assertEqual(redact.unmask(body, vault), {"credential": {"api_key": "SFlCUk************==",
+                                                                     "token": "{{secret:h:bbbbbbbbbbbb}}"}})
+        self.assertTrue(redact.MASKED_CIPHER.fullmatch("HCC1:k************o="))

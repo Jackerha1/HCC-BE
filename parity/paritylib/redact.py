@@ -21,6 +21,9 @@ from . import config
 SENSITIVE_KEY = re.compile(r"(pass(word)?|secret|api[_-]?key|token|credential|authorization|cookie)$", re.I)
 NOT_SENSITIVE_KEY = re.compile(r"(_count|_type|tokens|_tokens|token_limit|max_tokens|tokenizer|token_usage)$", re.I)
 PLACEHOLDER = re.compile(r"\{\{secret:[^}]+\}\}")
+# A credential listed masked from its stored ciphertext (first 6 and last 2 characters around 12 stars):
+# a mask, not the secret, so it is kept in clear and compared by the `maskedcipher` volatile rule.
+MASKED_CIPHER = re.compile(r"[A-Za-z0-9+/=:]{6}\*{12}[A-Za-z0-9+/=]{2}")
 
 
 VAULT = config.STATE / "vault.json"
@@ -44,7 +47,7 @@ class Redactor:
         self._known = sorted(pairs, key=lambda p: -len(p[0]))
 
     def placeholder(self, value: str) -> str:
-        if PLACEHOLDER.fullmatch(value):
+        if PLACEHOLDER.fullmatch(value) or MASKED_CIPHER.fullmatch(value):
             return value
         digest = hmac.new(self._key, value.encode(), hashlib.sha256).hexdigest()[:12]
         placeholder = f"{{{{secret:h:{digest}}}}}"
@@ -80,3 +83,15 @@ class Redactor:
             if value and SENSITIVE_KEY.search(key) and not NOT_SENSITIVE_KEY.search(key) and not PLACEHOLDER.fullmatch(value):
                 return self.placeholder(value)
         return value
+
+
+def unmask(value, vault: dict):
+    """Recorded masks that an older recording redacted as secrets, put back in clear from the vault."""
+    if isinstance(value, str):
+        raw = vault.get(value) if PLACEHOLDER.fullmatch(value) else None
+        return raw if isinstance(raw, str) and MASKED_CIPHER.fullmatch(raw) else value
+    if isinstance(value, list):
+        return [unmask(v, vault) for v in value]
+    if isinstance(value, dict):
+        return {k: unmask(v, vault) for k, v in value.items()}
+    return value

@@ -24,7 +24,7 @@ import httpx
 
 from . import config, fixtures, normalize
 from . import state as state_mod
-from .redact import PLACEHOLDER, Redactor, load_vault
+from .redact import PLACEHOLDER, Redactor, load_vault, unmask
 
 POLL_INTERVAL = 2.0
 STATE_WAIT = float(__import__("os").environ.get("PARITY_STATE_WAIT", "90"))  # seconds a state check waits for the target's background tasks to reach the recorded state
@@ -303,6 +303,10 @@ class Replayer:
                  routes: dict | None = None, context=None, host: str | None = None, state_profile: str | None = None,
                  rewrites: dict | None = None):
         self.meta, steps, self.sides = fixtures.read_records(fixture)
+        vault = load_vault()
+        for record in [*steps, *self.sides]:
+            if isinstance(record.get("response"), dict):
+                record["response"] = unmask(record["response"], vault)
         self.exchanges = steps
         self.fixture = fixture
         # Side traffic (backend <-> plugin daemon) is compared when the fixture has it; the
@@ -356,10 +360,12 @@ class Replayer:
             result.error = f"{type(exc).__name__}: {exc}"
         return result
 
-    def _state_diff(self, expected: dict, actual: dict, probe: bool) -> list:
+    def _state_diff(self, expected: dict, actual: dict, probe: bool, record: dict | None = None) -> list:
         rec_canon, act_canon = (copy.deepcopy(self.canon_rec), copy.deepcopy(self.canon_act)) if probe else (self.canon_rec, self.canon_act)
-        rec = normalize.normalize_body({"kind": "json", "value": expected}, rec_canon, self.rules)
-        act = normalize.normalize_body({"kind": "json", "value": actual}, act_canon, self.rules)
+        # rules for one state check are matched as the request "STATE <label>"
+        rules = normalize.for_request(self.rules, "STATE", record.get("label", ""), record.get("step", "")) if record else self.rules
+        rec = normalize.normalize_body({"kind": "json", "value": expected}, rec_canon, rules)
+        act = normalize.normalize_body({"kind": "json", "value": actual}, act_canon, rules)
         return normalize.diff(rec, act, path="$state", limit=40)
 
     def _check_state(self, record) -> "ExchangeResult":
@@ -372,7 +378,7 @@ class Replayer:
             started, last = time.time(), None
             while True:
                 actual = state_mod.canonical(state_mod.snapshot(self.state_profile, scope))
-                if not self._state_diff(expected, actual, probe=True):
+                if not self._state_diff(expected, actual, probe=True, record=record):
                     break
                 if time.time() - started > STATE_WAIT and actual == last:
                     break
@@ -381,7 +387,7 @@ class Replayer:
                 last = actual
                 result.attempts += 1
                 time.sleep(state_mod.SETTLE_INTERVAL)
-            result.diffs = self._state_diff(expected, actual, probe=False)
+            result.diffs = self._state_diff(expected, actual, probe=False, record=record)
             if __import__("os").environ.get("PARITY_VERBOSE") and result.diffs:
                 print("    state diffs:", result.diffs[:3], flush=True)
             result.ok = not result.diffs

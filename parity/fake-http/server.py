@@ -18,6 +18,7 @@ The node reaches it through the backend's SSRF proxy and the recorder side port 
   GET  /api/weather?city=    200 JSON (operation getWeather of that document)
   POST /api/sum              200 JSON {"sum": a + b} for a JSON body {a, b} (operation sumNumbers)
   The /api/* answers include the Authorization and X-Parity-Key headers the call carried.
+  /firecrawl/*, /gitlab/*, /azure/*   fake third-party APIs of the datasource flow (datasources.py)
 
 Run:   uv run python fake-http/server.py --port 8093     (or `bin/parity up fake-http`)
 """
@@ -31,6 +32,8 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
+
+from datasources import ROUTES as DATASOURCE_ROUTES
 
 PIXEL = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 ECHO_HEADERS = ("content-type", "authorization")
@@ -160,6 +163,7 @@ app = Starlette(routes=[
     Route("/openapi/{name}", openapi),
     Route("/api/weather", weather),
     Route("/api/sum", total, methods=["POST"]),
+    *DATASOURCE_ROUTES,
 ])
 
 
