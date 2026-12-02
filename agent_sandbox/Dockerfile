@@ -1,6 +1,6 @@
 # The agent sandbox: shell jobs of agent runs, one home and workspace per binding.
 FROM python:3.13-slim
-RUN apt-get update && apt-get install -y --no-install-recommends bash coreutils findutils grep sed gawk curl unzip zip ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends bash coreutils findutils grep sed gawk curl unzip zip ca-certificates zstd \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir "starlette>=0.47" "uvicorn>=0.30" \
     && useradd --create-home --home-dir /home/dify --uid 1000 dify \

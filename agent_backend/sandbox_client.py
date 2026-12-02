@@ -35,23 +35,26 @@ async def run(script: str, *, cwd: str, env: dict, mode: str = "stdio", timeout:
 
 async def wait(job_id: str, timeout: float = 30.0) -> dict:
     async with _client(timeout + 30) as client:
-        resp = await client.get(f"/v1/jobs/{job_id}", params={"timeout": timeout})
+        resp = await client.post(f"/v1/jobs/{job_id}/wait", json={"timeout": timeout})
         resp.raise_for_status()
         return resp.json()
 
 
 async def send_input(job_id: str, text: str, timeout: float = 30.0) -> dict:
     async with _client(timeout + 30) as client:
-        resp = await client.post(f"/v1/jobs/{job_id}/input", params={"timeout": timeout}, json={"text": text})
+        resp = await client.post(f"/v1/jobs/{job_id}/input", json={"text": text, "timeout": timeout})
         resp.raise_for_status()
         return resp.json()
 
 
 async def interrupt(job_id: str, grace_seconds: float = 10.0) -> dict:
+    """Stop a job (`terminate`), then read what it wrote last."""
     async with _client(grace_seconds + 30) as client:
-        resp = await client.post(f"/v1/jobs/{job_id}/interrupt", json={"grace_seconds": grace_seconds})
+        resp = await client.post(f"/v1/jobs/{job_id}/terminate", json={})
         resp.raise_for_status()
-        return resp.json()
+        tail = await client.get(f"/v1/jobs/{job_id}/log/tail")
+        tail.raise_for_status()
+        return tail.json()
 
 
 async def delete(job_id: str):

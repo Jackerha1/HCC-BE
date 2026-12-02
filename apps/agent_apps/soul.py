@@ -35,14 +35,20 @@ def default_soul(model: dict | None = None) -> dict:
 
 
 def workspace_model(tenant_id) -> dict | None:
-    """The chat model a new roster agent starts with: the workspace's default chat model, else the first one added
-    (read from the workspace's settings; the plugin daemon is not asked)."""
+    """The chat model a new roster agent starts with: the workspace's default chat model, else the first one added;
+    a workspace with neither asks the plugin daemon for its model providers (flow zl) and takes the first chat model
+    one of them declares."""
+    from apps.models import providers
     from apps.models.models import ProviderModel, TenantDefaultModel
 
     row: TenantDefaultModel | ProviderModel | None = TenantDefaultModel.objects.filter(tenant_id=tenant_id, model_type="llm").first()
     if row is None:
         row = ProviderModel.objects.filter(tenant_id=tenant_id, model_type="llm").order_by("created_at").first()
     if row is None:
+        for entry in providers.catalog(tenant_id):
+            model = next((m for m in (entry.declaration.get("models") or []) if m.get("model_type") == "llm"), None)
+            if model is not None:
+                return {"plugin_id": entry.plugin_id, "model_provider": entry.name, "model": model.get("model")}
         return None
     provider = row.provider_name
     plugin_id = provider.rsplit("/", 1)[0] if provider.count("/") >= 2 else provider

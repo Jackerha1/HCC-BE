@@ -4,6 +4,7 @@ from django.urls import path, re_path
 
 from apps.accounts import tokens as pat
 from apps.accounts import views as accounts
+from apps.agent_apps import appdeploy
 from apps.agent_apps import inner as agent_inner
 from apps.agent_apps import node_views as agent_nodes
 from apps.agent_apps import views as agent_views
@@ -414,6 +415,16 @@ console += [
     (TRIAL, m(GET=an_.trial_app)),
     (f"{TRIAL}/agent-composer", m(GET=an_.trial_app)),
     (f"{TRIAL}/agent/config/files", m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent/config/files/<str:name>/preview", m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent/config/files/<str:name>/download", m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent/config/skills", m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent/config/skills/<str:name>/inspect", m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent/config/skills/<str:name>/download", m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent/config/skills/<str:name>/files/preview", m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent/config/skills/<str:name>/files/download", m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent/config/skills/<str:name>/files/content", m(GET=an_.trial_app)),
+    ("apps/<uuid:app_id>/trace-runs/<str:source_kind>/<uuid:source_id>", m(GET=an_.app_trace_run)),
+    ("apps/<uuid:app_id>/trace-runs/<str:source_kind>/<uuid:source_id>/retry", m(POST=an_.app_trace_run)),
 ]
 
 APP = "apps/<uuid:app_id>"
@@ -864,14 +875,29 @@ INNER += [
     ("agent/files/upload-request", agent_inner.files_upload_request),
     ("agent/files/download-request", agent_inner.files_download_request),
     ("agent-config/<uuid:agent_id>/download-request", agent_inner.config_download_request),
-    ("agent-config/<uuid:agent_id>/note", agent_inner.config_note),
+]
+# the configuration commands of the agent sandbox (`dify-agent config ...`), through the agent backend's stub
+AGENT_CONFIG = "inner/api/agent-config/<uuid:agent_id>"
+inner_agent_config = [
+    path(f"{AGENT_CONFIG}/manifest", m(GET=agent_inner.config_manifest)),
+    path(f"{AGENT_CONFIG}/prompt", m(GET=agent_inner.config_prompt, PUT=agent_inner.config_prompt)),
+    path(f"{AGENT_CONFIG}/note", m(PUT=agent_inner.config_note)),
+    path(f"{AGENT_CONFIG}/env", m(PATCH=agent_inner.config_env)),
+    path(f"{AGENT_CONFIG}/push", m(POST=agent_inner.config_push)),
+    path(f"{AGENT_CONFIG}/skills/<str:name>/inspect", m(GET=agent_inner.config_skill_inspect)),
 ]
 
 urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [path(r, v) for r, v in service] + [
     path(f"api/{route}", view) for route, view in webapp] + [
     path("v1/workspaces/current/models/model-types/<str:model_type>", m(GET=models_views.service_model_types)),
     path("files/upload/for-plugin", m(POST=plugin_endpoints.upload_for_plugin)),
+    path("files/appdeploy/<uuid:file_id>/content", m(GET=appdeploy.content)),
+    path("files/appdeploy/produced", m(POST=appdeploy.produced)),
+    path("files/appdeploy/remote-upload", m(POST=appdeploy.remote_upload)),
+    path("files/appdeploy/resolve", m(POST=appdeploy.resolve)),
+    path("files/appdeploy/upload", m(POST=appdeploy.upload)),
     *[path(f"inner/api/{route}", m(POST=view)) for route, view in INNER],
+    *inner_agent_config,
     path("files/<uuid:file_id>/file-preview", m(GET=files.file_preview)),
     path("files/<uuid:file_id>/image-preview", m(GET=files.image_preview)),
     path("files/workspaces/<uuid:workspace_id>/webapp-logo", m(GET=files.webapp_logo)),

@@ -11,13 +11,14 @@ Dify 1.20.0's agent backend and its API, flows zc, zd, ze].
 """
 
 import base64
+import hashlib
 import json
 from urllib.parse import quote
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 
-from core import filesign
+from core import filesign, storage
 from core.errors import ApiError
 from core.http import live_stream
 from core.payload import json_body
@@ -229,6 +230,199 @@ def _version_soul(agent: Agent, version_id, kind: str) -> tuple[dict, object]:
     return souls.load(row.config_snapshot), row
 
 
+def _caller(request, body: dict) -> dict:
+    """The run's configuration version: query parameters of a read, body of a write."""
+    source = body if body else {k: request.GET.get(k) for k in request.GET}
+    return {k: source.get(k) for k in ("tenant_id", "config_version_id", "config_version_kind", "user_id")}
+
+
+def _agent(agent_id, tenant_id) -> Agent:
+    agent = Agent.objects.filter(id=agent_id, tenant_id=tenant_id).first()
+    if agent is None:
+        raise ApiError(404, "agent_not_found_error", "Agent not found.")
+    return agent
+
+
+NOT_WRITABLE = ("config_not_writable", "config push is only allowed for build drafts")
+
+
+def _writable(agent: Agent, caller: dict) -> tuple[dict, AgentConfigDraft | None]:
+    """The build draft a write goes to; (soul, None) when the version is not one (Dify refuses with 403)."""
+    soul, row = _version_soul(agent, caller["config_version_id"], caller["config_version_kind"] or "snapshot")
+    if caller["config_version_kind"] != "build_draft" or not isinstance(row, AgentConfigDraft):
+        return soul, None
+    return soul, row
+
+
+def _refused() -> JsonResponse:
+    code, message = NOT_WRITABLE
+    return JsonResponse({"code": code, "message": message}, status=403)
+
+
+def _save(row: AgentConfigDraft, soul: dict):
+    row.config_snapshot = souls.dump(soul)
+    row.save(update_fields=["config_snapshot"])
+
+
+def _manifest(agent: Agent, caller: dict) -> dict:
+    from .chat import skill_packages
+
+    soul, _row = _version_soul(agent, caller["config_version_id"], caller["config_version_kind"] or "snapshot")
+    kind = caller["config_version_kind"] or "snapshot"
+    return {
+        "agent_id": str(agent.id),
+        "config_version": {"id": str(caller["config_version_id"]), "kind": kind, "writable": kind == "build_draft"},
+        "env_keys": sorted((soul.get("config_env") or {}).keys()),
+        "files": {"items": [package.file_item(f) for f in soul.get("config_files") or []]},
+        "note": soul.get("config_note") or "",
+        "skills": {"items": [package.skill_item(s) for s in skill_packages(agent, soul)]},
+    }
+
+
+@agent_inner
+def config_manifest(request, body, agent_id):
+    caller = _caller(request, body)
+    return JsonResponse(_manifest(_agent(agent_id, caller["tenant_id"]), caller), json_dumps_params={"ensure_ascii": False})
+
+
+@agent_inner
+def config_prompt(request, body, agent_id):
+    caller = _caller(request, body)
+    agent = _agent(agent_id, caller["tenant_id"])
+    if request.method == "GET":
+        soul, _row = _version_soul(agent, caller["config_version_id"], caller["config_version_kind"] or "snapshot")
+        return JsonResponse({"prompt": (soul.get("prompt") or {}).get("system_prompt") or ""}, json_dumps_params={"ensure_ascii": False})
+    soul, row = _writable(agent, caller)
+    if row is None:
+        raise ApiError(403, *NOT_WRITABLE)
+    soul.setdefault("prompt", {})["system_prompt"] = body.get("prompt") or ""
+    _save(row, soul)
+    return JsonResponse({"prompt": soul["prompt"]["system_prompt"]}, json_dumps_params={"ensure_ascii": False})
+
+
+@agent_inner
+def config_note(request, body, agent_id):
+    caller = _caller(request, body)
+    agent = _agent(agent_id, caller["tenant_id"])
+    soul, row = _writable(agent, caller)
+    if row is None:
+        return _refused()
+    soul["config_note"] = body.get("note") or ""
+    _save(row, soul)
+    return HttpResponse(json.dumps({"result": "success"}), content_type="application/json")
+
+
+def _dotenv(text: str) -> dict:
+    """`KEY=value` lines of a dotenv text; a key with no value is removed."""
+    env: dict = {}
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.removeprefix("export ").partition("=")
+        value = value.strip().strip('"').strip("'")
+        env[key.strip()] = value or None
+    return env
+
+
+@agent_inner
+def config_env(request, body, agent_id):
+    """Set or remove configuration env entries of a build draft from a dotenv text (`env_text`)."""
+    caller = _caller(request, body)
+    agent = _agent(agent_id, caller["tenant_id"])
+    soul, row = _writable(agent, caller)
+    if row is None:
+        return _refused()
+    env = dict(soul.get("config_env") or {})
+    for key, value in _dotenv(body.get("env_text") or "").items():
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value
+    soul["config_env"] = env
+    _save(row, soul)
+    return JsonResponse(_manifest(agent, caller), json_dumps_params={"ensure_ascii": False})
+
+
+@agent_inner
+def config_push(request, body, agent_id):
+    """Files and skills of a build draft: a file reference adds or replaces one, `file_ref: null` removes it."""
+    from apps.files.models import ToolFile
+
+    caller = _caller(request, body)
+    agent = _agent(agent_id, caller["tenant_id"])
+    soul, row = _writable(agent, caller)
+    if row is None:
+        return _refused()
+    files = {f["name"]: f for f in soul.get("config_files") or []}
+    for item in body.get("files") or []:
+        ref = item.get("file_ref")
+        if ref is None:
+            files.pop(item.get("name"), None)
+            continue
+        tool_file = ToolFile.objects.filter(id=ref.get("id"), tenant_id=agent.tenant_id).first()
+        if tool_file is None:
+            raise package.upload_not_found()
+        data = storage.load(tool_file.file_key)
+        files[item["name"]] = {
+            "name": item["name"],
+            "file_kind": "tool_file",
+            "file_id": str(tool_file.id),
+            "is_missing": False,
+            "size": len(data),
+            "hash": hashlib.sha256(data).hexdigest(),
+            "mime_type": tool_file.mimetype,
+        }
+    skills = {s["name"]: s for s in soul.get("config_skills") or []}
+    for item in body.get("skills") or []:
+        ref = item.get("file_ref")
+        if ref is None:
+            skills.pop(item.get("name"), None)
+            continue
+        tool_file = ToolFile.objects.filter(id=ref.get("id"), tenant_id=agent.tenant_id).first()
+        if tool_file is None:
+            raise package.skill_not_found()
+        name, description, contents = package.read_skill_zip(storage.load(tool_file.file_key), item["name"])
+        archive = package.pack(contents)
+        saved = package.save_tool_file(agent.tenant_id, caller["user_id"], archive, f"{name}.zip", "application/zip")
+        skills[name] = {
+            "name": name,
+            "description": description,
+            "file_kind": "tool_file",
+            "file_id": str(saved.id),
+            "is_missing": False,
+            "size": len(archive),
+            "hash": hashlib.sha256(archive).hexdigest(),
+            "mime_type": "application/zip",
+        }
+    soul["config_files"], soul["config_skills"] = list(files.values()), list(skills.values())
+    _save(row, soul)
+    return JsonResponse(_manifest(agent, caller), json_dumps_params={"ensure_ascii": False})
+
+
+@agent_inner
+def config_skill_inspect(request, body, agent_id, name):
+    from .chat import skill_packages
+
+    caller = _caller(request, body)
+    agent = _agent(agent_id, caller["tenant_id"])
+    soul, _row = _version_soul(agent, caller["config_version_id"], caller["config_version_kind"] or "snapshot")
+    ref = next((s for s in skill_packages(agent, soul) if s.get("name") == name), None)
+    if ref is None:
+        raise package.skill_not_found()
+    files = package.skill_files(ref)
+    return JsonResponse(
+        {
+            **package.skill_item(ref),
+            "files": package.tree(files),
+            "skill_md": package._preview("path", "SKILL.md", files.get("SKILL.md", b"")),
+            "source": "config_skill_zip",
+            "warnings": [],
+        },
+        json_dumps_params={"ensure_ascii": False},
+    )
+
+
 @agent_inner
 def config_download_request(request, body, agent_id):
     from apps.files.models import ToolFile, UploadFile
@@ -266,17 +460,3 @@ def config_download_request(request, body, agent_id):
             "size": upload.size,
         }
     )
-
-
-@agent_inner
-def config_note(request, body, agent_id):
-    agent = Agent.objects.filter(id=agent_id, tenant_id=body.get("tenant_id")).first()
-    if agent is None:
-        raise ApiError(404, "agent_not_found_error", "Agent not found.")
-    soul, row = _version_soul(agent, body.get("config_version_id"), body.get("config_version_kind") or "snapshot")
-    if not isinstance(row, AgentConfigDraft):
-        raise ApiError(400, "config_version_read_only", "the configuration version is read-only")
-    soul["config_note"] = body.get("note") or ""
-    row.config_snapshot = souls.dump(soul)
-    row.save(update_fields=["config_snapshot"])
-    return HttpResponse(json.dumps({"result": "success"}), content_type="application/json")

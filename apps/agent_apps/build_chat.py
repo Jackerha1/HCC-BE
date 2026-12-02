@@ -9,6 +9,8 @@ The instruction to the agent is HCC's own wording.
 import json
 import uuid
 
+from django.conf import settings
+
 from apps.applications.models import App
 
 from . import service
@@ -136,7 +138,7 @@ def snapshot_home(agent, draft: AgentConfigDraft) -> AgentHomeSnapshot | None:
     if binding is None:
         return None
     snapshot_id = uuid7()
-    with backend() as client:
+    with backend(settings.AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS) as client:
         resp = client.post(
             "/home-snapshots/from-binding",
             json={

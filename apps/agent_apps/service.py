@@ -436,7 +436,8 @@ def update_agent(
 
 
 def delete_agent(agent: Agent):
-    """Remove the agent, its configuration history, its app and conversations (bindings are retired by the backend job)."""
+    """Remove the agent, its configuration history, its app and conversations (its workspaces, bindings and home
+    snapshots go with the backend job)."""
     from apps.applications.views import delete_app
 
     from .models import AgentSkillBinding, AgentSkillBindingSnapshot

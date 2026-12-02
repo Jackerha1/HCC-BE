@@ -127,23 +127,28 @@ def test_composition_layers_follow_the_configuration(ctx, agent):
 
 
 @override_settings(INNER_API_KEY="inner-test-key")
-def test_inner_api_needs_its_key_and_notes_only_drafts(client, ctx, agent):
+def test_inner_api_needs_its_key_and_writes_only_build_drafts(client, ctx, agent):
     url = f"/inner/api/agent-config/{agent.id}/note"
-    payload = {
+    version = {
         "tenant_id": str(ctx.tenant.id),
         "config_version_id": str(agent.active_config_snapshot_id),
         "config_version_kind": "snapshot",
-        "note": "ghi chú",
+        "user_id": str(ctx.account.id),
     }
-    assert client.post(url, payload, content_type="application/json").status_code == 401
     headers = {"HTTP_X_INNER_API_KEY": "inner-test-key"}
-    refused = client.post(url, payload, content_type="application/json", **headers)
-    assert refused.status_code == 400 and refused.json()["code"] == "config_version_read_only"
-    draft = service.save_shared_draft(agent, service.current_soul(agent), ctx.account.id)
-    payload.update(config_version_id=str(draft.id), config_version_kind="draft")
-    assert client.post(url, payload, content_type="application/json", **headers).json() == {"result": "success"}
-    draft.refresh_from_db()
-    assert souls.load(draft.config_snapshot)["config_note"] == "ghi chú"
+    assert client.put(url, {**version, "note": "ghi chú"}, content_type="application/json").status_code == 401
+    refused = client.put(url, {**version, "note": "ghi chú"}, content_type="application/json", **headers)
+    assert refused.status_code == 403 and refused.json() == {
+        "code": "config_not_writable",
+        "message": "config push is only allowed for build drafts",
+    }
+    draft = service.checkout_build_draft(agent, ctx.account.id, force=False)
+    build = {**version, "config_version_id": str(draft.id), "config_version_kind": "build_draft"}
+    assert client.put(url, {**build, "note": "ghi chú"}, content_type="application/json", **headers).json() == {"result": "success"}
+    manifest = client.get(f"/inner/api/agent-config/{agent.id}/manifest", build, **headers).json()
+    assert manifest["note"] == "ghi chú" and manifest["config_version"] == {"id": str(draft.id), "kind": "build_draft", "writable": True}
+    prompt = client.get(f"/inner/api/agent-config/{agent.id}/prompt", version, **headers).json()
+    assert prompt == {"prompt": "Bạn là trợ lý hành chính công."}
 
 
 def test_skill_package_round_trip(ctx):
@@ -191,3 +196,33 @@ def test_backend_tool_helpers():
         raise ValueError("boom")
 
     assert asyncio.run(backend_tools._safe(boom)()) == "Tool failed: ValueError: boom"
+
+
+def test_deleting_an_agent_queues_its_cleanup_with_its_id(ctx, agent, monkeypatch):
+    from apps.agent_apps import runtime, tasks
+    from apps.agent_apps.models import AgentWorkspace, AgentWorkspaceBinding
+
+    workspace = AgentWorkspace.objects.create(
+        tenant_id=ctx.tenant.id,
+        app_id=agent.backing_app_id,
+        owner_type="conversation",
+        owner_id=agent.id,
+        owner_scope_key="",
+        backend_workspace_ref="w",
+    )
+    AgentWorkspaceBinding.objects.create(
+        tenant_id=ctx.tenant.id,
+        app_id=agent.backing_app_id,
+        workspace_id=workspace.id,
+        agent_id=agent.id,
+        agent_config_version_id=agent.active_config_snapshot_id,
+        agent_config_version_kind="snapshot",
+        backend_binding_ref="b:w",
+    )
+    queued = []
+    monkeypatch.setattr(tasks.collect_agent_resources, "apply_async", lambda args, countdown: queued.append(args))
+    agent_id = agent.id
+    service.delete_agent(agent)
+    assert agent.id is None  # a deleted instance loses its id: the id is passed on
+    runtime.collect_agent_resources_later(agent, agent_id=agent_id)
+    assert queued == [(str(ctx.tenant.id), str(agent_id), None)]

@@ -169,10 +169,10 @@ class Run:
         text = self.user.get("text") or self.user.get("prompt") or ""
         files = self.user.get("files") or []
         if files:
-            listing = json.dumps(
-                [{k: f.get(k) for k in ("filename", "transfer_method", "reference", "url")} for f in files], ensure_ascii=False
-            )
-            text = f"{text}\n\nAttached files: {listing}"
+            lines = [
+                f"- {f.get('filename')}: `dify-agent file download {f.get('transfer_method')} {f.get('reference')} --to .`" for f in files
+            ]
+            text = f"{text}\n\nThe user attached {len(files)} file(s); download one into the workspace with:\n" + "\n".join(lines)
         return text
 
     def snapshot(self) -> dict:
@@ -208,9 +208,16 @@ def _usage(model) -> dict:
     return model.log.as_usage() if model is not None else {}
 
 
+class MissingModule(Exception):
+    """A composition without a layer every run needs: the run fails at once, with no error type."""
+
+
 async def execute(run: Run):
     model = None
     try:
+        if "llm" not in run.layers:
+            await publish(run.id, "run_started", {})
+            raise MissingModule("Missing required 'llm' module")
         model = InnerModel(
             plugin_id=run.llm.get("plugin_id") or "",
             model_provider=run.llm.get("model_provider") or "",
@@ -238,6 +245,11 @@ async def execute(run: Run):
             run.id, "run_cancelled", {"reason": None, "message": None, "session_snapshot": run.snapshot(), "usage": _usage(model)}
         )
         await set_state(run.id, status="cancelled")
+    except MissingModule as exc:
+        await publish(
+            run.id, "run_failed", {"error": str(exc), "error_type": None, "reason": None, "session_snapshot": None, "usage": None}
+        )
+        await set_state(run.id, status="failed", error=str(exc), error_type=None)
     except Exception as exc:  # noqa: BLE001 - a failed run is reported as an event
         logger.exception("run %s failed", run.id)
         await publish(
@@ -257,10 +269,17 @@ async def start(body: dict) -> dict:
     return {"run_id": run_id, "status": "running"}
 
 
+class RunFinished(Exception):
+    pass
+
+
 async def cancel(run_id: str) -> dict | None:
+    """Cancel a running run; None for an unknown run, RunFinished for one that has ended."""
     state = await get_state(run_id)
     if state is None:
         return None
+    if state.get("status") not in (None, "running"):
+        raise RunFinished(f"run already finished with status '{state['status']}'")
     task = tasks.get(run_id)
     if task is not None:
         task.cancel()
@@ -270,9 +289,9 @@ async def cancel(run_id: str) -> dict | None:
     return {"run_id": run_id, "status": "cancelled"}
 
 
-async def events(run_id: str):
-    """The run's events as server-sent events, from the first one to the end of the run."""
-    last = "0"
+async def events(run_id: str, after: str | None = None):
+    """The run's events as server-sent events, from the first one (or after the `after` stream id) to the end of the run."""
+    last = after or "0"
     while True:
         found = await store().xread({events_key(run_id): last}, block=1000, count=100)
         if not found:
@@ -289,3 +308,13 @@ async def events(run_id: str):
                 yield f"id: {last}\nevent: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
                 if event["type"] in TERMINAL:
                     return
+
+
+async def event_page(run_id: str, after: str = "0-0", limit: int = 100) -> dict:
+    """The run's events after a cursor (Redis stream id), at most `limit` of them."""
+    found = await store().xrange(events_key(run_id), min=f"({after}" if after and after != "0-0" else "-", count=limit)
+    events, last = [], None
+    for stream_id, fields in found:
+        last = stream_id.decode() if isinstance(stream_id, bytes) else stream_id
+        events.append({**json.loads(fields[b"event"] if b"event" in fields else fields["event"]), "id": last})
+    return {"run_id": run_id, "events": events, "next_cursor": last}

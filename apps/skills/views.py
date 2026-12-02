@@ -89,16 +89,7 @@ def skill(request, ctx, skill_id):
         service.delete(item)
         return ok({"deleted": True, "id": skill_id_text})
     payload = body(request, schemas.SkillMetadataPayload)
-    if payload.expected_updated_at is not None and payload.expected_updated_at != epoch(item.updated_at):
-        raise RawJsonError(
-            409,
-            {
-                "code": "skill_conflict",
-                "message": "skill has been modified by another user",
-                "status": 409,
-                "details": {"current_updated_at": epoch(item.updated_at), "expected_updated_at": payload.expected_updated_at},
-            },
-        )
+    _check_unchanged(item, payload.expected_updated_at)
     if payload.display_name is not None:
         item.display_name = payload.display_name
     if payload.icon is not None:
@@ -109,7 +100,40 @@ def skill(request, ctx, skill_id):
     return ok(service.skill_dict(item, files=False))
 
 
+def _check_unchanged(item: Skill, expected_updated_at: int | None):
+    """A change made against an older copy of the skill is refused (409 skill_conflict)."""
+    if expected_updated_at is not None and expected_updated_at != epoch(item.updated_at):
+        raise RawJsonError(
+            409,
+            {
+                "code": "skill_conflict",
+                "message": "skill has been modified by another user",
+                "status": 409,
+                "details": {"current_updated_at": epoch(item.updated_at), "expected_updated_at": expected_updated_at},
+            },
+        )
+
+
 # ------------------------------------------------------------------ draft files
+
+
+def _valid_path(path: str) -> bool:
+    """A path inside the skill folder: relative, no empty, `.` or `..` part, no backslash."""
+    parts = path.split("/")
+    return bool(path) and not path.startswith("/") and "\\" not in path and all(p not in ("", ".", "..") for p in parts)
+
+
+class SkillDraftTreeItem(schemas.SkillDraftTreeItemPayload):
+    @field_validator("path")
+    @classmethod
+    def _path(cls, value: str) -> str:
+        if not _valid_path(value):
+            raise ValueError("skill file path is invalid")
+        return value
+
+
+class SkillDraftTreePayload(schemas.SkillDraftTreePayload):
+    files: list[SkillDraftTreeItem] = Field(default_factory=list)  # type: ignore[assignment]
 
 
 @console
@@ -117,7 +141,11 @@ def files(request, ctx, skill_id):
     _editor(ctx)
     item = service.get_skill(ctx, skill_id)
     if request.method == "PUT":
-        payload = body(request, schemas.SkillDraftTreePayload)
+        try:
+            payload = SkillDraftTreePayload.model_validate(json_body(request) or {})
+        except ValidationError as exc:
+            raise ApiError(400, "invalid_request", str(exc)) from exc
+        _check_unchanged(item, payload.expected_updated_at)
         tree, folders = {}, set()
         for entry in payload.files:
             if entry.kind.value == "directory":
@@ -143,7 +171,8 @@ def files(request, ctx, skill_id):
         created = {row_id for row_id, path in set(SkillDraftFile.objects.filter(skill_id=item.id).values_list("id", "path")) - before}
         return ok(service.skill_dict(item, file_ids=created))
     service.touch(item, ctx.account.id)
-    return ok(service.skill_dict(item, file_ids=False))
+    # the whole tree is new: every row is shown with its id (flow zi)
+    return ok(service.skill_dict(item))
 
 
 @console

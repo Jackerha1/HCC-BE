@@ -12,23 +12,39 @@ from .models import Agent, AgentWorkspaceBinding
 NO_BINDING = ("no_active_binding", "this caller has no active Agent Workspace Binding")
 
 
-def active_bindings(agent: Agent):
-    return AgentWorkspaceBinding.objects.filter(tenant_id=agent.tenant_id, agent_id=agent.id, status="active")
-
-
-def collect_agent_resources_later(agent: Agent):
-    """Queue the retirement of the agent's bindings and home snapshots (job `collect_agent_resources`)."""
+def collect_agent_resources_later(agent: Agent, bindings: list | None = None, *, agent_id=None):
+    """Queue the job `collect_agent_resources`: the given backend bindings, or everything of a deleted agent (whose id is
+    passed as `agent_id`: a deleted instance has none)."""
+    from .models import AgentHomeSnapshot
     from .tasks import collect_agent_resources
 
-    if active_bindings(agent).exists() or _home_snapshots(agent).exists():
-        # queued a little later, as Dify's job runs after the deletion has answered (zd: its calls are background traffic)
-        collect_agent_resources.apply_async(args=(str(agent.tenant_id), str(agent.id)), countdown=3)
+    agent_id = agent_id or agent.id
+    left = (
+        AgentWorkspaceBinding.objects.filter(tenant_id=agent.tenant_id, agent_id=agent_id, status="active").exists()
+        or AgentHomeSnapshot.objects.filter(tenant_id=agent.tenant_id, agent_id=agent_id, status="active").exists()
+    )
+    if bindings is not None or left:
+        # queued a little later, as Dify's job runs after the request has answered (zd: its calls are background traffic)
+        collect_agent_resources.apply_async(args=(str(agent.tenant_id), str(agent_id), bindings), countdown=3)
 
 
-def _home_snapshots(agent: Agent):
-    from .models import AgentHomeSnapshot
+def retire_build_chat(agent: Agent, draft):
+    """An applied build draft goes away with its workspace and binding; the backend binding is destroyed later."""
+    from .models import AgentWorkspace
 
-    return AgentHomeSnapshot.objects.filter(tenant_id=agent.tenant_id, agent_id=agent.id, status="active")
+    binding = (
+        AgentWorkspaceBinding.objects.filter(id=draft.agent_workspace_binding_id).first() if draft.agent_workspace_binding_id else None
+    )
+    refs = None
+    if binding is not None:
+        workspace = AgentWorkspace.objects.filter(id=binding.workspace_id).first()
+        refs = [[binding.backend_binding_ref, workspace.backend_workspace_ref if workspace else None]]
+        binding.delete()
+        if workspace is not None:
+            workspace.delete()
+    draft.delete()
+    if refs:
+        collect_agent_resources_later(agent, refs)
 
 
 def snapshot_build_home(agent: Agent, draft, account_id):
@@ -68,7 +84,8 @@ def _caller_binding(agent: Agent, account_id, caller_type: str, caller_id: str):
 
     if caller_type == "build_draft":
         draft = service.build_draft(agent, account_id)
-        if draft is None or draft.agent_workspace_binding_id is None:
+        # the caller is this account's build draft, named by its id
+        if draft is None or draft.agent_workspace_binding_id is None or str(draft.id) != str(caller_id):
             return None
         return AgentWorkspaceBinding.objects.filter(id=draft.agent_workspace_binding_id, status="active").first()
     # conversations of the console preview only (closed in this edition): API and web app conversations are not callers

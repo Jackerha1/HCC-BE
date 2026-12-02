@@ -12,13 +12,17 @@ def _client(timeout: float = 600) -> httpx.AsyncClient:
     return httpx.AsyncClient(base_url=config.HCC_API_URL, timeout=timeout, headers={"X-Inner-Api-Key": config.INNER_API_KEY})
 
 
-async def post(path: str, payload: dict) -> tuple[int, dict]:
+async def request(method: str, path: str, payload: dict | None = None, params: dict | None = None) -> tuple[int, dict]:
     async with _client() as client:
-        resp = await client.post(path, json=payload)
+        resp = await client.request(method, path, json=payload, params=params)
         try:
             return resp.status_code, resp.json()
         except ValueError:
             return resp.status_code, {"message": resp.text}
+
+
+async def post(path: str, payload: dict) -> tuple[int, dict]:
+    return await request("POST", path, payload)
 
 
 async def llm_stream(payload: dict) -> AsyncIterator[dict]:

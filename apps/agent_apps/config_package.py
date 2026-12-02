@@ -288,7 +288,7 @@ def skill_download_url(target: Target, name: str) -> str:
 
 
 def remove_skill(target: Target, name: str) -> list[str]:
-    find_skill(target, name)
+    """Removing a skill the configuration does not have still answers with its name (as Dify, flow zi)."""
     target.soul["config_skills"] = [s for s in target.skills() if s["name"] != name]
     target.save()
     return [name]

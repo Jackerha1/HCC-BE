@@ -345,8 +345,9 @@ def _model_secrets(entry) -> set[str]:
 
 @console
 def model_list(request, ctx, provider):
-    entry = _entry(ctx, provider)
-    return ok({"data": P.models_of(_tid(ctx), entry)})
+    # a provider that is not installed has no models (Dify answers an empty list, flow zl)
+    entry = P.find(_tid(ctx), provider)
+    return ok({"data": P.models_of(_tid(ctx), entry) if entry else []})
 
 
 class ModelRef(BaseModel):

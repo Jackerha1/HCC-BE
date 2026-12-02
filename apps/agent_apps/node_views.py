@@ -258,3 +258,20 @@ def run_node_sandbox(request, ctx, app_id, workflow_run_id, node_id, action: str
 @console
 def trial_app(request, ctx, app_id, **kwargs):
     raise ApiError(404, "app_not_found", "App not found.")
+
+
+@console
+def app_trace_run(request, ctx, app_id, source_kind, source_id):
+    """The trace of an app's message (tracing is not collected in this edition); retry has nothing to resend."""
+    from apps.applications.models import Message
+
+    from . import tracing
+
+    app = App.objects.filter(id=app_id, tenant_id=ctx.tenant.id).first()
+    if app is None:
+        raise ApiError(404, "app_not_found", "App not found.")
+    if source_kind != "message" or not Message.objects.filter(id=source_id, app_id=app.id).exists():
+        raise ApiError(404, "tracing_source_not_found", "The tracing source does not exist in this application.")
+    if request.method == "POST":
+        tracing.retry(app, source_id)
+    return ok({**tracing.run_state(app, source_id), "source_kind": source_kind})

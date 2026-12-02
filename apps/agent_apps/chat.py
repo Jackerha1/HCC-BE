@@ -40,6 +40,37 @@ def backend(timeout: float = 600) -> httpx.Client:
     )
 
 
+# answers of the fake agent backend (AGENT_BACKEND_USE_FAKE), per AGENT_BACKEND_FAKE_SCENARIO (Dify 1.20.0, flow zm)
+FAKE_ANSWERS = {"success": "hello agent"}
+
+
+def run_events(client: httpx.Client, run_id: str):
+    """The run's events from the agent backend's stream, None for a keep-alive. A dropped or silent stream
+    (AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS) is opened again after the last event read, at most
+    AGENT_BACKEND_STREAM_MAX_RECONNECTS times."""
+    last_id, reconnects = None, 0
+    timeout = httpx.Timeout(settings.AGENT_BACKEND_TIMEOUT, read=settings.AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS)
+    while True:
+        headers: dict[str, str] = {"Last-Event-ID": last_id} if last_id else {}
+        try:
+            with client.stream("GET", f"/runs/{run_id}/events/sse", headers=headers, timeout=timeout) as stream:
+                for line in stream.iter_lines():
+                    if line.startswith(":"):
+                        yield None
+                    elif line.startswith("id:"):
+                        last_id = line[3:].strip()
+                    elif line.startswith("data:"):
+                        event = json.loads(line[5:])
+                        yield event
+                        if event.get("type") in ("run_succeeded", "run_failed", "run_cancelled"):
+                            return
+            return
+        except (httpx.ReadTimeout, httpx.RemoteProtocolError, httpx.ReadError):
+            reconnects += 1
+            if reconnects > settings.AGENT_BACKEND_STREAM_MAX_RECONNECTS:
+                raise
+
+
 def published_snapshot(agent: Agent) -> AgentConfigSnapshot:
     versions = service.versions(agent)
     if not versions:
@@ -496,6 +527,9 @@ class Turn:
 
     def events(self):
         binding = _binding(self.app, self.agent, self.conversation, self.snapshot)
+        if settings.AGENT_BACKEND_USE_FAKE:
+            yield from self._fake_events()
+            return
         files = user_files(self.app, self.payload.files or [])
         session = json.loads(binding.session_snapshot) if binding.session_snapshot else None
         body = {
@@ -536,56 +570,101 @@ class Turn:
             text_thought = None
             usage: dict = {}
             outcome = None
-            with client.stream("GET", f"/runs/{run_id}/events/sse") as stream:
-                for line in stream.iter_lines():
+            pending, flushed = "", time.monotonic()
+            debounce = settings.AGENT_APP_TEXT_DELTA_DEBOUNCE_SECONDS
+
+            def flush():
+                nonlocal pending, flushed
+                if pending:
+                    yield self.thought_event(text_thought)
+                    yield self.message_event("agent_message", pending)
+                pending, flushed = "", time.monotonic()
+
+            for event in run_events(client, run_id):
+                if event is None:  # a keep-alive of the stream
                     if gen.stopped(self.task_id) and outcome is None:
                         client.post(f"/runs/{run_id}/cancel", json={"reason": None, "message": None})
                         outcome = "stopping"
-                    if not line.startswith("data:"):
-                        continue
-                    event = json.loads(line[5:])
-                    kind, data = event.get("type"), event.get("data") or {}
-                    if kind == "pydantic_ai_event":
-                        part = data.get("part") or {}
-                        step = data.get("event_kind")
-                        if step == "part_start" and part.get("part_kind") == "tool-call":
-                            thought = self._new_thought(
-                                part.get("tool_name") or "",
-                                part.get("args")
-                                if isinstance(part.get("args"), str)
-                                else json.dumps(part.get("args") or {}, ensure_ascii=False),
-                            )
-                            tool_thoughts[part.get("tool_call_id")] = thought
-                            text_thought = None
-                            yield self.thought_event(thought)
-                        elif step == "function_tool_call" and part.get("tool_call_id") in tool_thoughts:
-                            yield self.thought_event(tool_thoughts[part["tool_call_id"]])
-                        elif step == "function_tool_result" and part.get("tool_call_id") in tool_thoughts:
-                            thought = tool_thoughts[part["tool_call_id"]]
-                            content = part.get("content")
-                            thought["observation"] = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
-                            yield self.thought_event(thought)
-                        elif event.get("agent_message_delta"):
-                            if text_thought is None:
-                                text_thought = self._new_thought()
-                            delta = event["agent_message_delta"]
-                            text_thought["text"] += delta
-                            self.answer += delta
-                            yield self.thought_event(text_thought)
-                            yield self.message_event("agent_message", delta)
-                    elif kind in ("run_succeeded", "run_failed", "run_cancelled"):
-                        usage = data.get("usage") or {}
-                        if data.get("session_snapshot") is not None:
-                            binding.session_snapshot = json.dumps(data["session_snapshot"], ensure_ascii=False)
-                            binding.save(update_fields=["session_snapshot"])
-                        outcome = kind
-                        if kind == "run_succeeded":
-                            self.answer = data.get("output") or self.answer
-                            yield self.message_event("message", self.answer)
-                        elif kind == "run_failed":
-                            self.message.error = data.get("error")
-                        break
+                    continue
+                if gen.stopped(self.task_id) and outcome is None:
+                    client.post(f"/runs/{run_id}/cancel", json={"reason": None, "message": None})
+                    outcome = "stopping"
+                kind, data = event.get("type"), event.get("data") or {}
+                if kind == "pydantic_ai_event" and event.get("agent_message_delta"):
+                    if text_thought is None:
+                        text_thought = self._new_thought()
+                    delta = event["agent_message_delta"]
+                    text_thought["text"] += delta
+                    self.answer += delta
+                    pending += delta
+                    # text deltas are sent together at most every AGENT_APP_TEXT_DELTA_DEBOUNCE_SECONDS, as Dify
+                    if time.monotonic() - flushed >= debounce:
+                        yield from flush()
+                    continue
+                yield from flush()
+                if kind == "pydantic_ai_event":
+                    part = data.get("part") or {}
+                    step = data.get("event_kind")
+                    if step == "part_start" and part.get("part_kind") == "tool-call":
+                        thought = self._new_thought(
+                            part.get("tool_name") or "",
+                            part.get("args")
+                            if isinstance(part.get("args"), str)
+                            else json.dumps(part.get("args") or {}, ensure_ascii=False),
+                        )
+                        tool_thoughts[part.get("tool_call_id")] = thought
+                        text_thought = None
+                        yield self.thought_event(thought)
+                    elif step == "function_tool_call" and part.get("tool_call_id") in tool_thoughts:
+                        yield self.thought_event(tool_thoughts[part["tool_call_id"]])
+                    elif step == "function_tool_result" and part.get("tool_call_id") in tool_thoughts:
+                        thought = tool_thoughts[part["tool_call_id"]]
+                        content = part.get("content")
+                        thought["observation"] = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+                        yield self.thought_event(thought)
+                elif kind in ("run_succeeded", "run_failed", "run_cancelled"):
+                    usage = data.get("usage") or {}
+                    if data.get("session_snapshot") is not None:
+                        binding.session_snapshot = json.dumps(data["session_snapshot"], ensure_ascii=False)
+                        binding.save(update_fields=["session_snapshot"])
+                    outcome = kind
+                    if kind == "run_succeeded":
+                        self.answer = data.get("output") or self.answer
+                        yield self.message_event("message", self.answer)
+                    elif kind == "run_failed":
+                        self.message.error = data.get("error")
+                    break
         self._save(usage, time.perf_counter() - started, outcome)
+        yield {
+            "event": "message_end",
+            **self.base(),
+            "id": str(self.message.id),
+            "files": self.files,
+            "metadata": {"reasoning": {}, "retriever_resources": [], "usage": usage},
+        }
+
+    def _fake_events(self):
+        """AGENT_BACKEND_USE_FAKE: the run is answered here instead of by the agent backend (the binding is still made),
+        as Dify's scenario `success` does: one answer, no thoughts, no tokens."""
+        started = time.perf_counter()
+        self.answer = FAKE_ANSWERS.get(settings.AGENT_BACKEND_FAKE_SCENARIO, FAKE_ANSWERS["success"])
+        yield self.message_event("message", self.answer)
+        latency = time.perf_counter() - started
+        usage = {
+            "prompt_tokens": 0,
+            "prompt_unit_price": "0.0",
+            "prompt_price_unit": "0.0",
+            "prompt_price": "0.0",
+            "completion_tokens": 0,
+            "completion_unit_price": "0.0",
+            "completion_price_unit": "0.0",
+            "completion_price": "0.0",
+            "total_tokens": 0,
+            "total_price": "0.0",
+            "currency": "USD",
+            "latency": latency,
+        }
+        self._save(usage, latency, "run_succeeded")
         yield {
             "event": "message_end",
             **self.base(),

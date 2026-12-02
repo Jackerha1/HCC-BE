@@ -100,6 +100,9 @@ AGENT_BACKEND_API_TOKEN=<AGENT_BACKEND_API_TOKEN> AGENT_BACKEND_INNER_API_KEY=<I
 - Khi chạy bộ đối chiếu, các địa chỉ này đi qua cổng phụ của recorder: API→agent `5020`, agent→API `5021`, agent→sandbox `5022`, sandbox→agent `5024`.
 - App `agent` trả lời ở Service API `/v1/chat-messages` chế độ streaming; chế độ blocking trả 400 như Dify. Câu lệnh của lượt chạy build (`build_chat.py`) và của trợ lý skill là của HCC-BE.
 - Node `agent_v2` của workflow lưu được cấu hình nhưng không chạy được, như bản Community của Dify 1.20.0: lượt chạy có node này báo lỗi `No class mapping found for node type: agent_v2`.
+- Sandbox (`agent_sandbox/server.py`) có cùng API job như sandbox cục bộ của Dify: chạy, danh sách, trạng thái, `log/tail`, `wait`, `input` (chỉ job pty), `terminate`, xóa (job đang chạy trả 409), `snapshot/save|restore` thư mục home, `healthz`. Trong sandbox, lệnh `dify-agent` (`agent_sandbox/dify_agent_cli.py`) gọi stub của agent backend: `file upload|download|public-url`, `config manifest`, `config prompt|note pull|push`, `config env push`, `config files|skills pull|push|delete`, `connect`. Ghi cấu hình chỉ được với bản nháp build; bản khác trả 403 `config_not_writable`.
+- Biến của agent, mặc định như Dify: `AGENT_APP_TEXT_DELTA_DEBOUNCE_SECONDS` (0.5: gộp chữ trả về trong khoảng này), `AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS` (30) và `AGENT_BACKEND_STREAM_MAX_RECONNECTS` (3: mở lại stream sự kiện sau sự kiện cuối đã đọc), `AGENT_BACKEND_BINDING_FILE_DOWNLOAD_TIMEOUT_SECONDS` (240), `AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS` (45). `AGENT_SANDBOX_METERING_ENABLED` (tắt) chỉ dùng cho sandbox E2B, HCC-BE không có.
+- Áp dụng build chat thì giữ thư mục home cho phiên bản và xóa bản nháp build cùng workspace và binding của nó. Xóa agent thì job `tasks.collect_agent_resources_task.collect_agent_resources` hủy binding và snapshot ở agent backend rồi xóa các dòng `agent_*` (như Dify).
 
 ### App cơ bản, Service API, web app
 

@@ -145,8 +145,10 @@ def agent_delete(request, ctx, agent_id):
     agent = service.get_agent(ctx, agent_id)
     from . import runtime
 
-    runtime.collect_agent_resources_later(agent)
+    agent_id = agent.id
     service.delete_agent(agent)
+    # queued once the deletion is done: its backend calls come after this request (Dify's job is background traffic)
+    runtime.collect_agent_resources_later(agent, agent_id=agent_id)
     return no_content()
 
 
@@ -334,6 +336,7 @@ def build_draft_apply(request, ctx, agent_id):
     if home is not None:
         shared.home_snapshot_id = home.id
         shared.save(update_fields=["home_snapshot_id"])
+    runtime.retire_build_chat(agent, draft)
     return ok({"result": "success", "draft": fields.draft_dict(shared)})
 
 

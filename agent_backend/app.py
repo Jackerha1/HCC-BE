@@ -76,13 +76,28 @@ async def run_events(request: Request) -> Response:
     run_id = request.path_params["run_id"]
     if await runs.get_state(run_id) is None:
         return JSONResponse({"detail": "run not found"}, status_code=404)
-    return StreamingResponse(runs.events(run_id), media_type="text/event-stream; charset=utf-8")
+    after = request.headers.get("last-event-id")
+    return StreamingResponse(runs.events(run_id, after), media_type="text/event-stream; charset=utf-8")
+
+
+async def run_event_page(request: Request) -> Response:
+    """The run's events as a page (`after` cursor, `limit` 1-500), for a caller that does not stream."""
+    if not _authorized(request):
+        return _denied()
+    run_id = request.path_params["run_id"]
+    if await runs.get_state(run_id) is None:
+        return JSONResponse({"detail": "run not found"}, status_code=404)
+    limit = min(max(int(request.query_params.get("limit") or 100), 1), 500)
+    return JSONResponse(await runs.event_page(run_id, request.query_params.get("after") or "0-0", limit))
 
 
 async def cancel_run(request: Request) -> Response:
     if not _authorized(request):
         return _denied()
-    result = await runs.cancel(request.path_params["run_id"])
+    try:
+        result = await runs.cancel(request.path_params["run_id"])
+    except runs.RunFinished as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
     if result is None:
         return JSONResponse({"detail": "run not found"}, status_code=404)
     return JSONResponse(result)
@@ -191,84 +206,234 @@ async def stub_upload(request: Request) -> Response:
     return JSONResponse({"upload_url": _absolute(found.get("upload_uri") or "")})
 
 
+def _version(claims: dict) -> dict:
+    """The run's configuration version, as the inner configuration routes take it."""
+    return {
+        "tenant_id": claims.get("tenant_id"),
+        "config_version_id": claims.get("agent_config_version_id"),
+        "config_version_kind": claims.get("agent_config_version_kind"),
+        "user_id": claims.get("user_id"),
+    }
+
+
+def _forward(status: int, found: dict) -> Response:
+    """The inner API's answer; an error is handed on under `detail`, as the sandbox command reads it."""
+    return JSONResponse({"detail": found} if status >= 400 else found, status_code=status)
+
+
+async def _config(request: Request, method: str, suffix: str, body_keys: tuple = ()) -> tuple[int, dict] | Response:
+    claims = _claims(request)
+    if claims is None:
+        return _denied()
+    path = f"/inner/api/agent-config/{claims.get('agent_id')}/{suffix}"
+    if method == "GET":
+        return await inner_client.request("GET", path, params=_version(claims))
+    body = await request.json()
+    return await inner_client.request(method, path, {**_version(claims), **{k: body.get(k) for k in body_keys}})
+
+
+STUB_ITEM_KEYS = ("description", "hash", "mime_type", "name", "size")
+
+
+async def stub_manifest(request: Request) -> Response:
+    """The run's configuration manifest, without the API's file ids."""
+    answer = await _config(request, "GET", "manifest")
+    if isinstance(answer, Response):
+        return answer
+    status, found = answer
+    if status == 200:
+        for section in ("files", "skills"):
+            items = (found.get(section) or {}).get("items") or []
+            found[section] = {"items": [{k: v for k, v in item.items() if k in STUB_ITEM_KEYS} for item in items]}
+    return _forward(status, found)
+
+
+async def stub_prompt(request: Request) -> Response:
+    answer = await _config(request, request.method, "prompt", ("prompt",))
+    return answer if isinstance(answer, Response) else _forward(*answer)
+
+
 async def stub_note(request: Request) -> Response:
+    answer = await _config(request, "PUT", "note", ("note",))
+    return answer if isinstance(answer, Response) else _forward(*answer)
+
+
+async def stub_env(request: Request) -> Response:
+    answer = await _config(request, "PATCH", "env", ("env_text",))
+    return answer if isinstance(answer, Response) else _forward(*answer)
+
+
+async def stub_push(request: Request) -> Response:
+    """Files and skills to add (a file reference) or remove (no reference, sent on without the key)."""
     claims = _claims(request)
     if claims is None:
         return _denied()
     body = await request.json()
-    status, found = await inner_client.post(
-        f"/inner/api/agent-config/{claims.get('agent_id')}/note",
-        {
-            "tenant_id": claims.get("tenant_id"),
-            "config_version_id": claims.get("agent_config_version_id"),
-            "config_version_kind": claims.get("agent_config_version_kind"),
-            "user_id": claims.get("user_id"),
-            "note": body.get("note") or "",
-        },
+
+    def entries(items):
+        return [{k: v for k, v in item.items() if not (k == "file_ref" and v is None)} for item in items or []]
+
+    status, found = await inner_client.request(
+        "POST",
+        f"/inner/api/agent-config/{claims.get('agent_id')}/push",
+        {**_version(claims), "files": entries(body.get("files")), "skills": entries(body.get("skills"))},
     )
-    return JSONResponse(found, status_code=status)
+    return _forward(status, found)
 
 
-async def binding_files(request: Request) -> Response:
-    """A look into a binding's workspace for the console: info, list, read, download (a signed URL of an upload)."""
-    import json as _json
+async def stub_skill_inspect(request: Request) -> Response:
+    answer = await _config(request, "GET", f"skills/{request.path_params['name']}/inspect")
+    return answer if isinstance(answer, Response) else _forward(*answer)
+
+
+async def stub_connect(request: Request) -> Response:
+    """One stub connection of a sandbox command (`dify-agent connect`)."""
+    import uuid
+
+    if _claims(request) is None:
+        return _denied()
+    return JSONResponse({"connection_id": str(uuid.uuid4()), "status": "connected"})
+
+
+def _binding_path(binding_id: str, workspace_id: str, path: str | None) -> str:
+    """A path of a binding: relative paths start in the workspace, `~` and `~/...` in the binding's home."""
     import shlex
+
+    path = path or "."
+    home = sandbox_client.home(binding_id)
+    if path == "~" or path.startswith("~/"):
+        return shlex.quote(home) + shlex.quote(path[1:]) if len(path) > 1 else shlex.quote(home)
+    return shlex.quote(path)
+
+
+def _path_error(what: str) -> Response:
+    return JSONResponse(
+        {"detail": {"code": "invalid_binding_path", "message": f"Binding file {what} path is unavailable"}}, status_code=400
+    )
+
+
+async def _binding_job(body: dict, script: str, **extra_env) -> dict:
+    binding_id, _, workspace_id = (body.get("backend_binding_ref") or ":").partition(":")
+    env = {"HOME": sandbox_client.home(binding_id), **extra_env}
+    return await sandbox_client.run(script, cwd=sandbox_client.workspace(workspace_id), env=env, mode="pty" if extra_env else "stdio")
+
+
+async def binding_files_list(request: Request) -> Response:
+    """Entries of a folder of a binding's workspace (the console's sandbox view)."""
+    if not _authorized(request):
+        return _denied()
+    body = await request.json()
+    binding_id, _, workspace_id = (body.get("backend_binding_ref") or ":").partition(":")
+    target = _binding_path(binding_id, workspace_id, body.get("path"))
+    result = await _binding_job(body, f"test -d {target} && find {target} -mindepth 1 -maxdepth 1 -printf '%f\\t%y\\t%s\\t%T@\\n'")
+    if result.get("exit_code") != 0:
+        return _path_error("list")
+    entries = []
+    for line in (result.get("output") or "").splitlines():
+        name, kind, size, mtime = (line.split("\t") + ["", "", "0", "0"])[:4]
+        entries.append(
+            {"name": name, "type": "directory" if kind == "d" else "file", "size": int(size or 0), "mtime": int(float(mtime or 0))}
+        )
+    return JSONResponse(
+        {"entries": sorted(entries, key=lambda e: e["name"]), "path": body.get("path") or ".", "truncated": bool(result.get("truncated"))}
+    )
+
+
+async def binding_files_read(request: Request) -> Response:
+    """The first `max_bytes` of a file of a binding's workspace."""
+    import base64 as _b64
 
     if not _authorized(request):
         return _denied()
     body = await request.json()
-    binding_id, _, workspace_id = (body.get("binding_ref") or ":").partition(":")
-    cwd, env = sandbox_client.workspace(workspace_id), {"HOME": sandbox_client.home(binding_id)}
-    action, path = body.get("action") or "info", body.get("path") or "."
-    if action == "info":
-        return JSONResponse({"workspace_cwd": cwd})
-    if action == "list":
-        script = f"find {shlex.quote(path)} -mindepth 1 -maxdepth 1 -printf '%f\\t%y\\t%s\\t%T@\\n'"
-        result = await sandbox_client.run(script, cwd=cwd, env=env)
-        entries = []
-        for line in (result.get("output") or "").splitlines():
-            name, kind, size, mtime = (line.split("\t") + ["", "", "0", "0"])[:4]
-            entries.append(
-                {"name": name, "type": "directory" if kind == "d" else "file", "size": int(size or 0), "mtime": float(mtime or 0)}
+    binding_id, _, workspace_id = (body.get("backend_binding_ref") or ":").partition(":")
+    target = _binding_path(binding_id, workspace_id, body.get("path"))
+    limit = int(body.get("max_bytes") or 262144)
+    result = await _binding_job(body, f"test -f {target} && stat -c %s {target} && head -c {limit} {target} | base64 -w0")
+    if result.get("exit_code") != 0:
+        return _path_error("read")
+    size_line, _, encoded = (result.get("output") or "").partition("\n")
+    data = _b64.b64decode(encoded.strip() or b"")
+    size = int(size_line.strip() or 0)
+    try:
+        text, binary = data.decode("utf-8"), False
+    except UnicodeDecodeError:
+        text, binary = None, True
+    return JSONResponse({"path": body.get("path"), "size": size, "truncated": size > limit, "binary": binary, "text": text})
+
+
+async def binding_files_download(request: Request) -> Response:
+    """A file of a binding's workspace handed to the console as a tool file (its browser-visible link)."""
+    import json as _json
+
+    if not _authorized(request):
+        return _denied()
+    body = await request.json()
+    context = body.get("execution_context") or {}
+    binding_id, _, workspace_id = (body.get("backend_binding_ref") or ":").partition(":")
+    claims = {
+        **{
+            k: context.get(k)
+            for k in (
+                "tenant_id",
+                "user_id",
+                "user_from",
+                "invoke_from",
+                "app_id",
+                "agent_id",
+                "agent_config_version_id",
+                "agent_config_version_kind",
+                "conversation_id",
             )
-        return JSONResponse({"path": path, "entries": sorted(entries, key=lambda e: e["name"]), "truncated": bool(result.get("truncated"))})
-    if action == "read":
-        result = await sandbox_client.run(f"head -c 1048576 -- {shlex.quote(path)}", cwd=cwd, env=env)
-        text = result.get("output") or ""
-        return JSONResponse(
-            {"path": path, "size": len(text.encode()), "truncated": bool(result.get("truncated")), "binary": "\x00" in text, "text": text}
-        )
-    claims = {"binding_id": binding_id, "workspace_id": workspace_id, **(body.get("claims") or {})}
-    result = await sandbox_client.run(
-        f"dify-agent file upload {shlex.quote(path)}",
-        cwd=cwd,
-        env={**env, "DIFY_AGENT_STUB_API_BASE_URL": config.STUB_URL_FOR_SANDBOX, "DIFY_AGENT_STUB_AUTH_JWE": tools.stub_token(claims)},
-        mode="pty",
+        },
+        "binding_id": binding_id,
+        "workspace_id": workspace_id,
+    }
+    target = _binding_path(binding_id, workspace_id, body.get("path"))
+    result = await _binding_job(
+        body,
+        f"test -f {target} && dify-agent file upload {target}",
+        DIFY_AGENT_STUB_API_BASE_URL=config.STUB_URL_FOR_SANDBOX,
+        DIFY_AGENT_STUB_AUTH_JWE=tools.stub_token(claims),
     )
     try:
-        return JSONResponse({"url": _json.loads(result.get("output") or "{}").get("public_download_url")})
-    except ValueError:
-        return JSONResponse({"detail": result.get("output")}, status_code=502)
-
-
-async def health(request: Request) -> Response:
-    return JSONResponse({"status": "ok"})
+        url = (
+            _json.loads((result.get("output") or "").strip().splitlines()[-1]).get("public_download_url")
+            if result.get("exit_code") == 0
+            else None
+        )
+    except (ValueError, IndexError):
+        url = None
+    if not url:
+        return JSONResponse(
+            {"detail": {"code": "binding_file_download_failed", "message": "Binding file could not be converted to a ToolFile"}},
+            status_code=502,
+        )
+    return JSONResponse({"url": url})
 
 
 app = Starlette(
     routes=[
-        Route("/health", health),
         Route("/execution-bindings", bind, methods=["POST"]),
         Route("/execution-bindings/destroy", unbind, methods=["POST"]),
-        Route("/execution-bindings/files", binding_files, methods=["POST"]),
+        Route("/execution-bindings/files/list", binding_files_list, methods=["POST"]),
+        Route("/execution-bindings/files/read", binding_files_read, methods=["POST"]),
+        Route("/execution-bindings/files/download", binding_files_download, methods=["POST"]),
         Route("/runs", start_run, methods=["POST"]),
         Route("/runs/{run_id}", get_run, methods=["GET"]),
+        Route("/runs/{run_id}/events", run_event_page, methods=["GET"]),
         Route("/runs/{run_id}/events/sse", run_events, methods=["GET"]),
         Route("/runs/{run_id}/cancel", cancel_run, methods=["POST"]),
         Route("/home-snapshots/from-binding", snapshot_home, methods=["POST"]),
         Route("/home-snapshots/delete", delete_snapshot, methods=["POST"]),
         Route("/agent-stub/files/download-request", stub_download, methods=["POST"]),
         Route("/agent-stub/files/upload-request", stub_upload, methods=["POST"]),
-        Route("/agent-stub/config/note", stub_note, methods=["POST"]),
+        Route("/agent-stub/config/manifest", stub_manifest, methods=["GET"]),
+        Route("/agent-stub/config/prompt", stub_prompt, methods=["GET", "PUT"]),
+        Route("/agent-stub/config/note", stub_note, methods=["PUT"]),
+        Route("/agent-stub/config/env", stub_env, methods=["PATCH"]),
+        Route("/agent-stub/config/push", stub_push, methods=["POST"]),
+        Route("/agent-stub/config/skills/{name}/inspect", stub_skill_inspect, methods=["GET"]),
+        Route("/agent-stub/connections", stub_connect, methods=["POST"]),
     ]
 )
