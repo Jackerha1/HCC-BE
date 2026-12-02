@@ -4,6 +4,9 @@ from django.urls import path, re_path
 
 from apps.accounts import tokens as pat
 from apps.accounts import views as accounts
+from apps.agent_apps import inner as agent_inner
+from apps.agent_apps import node_views as agent_nodes
+from apps.agent_apps import views as agent_views
 from apps.agents import logs as agent_logs
 from apps.agents import strategies as agent_strategies
 from apps.annotations import views as annotations
@@ -29,6 +32,7 @@ from apps.rag_pipeline import views as rp
 from apps.rag_pipeline.views import as_pipeline as P
 from apps.service_api import views as svc
 from apps.service_api.auth import app_api
+from apps.skills import views as skill_views
 from apps.system import views as system
 from apps.tools import views as tools
 from apps.triggers import views as triggers
@@ -288,6 +292,128 @@ console += [
     ("datasets/external-knowledge-api", m(GET=kext.api_list, POST=kext.api_create)),
     (f"{EKA}/<uuid:external_knowledge_api_id>", m(GET=kext.api_get, PATCH=kext.api_update, DELETE=kext.api_delete)),
     (f"{EKA}/<uuid:external_knowledge_api_id>/use-check", m(GET=kext.api_use_check)),
+]
+
+AG = "agent/<uuid:agent_id>"
+av = agent_views
+console += [
+    # agent apps
+    ("agent", m(GET=av.agent_list, POST=av.agent_create)),
+    ("agent/invite-options", m(GET=av.invite_options)),
+    (AG, m(GET=av.agent_get, PUT=av.agent_update, DELETE=av.agent_delete)),
+    (f"{AG}/copy", m(POST=av.agent_copy)),
+    (f"{AG}/composer", m(GET=av.composer_get, PUT=av.composer_save)),
+    (f"{AG}/composer/validate", m(POST=av.composer_validate)),
+    (f"{AG}/composer/candidates", m(GET=av.composer_candidates)),
+    (f"{AG}/publish", m(POST=av.publish)),
+    (f"{AG}/versions", m(GET=av.version_list)),
+    (f"{AG}/versions/<str:version_id>", m(GET=av.version_get)),
+    (f"{AG}/versions/<str:version_id>/restore", m(POST=av.version_restore)),
+    (f"{AG}/build-draft", m(GET=av.build_draft_get, PUT=av.build_draft_save, DELETE=av.build_draft_delete)),
+    (f"{AG}/build-draft/checkout", m(POST=av.build_draft_checkout)),
+    (f"{AG}/build-draft/apply", m(POST=av.build_draft_apply)),
+    (f"{AG}/build-chat/finalize", m(POST=av.build_chat_finalize)),
+    (f"{AG}/config/manifest", m(GET=av.config_manifest)),
+    (f"{AG}/config/files", m(GET=av.config_files, POST=av.config_files)),
+    (f"{AG}/config/files/batch", m(POST=av.config_files_batch)),
+    (f"{AG}/config/files/<str:name>", m(DELETE=av.config_file_delete)),
+    (f"{AG}/config/files/<str:name>/preview", m(GET=av.config_file_preview)),
+    (f"{AG}/config/files/<str:name>/download", m(GET=av.config_file_download)),
+    (f"{AG}/config/skills", m(GET=av.config_skills)),
+    (f"{AG}/config/skills/upload", m(POST=av.config_skill_upload)),
+    (f"{AG}/config/skills/<str:name>", m(DELETE=av.config_skill_delete)),
+    (f"{AG}/config/skills/<str:name>/inspect", m(GET=av.config_skill_inspect)),
+    (f"{AG}/config/skills/<str:name>/download", m(GET=av.config_skill_download)),
+    (f"{AG}/config/skills/<str:name>/files/preview", m(GET=av.config_skill_file_preview)),
+    (f"{AG}/config/skills/<str:name>/files/download", m(GET=av.config_skill_file_download)),
+    (f"{AG}/config/skills/<str:name>/files/content", m(GET=av.config_skill_file_content)),
+    (f"{AG}/features", m(POST=av.features)),
+    (f"{AG}/debug-conversation/refresh", m(POST=av.debug_conversation_refresh)),
+    (f"{AG}/chat-messages", m(GET=av.chat_messages, POST=av.preview_chat)),
+    (f"{AG}/chat-messages/<str:task_id>/stop", m(POST=av.chat_stop)),
+    (f"{AG}/chat-messages/<uuid:message_id>/suggested-questions", m(GET=av.suggested_questions)),
+    (f"{AG}/messages/<uuid:message_id>", m(GET=av.message_get)),
+    (f"{AG}/feedbacks", m(POST=av.feedbacks_view)),
+    (f"{AG}/log-sources", m(GET=av.log_sources)),
+    (f"{AG}/logs", m(GET=av.log_conversations)),
+    (f"{AG}/logs/<str:conversation_id>/messages", m(GET=av.log_messages)),
+    (f"{AG}/statistics/summary", m(GET=av.statistics_summary)),
+    (f"{AG}/referencing-workflows", m(GET=av.referencing_workflows)),
+    (f"{AG}/api-access", m(GET=av.api_access_get)),
+    (f"{AG}/api-enable", m(POST=av.api_enable)),
+    (f"{AG}/api-keys", m(GET=av.api_keys, POST=av.api_keys)),
+    (f"{AG}/api-keys/<uuid:api_key_id>", m(DELETE=av.api_key_delete)),
+    (f"{AG}/text-to-audio", m(POST=av.text_to_audio)),
+    (f"{AG}/text-to-audio/voices", m(GET=av.text_to_audio_voices)),
+    (f"{AG}/audio-to-text", m(POST=av.audio_to_text)),
+    (f"{AG}/trace", m(GET=av.trace, POST=av.trace)),
+    (f"{AG}/trace-capabilities", m(GET=av.trace_capabilities)),
+    (f"{AG}/trace-config", m(GET=av.trace_config, POST=av.trace_config, PATCH=av.trace_config, DELETE=av.trace_config)),
+    (f"{AG}/trace-runs/<str:message_id>", m(GET=av.trace_run)),
+    (f"{AG}/trace-runs/<str:message_id>/retry", m(POST=av.trace_run)),
+    (f"{AG}/sandbox", m(GET=av.sandbox)),
+    (f"{AG}/sandbox/files", m(GET=lambda r, **k: av.sandbox(r, action="list", **k))),
+    (f"{AG}/sandbox/files/read", m(GET=lambda r, **k: av.sandbox(r, action="read", **k))),
+    (f"{AG}/sandbox/files/download", m(POST=lambda r, **k: av.sandbox(r, action="download", **k))),
+    ("apps/<uuid:app_id>/trace-capabilities", m(GET=av.app_trace_capabilities)),
+]
+SK = "workspaces/current/skills"
+SKI = f"{SK}/<str:skill_id>"
+sv = skill_views
+console += [
+    # workspace skills
+    (SK, m(GET=sv.skills, POST=sv.skills)),
+    (f"{SK}/tags", m(GET=sv.skill_tags)),
+    (f"{SK}/import", m(POST=sv.import_skill)),
+    (f"{SK}/files/upload", m(POST=sv.files_upload)),
+    (SKI, m(GET=sv.skill, PATCH=sv.skill, DELETE=sv.skill)),
+    (f"{SKI}/files", m(PUT=sv.files, PATCH=sv.files)),
+    (f"{SKI}/files/check", m(POST=sv.files_check)),
+    (f"{SKI}/files/content", m(GET=sv.file_content)),
+    (f"{SKI}/files/preview", m(GET=sv.file_preview)),
+    (f"{SKI}/publish", m(POST=sv.publish)),
+    (f"{SKI}/versions", m(GET=sv.versions)),
+    (f"{SKI}/versions/<str:version_id>", m(GET=sv.version, PATCH=sv.version, DELETE=sv.version)),
+    (f"{SKI}/restore", m(POST=sv.restore)),
+    (f"{SKI}/export", m(GET=sv.export)),
+    (f"{SKI}/duplicate", m(POST=sv.duplicate)),
+    (f"{SKI}/references", m(GET=sv.references)),
+    (f"{SKI}/assist/messages", m(POST=sv.assist)),
+    ("workspaces/current/agents/<uuid:agent_id>/skills", m(GET=sv.agent_skills, PUT=sv.agent_skills)),
+]
+an_ = agent_nodes
+NODE_AGENT = "apps/<uuid:app_id>/workflows/draft/nodes/<str:node_id>/agent-composer"
+APP_CFG = "apps/<uuid:app_id>/agent/config"
+RUN_NODE = "apps/<uuid:app_id>/workflow-runs/<uuid:workflow_run_id>/agent-nodes/<str:node_id>/sandbox/files"
+TRIAL = "trial-apps/<uuid:app_id>"
+console += [
+    # workflow agent nodes
+    (NODE_AGENT, m(GET=an_.composer, PUT=an_.composer)),
+    (f"{NODE_AGENT}/candidates", m(GET=an_.composer_candidates)),
+    (f"{NODE_AGENT}/validate", m(POST=an_.composer_validate)),
+    (f"{NODE_AGENT}/impact", m(POST=an_.composer_impact)),
+    (f"{NODE_AGENT}/save-to-roster", m(POST=an_.composer_save_to_roster)),
+    (f"{NODE_AGENT}/copy-from-roster", m(POST=an_.composer_copy_from_roster)),
+    (f"{APP_CFG}/manifest", m(GET=an_.config_manifest)),
+    (f"{APP_CFG}/files", m(GET=an_.config_files, POST=an_.config_files)),
+    (f"{APP_CFG}/files/batch", m(POST=an_.config_files_batch)),
+    (f"{APP_CFG}/files/<str:name>", m(DELETE=an_.config_file_delete)),
+    (f"{APP_CFG}/files/<str:name>/preview", m(GET=an_.config_file_preview)),
+    (f"{APP_CFG}/files/<str:name>/download", m(GET=an_.config_file_download)),
+    (f"{APP_CFG}/skills", m(GET=an_.config_skills)),
+    (f"{APP_CFG}/skills/upload", m(POST=an_.config_skill_upload)),
+    (f"{APP_CFG}/skills/<str:name>", m(DELETE=an_.config_skill_delete)),
+    (f"{APP_CFG}/skills/<str:name>/inspect", m(GET=an_.config_skill_inspect)),
+    (f"{APP_CFG}/skills/<str:name>/download", m(GET=an_.config_skill_download)),
+    (f"{APP_CFG}/skills/<str:name>/files/preview", m(GET=an_.config_skill_file_preview)),
+    (f"{APP_CFG}/skills/<str:name>/files/download", m(GET=an_.config_skill_file_download)),
+    (f"{APP_CFG}/skills/<str:name>/files/content", m(GET=an_.config_skill_file_content)),
+    (RUN_NODE, m(GET=an_.run_node_sandbox)),
+    (f"{RUN_NODE}/read", m(GET=lambda r, **k: an_.run_node_sandbox(r, action="read", **k))),
+    (f"{RUN_NODE}/download", m(POST=lambda r, **k: an_.run_node_sandbox(r, action="download", **k))),
+    (TRIAL, m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent-composer", m(GET=an_.trial_app)),
+    (f"{TRIAL}/agent/config/files", m(GET=an_.trial_app)),
 ]
 
 APP = "apps/<uuid:app_id>"
@@ -731,6 +857,14 @@ service += [
 INNER += [
     ("invoke/datasource", ds_inner.invoke_datasource),
     ("datasource-credentials/default", ds_inner.datasource_default_credentials),
+    # the agent backend's calls back (INNER_API_KEY)
+    ("agent/llm/invoke", agent_inner.llm_invoke),
+    ("agent/tools/invoke", agent_inner.tools_invoke),
+    ("knowledge/retrieve", agent_inner.knowledge_retrieve),
+    ("agent/files/upload-request", agent_inner.files_upload_request),
+    ("agent/files/download-request", agent_inner.files_download_request),
+    ("agent-config/<uuid:agent_id>/download-request", agent_inner.config_download_request),
+    ("agent-config/<uuid:agent_id>/note", agent_inner.config_note),
 ]
 
 urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [path(r, v) for r, v in service] + [

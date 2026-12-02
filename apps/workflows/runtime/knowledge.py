@@ -71,50 +71,43 @@ class KnowledgeRetrievalNode(Node[KnowledgeRetrievalNodeData]):
                              outputs={"result": ArrayObjectSegment(value=result)}, metadata=metadata, llm_usage=LLMUsage.empty_usage())
 
     def _retrieve(self, query: str) -> list[dict]:
-        from apps.datasets.models import Dataset, Document, DocumentSegment
-        from apps.retrieval import search
-
-        datasets = list(Dataset.objects.filter(id__in=self.node_data.dataset_ids, tenant_id=self._services.tenant_id))
         config = self.node_data.multiple_retrieval_config or {}
-        top_k = int(config.get("top_k") or 4)
-        threshold = config.get("score_threshold")
-        found: list[tuple[Any, dict]] = []
-        for dataset in datasets:
-            model = dict(dataset.retrieval_model or {})
-            model.update({"top_k": top_k, "score_threshold_enabled": threshold is not None, "score_threshold": threshold})
-            if not config.get("reranking_enable"):
-                model.update({"reranking_enable": False})
-            # a hierarchical dataset finds child chunks: each counts for its parent segment
-            for entry in search.by_segment(dataset, search.retrieve(dataset, query, model)):
-                found.append((dataset, entry))
-        found.sort(key=lambda pair: pair[1]["score"], reverse=True)
-        out: list[dict] = []
-        for dataset, entry in found[:top_k]:
-            segment, score = entry["segment"], entry["score"]
-            document = Document.objects.filter(id=segment.document_id).first()
-            DocumentSegment.objects.filter(id=segment.id).update(hit_count=F("hit_count") + 1)
-            out.append({
-                "metadata": {
-                    "_source": "knowledge",
-                    "dataset_id": str(dataset.id),
-                    "dataset_name": dataset.name,
-                    "document_id": str(segment.document_id),
-                    "document_name": document.name if document else "",
-                    "data_source_type": document.data_source_type if document else None,
-                    "segment_id": str(segment.id),
-                    "retriever_from": "workflow",
-                    "score": score,
-                    "child_chunks": entry["children"],
-                    "segment_hit_count": segment.hit_count,
-                    "segment_word_count": segment.word_count,
-                    "segment_position": segment.position,
-                    "segment_index_node_hash": segment.index_node_hash,
-                    "doc_metadata": document.doc_metadata if document else None,
-                    "position": len(out) + 1,
-                },
-                "title": document.name if document else "",
-                "files": None,
-                "content": segment.content,
-                "summary": None,
-            })
-        return out
+        return retrieve_results(self._services.tenant_id, self.node_data.dataset_ids, query, top_k=int(config.get("top_k") or 4),
+                                threshold=config.get("score_threshold"), reranking_enable=bool(config.get("reranking_enable")))
+
+def retrieve_results(tenant_id, dataset_ids, query: str, *, top_k: int, threshold, reranking_enable: bool,
+                     retriever_from: str = "workflow") -> list[dict]:
+    """Segments of the datasets that match the query, best first, in the shape a knowledge retrieval answers
+    (also the agent backend's knowledge search, `/inner/api/knowledge/retrieve`)."""
+    from apps.datasets.models import Dataset, Document, DocumentSegment
+    from apps.retrieval import search
+
+    datasets = list(Dataset.objects.filter(id__in=list(dataset_ids), tenant_id=tenant_id))
+    found: list[tuple[Any, dict]] = []
+    for dataset in datasets:
+        model = dict(dataset.retrieval_model or {})
+        model.update({"top_k": top_k, "score_threshold_enabled": threshold is not None, "score_threshold": threshold})
+        if not reranking_enable:
+            model.update({"reranking_enable": False})
+        # a hierarchical dataset finds child chunks: each counts for its parent segment
+        for entry in search.by_segment(dataset, search.retrieve(dataset, query, model)):
+            found.append((dataset, entry))
+    found.sort(key=lambda pair: pair[1]["score"], reverse=True)
+    out: list[dict] = []
+    for dataset, entry in found[:top_k]:
+        segment, score = entry["segment"], entry["score"]
+        document = Document.objects.filter(id=segment.document_id).first()
+        DocumentSegment.objects.filter(id=segment.id).update(hit_count=F("hit_count") + 1)
+        out.append({
+            "metadata": {
+                "_source": "knowledge", "dataset_id": str(dataset.id), "dataset_name": dataset.name,
+                "document_id": str(segment.document_id), "document_name": document.name if document else "",
+                "data_source_type": document.data_source_type if document else None, "segment_id": str(segment.id),
+                "retriever_from": retriever_from, "score": score, "child_chunks": entry["children"],
+                "segment_hit_count": segment.hit_count, "segment_word_count": segment.word_count,
+                "segment_position": segment.position, "segment_index_node_hash": segment.index_node_hash,
+                "doc_metadata": document.doc_metadata if document else None, "position": len(out) + 1,
+            },
+            "title": document.name if document else "", "files": None, "content": segment.content, "summary": None,
+        })
+    return out

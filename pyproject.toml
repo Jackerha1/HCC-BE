@@ -32,6 +32,10 @@ dependencies = [
     "pandas>=3.1.1",
     "graphon",
     "croniter>=7.0.0",
+    # The agent backend keeps a run's history in pydantic-ai's message format and sends it back as the binding's
+    # session; 2.52-2.54 are the releases whose message fields are the ones Dify 1.20.0 records (zd-agent-runtime).
+    "pydantic-ai-slim==2.54.0",
+    "starlette>=0.47",  # the agent backend's HTTP app
 ]
 
 [dependency-groups]

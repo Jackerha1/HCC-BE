@@ -29,7 +29,7 @@ from core.timefmt import epoch, iso_seconds, utcnow_seconds
 
 from .auth import AppContext, app_api, end_user, require_user
 
-CHAT_APPS = ("chat", "agent-chat", "advanced-chat")
+CHAT_APPS = ("chat", "agent-chat", "advanced-chat", "agent")
 
 
 def _not_chat():
@@ -187,6 +187,10 @@ def chat_messages(request, ctx: AppContext):
     user = end_user(app, payload.user)
     if app.mode == "advanced-chat":
         return _chatflow(request, app, user, payload)
+    if app.mode == "agent":
+        from apps.agent_apps import chat as agent_chat
+
+        return agent_chat.service_chat(app, user, payload)
     if app.mode == "agent-chat" and payload.response_mode != "streaming":
         raise ApiError(400, "invalid_param", "Agent Chat App does not support blocking mode")
     run = gen.Run(gen.Spec(app=app, config=run_config(app), caller=gen.Caller("service-api", end_user=user), query=payload.query,
@@ -254,7 +258,7 @@ def completion_messages(request, ctx: AppContext):
 @app_api
 def message_stop(request, ctx: AppContext, task_id):
     require_user((json_body(request) or {}).get("user"))
-    gen.request_stop(task_id)
+    gen.request_stop(task_id)  # an agent run's stream sees the flag and cancels its run at the agent backend (flow zd)
     return success()
 
 

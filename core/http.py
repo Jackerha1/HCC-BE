@@ -92,6 +92,7 @@ def console(handler):
         return handler(request, ctx, **kwargs)
 
     wrapped.__name__ = getattr(handler, "__name__", "console_view")
+    wrapped.__wrapped__ = handler  # type: ignore[attr-defined]  # callable with a caller already resolved
     return wrapped
 
 

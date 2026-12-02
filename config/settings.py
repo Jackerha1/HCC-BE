@@ -404,6 +404,11 @@ OPENAPI_KNOWN_CLIENT_IDS = [o for o in (env_str("OPENAPI_KNOWN_CLIENT_IDS", "dif
 INNER_API = env_bool("INNER_API", False)
 INNER_API_KEY = env_str("INNER_API_KEY", None)
 
+# --------------------------------------------------------------------------- agent backend (agent apps, agent nodes)
+AGENT_BACKEND_BASE_URL = env_str("AGENT_BACKEND_BASE_URL", "")
+AGENT_BACKEND_API_TOKEN = env_str("AGENT_BACKEND_API_TOKEN", "")
+AGENT_BACKEND_TIMEOUT = env_float("AGENT_BACKEND_TIMEOUT", 600.0)
+
 # --------------------------------------------------------------------------- plugins (plugin daemon)
 PLUGIN_DAEMON_URL = env_str("PLUGIN_DAEMON_URL", "http://localhost:5002/")
 PLUGIN_DAEMON_KEY = env_str("PLUGIN_DAEMON_KEY", "plugin-api-key")
@@ -759,6 +764,8 @@ INSTALLED_APPS = [
     "apps.human_input",
     "apps.datasources",
     "apps.rag_pipeline",
+    "apps.agent_apps",
+    "apps.skills",
     "apps.agents",
 ]
 MIDDLEWARE = [

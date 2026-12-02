@@ -147,8 +147,13 @@ def build_pool(spec: RunSpec, factory_probe: NodeFactory, graph: dict, config: d
 
 
 def run_node(spec: RunSpec, node_id: str, user_inputs: dict) -> WorkflowNodeExecution:
+    from .runtime.factory import unrunnable_node_type
+
     graph = json.loads(spec.workflow.graph)
     config = node_config(graph, node_id)
+    missing = unrunnable_node_type({"nodes": [config]})
+    if missing is not None:
+        raise ApiError(400, "invalid_param", f"No class mapping found for node type: {missing}")
     run_id = str(uuid.uuid4())
     init_params = InitParams(workflow_id=str(spec.workflow.id), graph_config=graph, run_context={}, call_depth=0)
     services = RunServices(tenant_id=spec.tenant_id, app_id=str(spec.app.id), user_id=spec.user_ref, invoke_from="debugger")

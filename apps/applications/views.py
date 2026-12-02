@@ -150,9 +150,12 @@ def app_get(request, ctx, app_id):
 
 def delete_app(app: App):
     """Remove the app with everything kept for it (the work of Dify's remove_app_and_related_data_task, done at once)."""
+    from apps.agent_apps.node_composer import delete_app_agents
+
     from .tasks import remove_app_and_related_data_task
 
     with transaction.atomic():
+        delete_app_agents(app.id)
         remove_app_and_related_data_task(str(app.tenant_id), str(app.id))
         app.delete()
 

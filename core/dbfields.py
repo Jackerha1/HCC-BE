@@ -179,3 +179,25 @@ class BooleanIs(models.Lookup):
 def unique_index_on(name: str, fields: list[str], opclasses: list[str]) -> models.UniqueConstraint:
     """A multi-column `CREATE UNIQUE INDEX` (see unique_index)."""
     return models.UniqueConstraint(fields=fields, name=name, opclasses=opclasses)
+
+
+@models.Field.register_lookup
+class NotEqual(models.Lookup):
+    """`<column> <> <value>`, the form Dify's check constraints use (~Q(x=v) gives NOT (x = v))."""
+
+    lookup_name = "ne"
+
+    def as_sql(self, compiler, connection):
+        lhs, lhs_params = self.process_lhs(compiler, connection)
+        rhs, rhs_params = self.process_rhs(compiler, connection)
+        return f"{lhs} <> {rhs}", [*lhs_params, *rhs_params]
+
+
+class SmallIntLiteral(Func):
+    """DEFAULT '<n>'::smallint, written as Dify writes it (Django writes 1)."""
+
+    output_field = models.SmallIntegerField()
+
+    def __init__(self, value: int, **extra):
+        super().__init__(**extra)
+        self.template = f"'{int(value)}'::smallint"

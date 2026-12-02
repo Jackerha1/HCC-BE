@@ -1,7 +1,7 @@
 # Development services for HCC-BE. Django itself runs on the host (uv run ...).
 #
 #   docker compose -f docker/compose.dev.yaml up -d                  postgres, redis, minio
-#   docker compose -f docker/compose.dev.yaml --profile full up -d   + weaviate, sandbox, plugin daemon, ssrf proxy
+#   docker compose -f docker/compose.dev.yaml --profile full up -d   + weaviate, sandbox, plugin daemon, ssrf proxy, agent sandbox
 #
 # Ports are fixed per service (see .env.example). On the 16 GB development machine this stack and
 # Dify's docker stack run one at a time, never together.
@@ -121,9 +121,25 @@ services:
     image: ubuntu/squid:latest
     ports: ["127.0.0.1:3138:3128"]
 
+  # Shell jobs of agent runs (agent_sandbox/). The agent backend runs on the host (uv run uvicorn
+  # agent_backend.app:app --port 5050); jobs reach its stub and the files of HCC-BE through host.docker.internal.
+  agent_sandbox:
+    profiles: [full]
+    build: ../agent_sandbox
+    image: hcc-agent-sandbox:dev
+    environment:
+      SANDBOX_AUTH_TOKEN: ${AGENT_SANDBOX_AUTH_TOKEN:-hcc-dev-agent-sandbox}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    mem_limit: 512m
+    pids_limit: 256
+    volumes: [agent_sandbox:/home/dify, agent_workspace:/workspace]
+    ports: ["127.0.0.1:5004:5004"]
+
 volumes:
   postgres:
   redis:
   minio:
   weaviate:
   plugin_daemon:
+  agent_sandbox:
+  agent_workspace:

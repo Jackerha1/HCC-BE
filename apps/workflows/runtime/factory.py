@@ -138,7 +138,7 @@ class NodeFactory:
         if node_cls is None and classes:
             node_cls = classes.get("1") or next(iter(classes.values()))
         if node_cls is None:
-            raise ValueError(f"Unsupported node type: {node_type}")
+            raise ValueError(f"No class mapping found for node type: {node_type}")
         return node_cls
 
     def validate_node(self, node_config) -> NodeExecutionType:
@@ -237,3 +237,18 @@ class NodeFactory:
         ):
             return cast(Any, node_cls)(data=node_cls.validate_node_data(node_config["data"]), **base)
         return cast(Any, node_cls)(data=node_cls.validate_node_data(node_config["data"]), **base)
+
+
+def unrunnable_node_type(graph: Mapping[str, Any]) -> str | None:
+    """The first node type of a graph that no node class runs (a workflow `agent_v2` node in this edition)."""
+    for node in graph.get("nodes") or []:
+        data = node.get("data") or {}
+        node_type = data.get("type")
+        if not node_type or node_type in triggers.NODE_CLASSES or node_type in ("agent", "datasource", "knowledge-index"):
+            continue
+        special = (BuiltinNodeTypes.KNOWLEDGE_RETRIEVAL, BuiltinNodeTypes.LEGACY_VARIABLE_AGGREGATOR, BuiltinNodeTypes.VARIABLE_ASSIGNER)
+        if node_type in special or node.get("type") == "custom-note":
+            continue
+        if not Node.get_node_type_classes_mapping().get(node_type):
+            return node_type
+    return None

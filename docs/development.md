@@ -23,6 +23,10 @@ HCC-BE là bản viết lại backend của Dify 1.20.0 bằng Django 6.1.3. Đ�
 | `apps/apps_runtime/` | App cơ bản `chat`, `completion`, `agent-chat` (Phase 6): kiểm tra input theo form (`inputs.py`), một lượt trả lời từ prompt tới SSE, dừng, usage (`generate.py`), đặt tên hội thoại và gợi ý câu hỏi tiếp (`naming.py`), 8 route sinh prompt và sinh workflow (`generators.py`). Prompt cho model là prompt riêng của HCC-BE |
 | `apps/rag_pipeline/` (Phase 8) | Kho tri thức dạng pipeline: bảng `pipelines` và mẫu (`models.py`), tạo kho, nhập/xuất DSL 0.1.0, xuất bản (`service.py`), chạy nháp và chạy bản đã xuất bản, job `priority_rag_pipeline_run_task`/`rag_pipeline_run_task` (`runs.py`, `tasks.py`), chạy node datasource (`datasource_runtime.py`), node `knowledge-index` và ghi đoạn (`indexing.py`), mẫu riêng của HCC-BE (`templates.py`), chuyển kho cũ sang pipeline (`transform.py`, cài plugin còn thiếu từ gói kèm trong `plugins/`), Service API (`service_api.py`) |
 | `apps/datasources/` (Phase 8) | Credential và OAuth của plugin datasource (`plugin.py`, `views.py`), crawl web qua Firecrawl (`crawl.py`), Notion (`notion.py`), job đồng bộ lại tài liệu web và Notion (`tasks.py`), inner API `invoke/datasource` (`inner.py`) |
+| `apps/agent_apps/` (Phase 8) | Agent của roster và agent riêng của node workflow: bảng agent, cấu hình (soul) theo snapshot, bản nháp chung và bản nháp build của từng tài khoản, phiên bản (`models.py`, `service.py`), schema sinh từ OpenAPI của Dify (`schemas.py`, `scripts/gen_agent_schemas.py`), route console (`views.py`), file và skill cấu hình (`config_package.py`), node `agent_v2` (`node_composer.py`, `node_views.py`), lượt chat qua agent backend (`chat.py`, `build_chat.py`, `backend_client.py`, `runtime.py`), inner API cho agent backend gọi ngược (`inner.py`), log và thống kê (`logs.py`), job `collect_agent_resources` (`tasks.py`) |
+| `apps/skills/` (Phase 8) | Skill của workspace: cây file nháp, xuất bản thành gói zip có manifest, khôi phục, nhập, nhân bản, tag (`service.py`), trợ lý viết skill bằng model (`assistant.py`, prompt riêng của HCC-BE) |
+| `agent_backend/` (Phase 8) | Dịch vụ chạy agent (Starlette, `pydantic-ai-slim` 2.54.0): binding workspace, lượt chạy và sự kiện SSE lưu ở Redis (`runs.py`), model gọi qua inner API của HCC-BE (`model.py`), tool shell, tool Dify, tìm tri thức, đọc media (`tools.py`), stub cho job trong sandbox gọi lại (`app.py`) |
+| `agent_sandbox/` (Phase 8) | Container chạy job shell của agent (`server.py`) và lệnh `dify-agent` trong container (`dify_agent_cli.py`: tải file, kéo file và skill cấu hình, đẩy ghi chú cấu hình) |
 | `apps/applications/` (Phase 6) | Route console của app (`console.py`: danh sách, sao, site, debug, hội thoại, tin nhắn, phản hồi, thống kê), định hình hội thoại và tin nhắn (`messages.py`), task xóa app, dọn hội thoại đã xóa (`tasks.py`) |
 | `apps/service_api/`, `apps/web_api/` | Service API `/v1` (xác thực bằng API key của app, end user theo `user`) và web app `/api` (passport, token HS256 ký bằng `SECRET_KEY`) |
 | `apps/annotations/` | Chú thích, trả lời theo chú thích (tìm trong collection Weaviate `Vector_index_<id>_Node` của app), job bật/tắt và nhập/xuất hàng loạt (`tasks.py`), lịch sử trúng |
@@ -82,6 +86,21 @@ docker compose -f docker/compose.dev.yaml --profile full up -d sandbox ssrf_prox
 - Lượt chạy streaming của app workflow và chatflow (chạy nháp ở console, web app, Service API chế độ streaming) chạy trong worker bằng task `workflow_based_app_execution_task` ở hàng `workflow_based_app_execution`, như Dify (`apps/workflows/execution.py`). API chuyển tiếp sự kiện của lượt chạy qua Redis stream `workflow_run_events:<kênh>`. Không có worker nghe hàng này thì stream chỉ có `ping` đầu. Chế độ blocking, chạy riêng iteration hoặc loop, chạy một node và webhook debug vẫn chạy trong API.
 - Dọn log workflow: `WORKFLOW_LOG_CLEANUP_ENABLED=true` bật lịch beat `clean_workflow_runlogs_precise` (2:00 mỗi ngày). Lịch này xóa các lượt chạy cũ hơn `WORKFLOW_LOG_RETENTION_DAYS`, mỗi lần `WORKFLOW_LOG_CLEANUP_BATCH_SIZE` lượt.
 
+### Agent (roster agent, agent backend, sandbox)
+
+```sh
+docker compose -f docker/compose.dev.yaml --profile full up -d --build agent_sandbox
+AGENT_BACKEND_API_TOKEN=<AGENT_BACKEND_API_TOKEN> AGENT_BACKEND_INNER_API_KEY=<INNER_API_KEY> \
+  AGENT_BACKEND_SANDBOX_TOKEN=hcc-dev-agent-sandbox AGENT_BACKEND_REDIS_URL=redis://:<REDIS_PASSWORD>@localhost:6389/2 \
+  uv run uvicorn agent_backend.app:app --port 5050
+```
+
+- HCC-BE gọi agent backend tại `AGENT_BACKEND_BASE_URL` với `AGENT_BACKEND_API_TOKEN`. Agent backend gọi lại inner API của HCC-BE (`AGENT_BACKEND_HCC_API_URL`, mặc định `http://localhost:8000`) bằng `INNER_API_KEY`; cần `INNER_API=true` trong `local-dev.vars`.
+- Sandbox nghe ở `127.0.0.1:5004` (`AGENT_BACKEND_SANDBOX_URL`, khóa `AGENT_BACKEND_SANDBOX_TOKEN`). Job trong sandbox gọi stub của agent backend và tải file của HCC-BE qua `host.docker.internal` (`AGENT_BACKEND_STUB_URL_FOR_SANDBOX`, `AGENT_BACKEND_FILES_URL_FOR_SANDBOX`).
+- Khi chạy bộ đối chiếu, các địa chỉ này đi qua cổng phụ của recorder: API→agent `5020`, agent→API `5021`, agent→sandbox `5022`, sandbox→agent `5024`.
+- App `agent` trả lời ở Service API `/v1/chat-messages` chế độ streaming; chế độ blocking trả 400 như Dify. Câu lệnh của lượt chạy build (`build_chat.py`) và của trợ lý skill là của HCC-BE.
+- Node `agent_v2` của workflow lưu được cấu hình nhưng không chạy được, như bản Community của Dify 1.20.0: lượt chạy có node này báo lỗi `No class mapping found for node type: agent_v2`.
+
 ### App cơ bản, Service API, web app
 
 - Lượt trả lời có thể dừng bằng Redis (`generate_task_stopped:<task_id>`). Khi dừng, stream đóng lời gọi model và `message_end` mang usage bằng 0, như Dify.
@@ -117,6 +136,7 @@ cd parity && bin/parity schema-diff
 cd parity && bin/parity replay a-auth-workspace,e-foundation,f-isolation,g-root-endpoints --target http://localhost:8000 --pause 70
 cd parity && bin/parity replay t-basic-apps,u-service-api,v-web-app,x-annotations,c-chatflow --target http://localhost:8000 --host localhost
 cd parity && bin/parity offline-check --target http://localhost:8000   # 8 câu nghiệm thu, model-proxy ở chế độ replay
+cd parity && bin/parity replay zc-agent-apps,zd-agent-runtime,ze-skills,zf-agent-node --target http://localhost:8000 --host localhost   # cần agent backend, sandbox; model-proxy ở chế độ record
 ```
 
 CI (`.github/workflows/ci.yml`) chạy `ruff`, `mypy`, kiểm tra migration, `pytest`, và test của bộ đối chiếu.

@@ -310,7 +310,9 @@ def workflow_run_detail(request, ctx, app_id, run_id):
 @console
 def workflow_run_node_executions(request, ctx, app_id, run_id):
     app = workflow_app(ctx, app_id)
-    run = _run(app, run_id)
+    run = WorkflowRun.objects.filter(id=run_id, app_id=app.id, tenant_id=app.tenant_id).first()
+    if run is None:  # a run that was not kept (refused before it started) has no node executions (flow zf)
+        return ok({"data": []})
     graph = json.loads(run.graph or "{}")
     rows = WorkflowNodeExecution.objects.filter(workflow_run_id=run.id).order_by("index", F("finished_at").asc(nulls_last=True))
     cache: dict = {}  # one daemon lookup per plugin tool and listing

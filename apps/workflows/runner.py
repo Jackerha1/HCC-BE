@@ -59,7 +59,7 @@ from . import truncation
 from . import variables as wvars
 from .models import WorkflowAppLog, WorkflowNodeExecution, WorkflowRun
 from .runtime import files as wfiles
-from .runtime.factory import NodeFactory, RunServices
+from .runtime.factory import NodeFactory, RunServices, unrunnable_node_type
 
 HIDDEN_NODE_TYPES = ("iteration-start", "loop-start")
 CONTAINER_TYPES = ("iteration", "loop")  # kept as node executions, reported by iteration_*/loop_* events
@@ -724,6 +724,13 @@ class RunStream:
 
     def events(self) -> Iterator[dict]:
         graph_inputs_error = None
+        missing = unrunnable_node_type(self.graph)
+        if missing is not None:
+            # The graph cannot be built: Dify answers an error event first, then a started and a failed run it does not keep.
+            message = f"No class mapping found for node type: {missing}"
+            yield {"event": "error", "workflow_run_id": None, "code": "invalid_param", "status": 400, "message": message}
+            yield from self.rejected(message)
+            return
         try:
             start_inputs = validate_inputs(self.spec, self.graph)
         except InputError as exc:
@@ -938,6 +945,9 @@ def event_stream(payloads):
 
 
 def run_blocking(stream: RunStream) -> dict:
+    missing = unrunnable_node_type(stream.graph)
+    if missing is not None:
+        raise ApiError(400, "invalid_param", f"No class mapping found for node type: {missing}")
     last = None
     for payload in stream.events():
         if payload.get("event") != "ping":
