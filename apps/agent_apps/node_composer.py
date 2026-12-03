@@ -110,6 +110,8 @@ def answer(ctx, app, workflow: Workflow, node_id: str, *, snapshot_id=None, vali
     wanted = snapshot_id or (binding.current_snapshot_id if binding else None)
     if agent is not None and wanted:
         snapshot = AgentConfigSnapshot.objects.filter(id=wanted, agent_id=agent.id).first()
+        if snapshot is None and snapshot_id is not None:  # a version asked for by id must exist (zr)
+            raise service.version_not_found()
     soul = souls.load(snapshot.config_snapshot) if snapshot else souls.default_soul()
     draft = service.shared_draft(agent) if agent is not None and not roster and snapshot_id is None else None
     if draft is not None:
@@ -227,7 +229,7 @@ def save(ctx, app, workflow: Workflow, node_id: str, payload: schemas.ComposerSa
                 raise composer_error("Workflow agent node is already bound to a roster agent.")
             roster = service.create_roster_agent(
                 ctx,
-                name=payload.new_agent_name or (agent.name if agent else f"Agent {node_id}"),
+                name=payload.new_agent_name or "Untitled Agent",  # zr: saved to the roster without a name
                 description=payload.description or "",
                 role=payload.role or "",
                 soul=soul or souls.default_soul(),

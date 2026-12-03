@@ -54,8 +54,8 @@ class ComposerSaveStrategy(StrEnum):
 
 
 class ComposerVariant(StrEnum):
-    AGENT_APP = "agent_app"
     WORKFLOW = "workflow"
+    AGENT_APP = "agent_app"
 
 
 class DeclaredOutputType(StrEnum):

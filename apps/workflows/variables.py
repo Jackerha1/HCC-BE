@@ -71,6 +71,8 @@ def store_environment(workflow, items: list[dict]) -> list[dict]:
             raise ApiError(400, "invalid_param", f"not supported value type {value_type}")
         item = {"value": raw.get("value"), "id": raw.get("id"), "name": raw.get("name"), "description": raw.get("description", ""),
                 "value_type": value_type}
+        if raw.get("selector") is not None:  # kept when given (zu: a variable the CLI sets carries ["env", <name>])
+            item["selector"] = raw["selector"]
         if value_type == "secret":
             kept = old.get(item["id"], {}).get("value")
             if item["id"] in old and item["value"] in (HIDDEN, MASK, kept):  # unchanged secret: keep the stored ciphertext

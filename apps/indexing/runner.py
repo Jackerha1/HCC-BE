@@ -14,6 +14,7 @@ import time
 import uuid
 
 from django.db import transaction
+from django.db.models import Max
 
 from apps.datasets.models import ChildChunk, Dataset, DatasetProcessRule, Document, DocumentSegment
 from apps.files.models import UploadFile
@@ -132,8 +133,11 @@ def _is_hierarchical(segment: DocumentSegment) -> bool:
     return Document.objects.filter(id=segment.document_id, doc_form="hierarchical_model").exists()
 
 
-def run(document_id) -> None:
-    """Index one document from its upload file. Errors mark the document, never raise."""
+def run(document_id, keep_existing: bool = False) -> None:
+    """Index one document from its upload file. Errors mark the document, never raise.
+
+    keep_existing: the indexing jobs (normal / priority) run on a document that already has chunks keep them, as
+    Dify 1.20.0 does (flow zo): the old chunks turn to `indexing` and keep their vectors, the new ones follow them."""
     document = Document.objects.filter(id=document_id).first()
     if document is None or document.is_paused:
         return
@@ -148,7 +152,7 @@ def run(document_id) -> None:
         chunks = chunking.chunk_parts(parts, mode, rules, document.doc_form)
         _check_paused(document.id)
         Document.objects.filter(id=document.id).update(indexing_status="splitting", cleaning_completed_at=utcnow_seconds())
-        segments = _save_segments(document, dataset, chunks)
+        segments = _save_segments(document, dataset, chunks, keep_existing)
         _check_paused(document.id)
         Document.objects.filter(id=document.id).update(
             indexing_status="indexing",
@@ -167,15 +171,24 @@ def run(document_id) -> None:
         Document.objects.filter(id=document.id).update(indexing_status="error", error=str(exc), stopped_at=utcnow_seconds())
 
 
-def _save_segments(document: Document, dataset: Dataset, chunks: list[chunking.Chunk]) -> list[DocumentSegment]:
+def _save_segments(
+    document: Document, dataset: Dataset, chunks: list[chunking.Chunk], keep_existing: bool = False
+) -> list[DocumentSegment]:
     with transaction.atomic():
-        old = list(DocumentSegment.objects.filter(document_id=document.id).values_list("index_node_id", flat=True))
-        old += list(ChildChunk.objects.filter(document_id=document.id).values_list("index_node_id", flat=True))
-        ChildChunk.objects.filter(document_id=document.id).delete()
-        DocumentSegment.objects.filter(document_id=document.id).delete()
+        old: list = []
+        first = 1
+        if keep_existing:
+            existing = DocumentSegment.objects.filter(document_id=document.id)
+            first = (existing.aggregate(top=Max("position"))["top"] or 0) + 1
+            existing.update(status="indexing")
+        else:
+            old = list(DocumentSegment.objects.filter(document_id=document.id).values_list("index_node_id", flat=True))
+            old += list(ChildChunk.objects.filter(document_id=document.id).values_list("index_node_id", flat=True))
+            ChildChunk.objects.filter(document_id=document.id).delete()
+            DocumentSegment.objects.filter(document_id=document.id).delete()
         now = utcnow_seconds()
         segments = []
-        for position, chunk in enumerate(chunks, 1):
+        for position, chunk in enumerate(chunks, first):
             segment = DocumentSegment.objects.create(
                 tenant_id=document.tenant_id,
                 dataset_id=document.dataset_id,

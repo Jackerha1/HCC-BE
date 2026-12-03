@@ -55,7 +55,7 @@ from core.errors import ApiError
 from core.http import Pings, sse_text
 from core.timefmt import utcnow
 
-from . import truncation
+from . import storage, truncation
 from . import variables as wvars
 from .models import WorkflowAppLog, WorkflowNodeExecution, WorkflowRun
 from .runtime import files as wfiles
@@ -219,7 +219,8 @@ def validate_inputs(spec: RunSpec, graph: dict) -> dict:
             if variable.get("default") not in (None, ""):
                 value = variable.get("default")
             else:
-                values[name] = None  # an optional input left empty runs as null
+                # an optional input left out runs as null; one sent empty stays "" (zx: "dai": "" reads back "")
+                values[name] = value
                 continue
         if kind in ("text-input", "paragraph", "select") and value is not None:
             if not isinstance(value, str):
@@ -293,6 +294,10 @@ def build_pool(spec: RunSpec, run_id: str, start_inputs: dict, start_id: str | N
                 groups.setdefault(owner, {})[name] = value
         for owner, values in groups.items():
             pool.add(("rag", owner), values)
+    if getattr(spec.app, "is_snippet", False):
+        # a snippet's nodes read its inputs as start.<name>, whatever node holds them
+        for name, value in (start_inputs or {}).items():
+            pool.add(("start", name), value)
     for selector, value in spec.preset.items():
         pool.add(selector, value)
     return pool
@@ -387,6 +392,8 @@ class RunStream:
     def __init__(self, spec: RunSpec):
         self.spec = spec
         self.graph = spec.graph if spec.graph is not None else json.loads(spec.workflow.graph)
+        if getattr(spec.app, "is_snippet", False) and spec.root_node_id is None:
+            self.graph = spec.app.with_virtual_start(self.graph)  # a snippet runs behind a start node of its input fields
         self.task_id = str(uuid.uuid4())
         self.run_id = str(uuid.uuid4())
         self.index = 0
@@ -407,7 +414,7 @@ class RunStream:
 
     # ------------------------------------------------------------ envelopes
     def envelope(self, event: str, data: dict) -> dict:
-        if self.spec.invoke_from == "web-app" and event in ("node_started", "node_finished", "node_retry"):
+        if self.spec.invoke_from in ("web-app", "explore") and event in ("node_started", "node_finished", "node_retry"):
             data = web_node(data)
         out: dict = {"event": event, "workflow_run_id": self.run_id, "task_id": self.task_id, "data": data}
         if self.spec.chat is not None:
@@ -417,11 +424,12 @@ class RunStream:
 
     # ------------------------------------------------------------ run record
     def _create_run(self, inputs_for_record: dict):
-        self.run = WorkflowRun.objects.create(
+        self.run = WorkflowRun(
             id=self.run_id, tenant_id=self.spec.tenant_id, app_id=self.spec.app.id, workflow_id=self.spec.workflow.id,
             type=self.spec.workflow.type, triggered_from=self.spec.triggered_from, version=self.spec.workflow.version,
             graph=json.dumps(self.graph, ensure_ascii=False), inputs=json.dumps(jsonable(inputs_for_record)),
             status="running", created_by_role=self.spec.created_by_role, created_by=self.spec.created_by, created_at=utcnow())
+        storage.save_run(self.run, force_insert=True)
 
     def _finish_run(self, save: bool = True):
         run = self.run
@@ -436,7 +444,11 @@ class RunStream:
         run.finished_at = utcnow().replace(microsecond=0)
         if not save:
             return
-        run.save()
+        storage.save_run(run)
+        if self.spec.chat is None and self.spec.pipeline is None:
+            from apps.tracing.tasks import enqueue_workflow_run
+
+            enqueue_workflow_run(self.spec.app, run)
         if self.spec.app_log_from:
             WorkflowAppLog.objects.create(tenant_id=self.spec.tenant_id, app_id=self.spec.app.id, workflow_id=self.spec.workflow.id,
                                           workflow_run_id=run.id, created_from=self.spec.app_log_from,
@@ -498,7 +510,7 @@ class RunStream:
         self.execs[event.id] = _Exec(row, self.index, time.perf_counter(), event.node_type)
         if event.node_type in HIDDEN_NODE_TYPES:
             return None
-        row.save()
+        storage.save_node(row, force_insert=True)
         it, lp = self._container_ids(event)
         if not getattr(event, "container_id", ""):
             self.steps += 1
@@ -537,7 +549,7 @@ class RunStream:
         if not getattr(event, "container_id", ""):
             self.steps += 1
         row.status = "running"
-        row.save(update_fields=["status"])
+        storage.save_node(row, update_fields=["status"])
         return None
 
     def node_result(self, event, status: str, error: str | None = None, retry: bool = False) -> dict | None:
@@ -589,7 +601,7 @@ class RunStream:
         row.elapsed_time = elapsed
         row.execution_metadata = json.dumps(metadata, ensure_ascii=False) if metadata else None
         row.finished_at = utcnow()
-        row.save()
+        storage.save_node(row)
         for part, cut in (("inputs", cut_inputs), ("process_data", cut_process), ("outputs", cut_outputs)):
             if cut:
                 truncation.offload(row, part, whole[part])
@@ -736,6 +748,12 @@ class RunStream:
         except InputError as exc:
             yield from self.rejected(exc.message)
             return
+        if self.spec.chat is not None:
+            verdict = self.spec.chat.moderate_input(start_inputs)
+            if verdict.preset is not None:
+                yield from self.spec.chat.blocked(self, verdict.preset)
+                return
+            start_inputs = verdict.inputs
         sys_vars = system_variables(self.spec, self.run_id)
         shown_inputs = start_inputs
         if self.spec.pipeline is not None:  # a pipeline run records its shared fields, not the data source's own (zb pipe:draft-run)
@@ -762,7 +780,7 @@ class RunStream:
         self.started = time.perf_counter() - float(run.elapsed_time or 0)
         self.index = WorkflowNodeExecution.objects.filter(workflow_run_id=run.id).count()
         run.status = "running"
-        run.save(update_fields=["status"])
+        storage.save_run(run, update_fields=["status"])
         yield from self._drive({})
 
     def _drive(self, start_inputs: dict) -> Iterator[dict]:
@@ -806,7 +824,8 @@ class RunStream:
                     if stop_requested(self.task_id):
                         # a pipeline names the stop its own way (za stop:draft)
                         reason = "Stopped by user." if self.spec.pipeline is not None else "Aborted: User requested stop"
-                        self.status, self.error, self.outputs = "stopped", reason, {}
+                        # the outputs an end node already gave stay (zr: the end node finished before the stop)
+                        self.status, self.error, self.outputs = "stopped", reason, dict(getattr(self, "end_outputs", None) or {})
                         self._abort_running()
                         break
                     continue
@@ -828,6 +847,13 @@ class RunStream:
                         yield from payload
                     else:
                         yield payload
+                if getattr(self, "moderation_stopped", False):
+                    from graphon.engine.command.entities import AbortCommand
+
+                    kv.client().set(_stop_key(self.task_id), "1", ex=600)
+                    RedisChannel(kv.client(), channel_key(self.task_id)).send_command(AbortCommand(reason="Stopped by output moderation."))
+                    self._abort_running()
+                    break
         if self.status == "paused":
             from .human_input import keep_pause
 
@@ -847,7 +873,13 @@ class RunStream:
             yield from self.spec.chat.finish(self)
         yield self.finished_payload()
 
-    def handle(self, event):  # noqa: C901 - one branch per engine event kind
+    def handle(self, event):
+        payload = self._handle(event)
+        if getattr(event, "node_id", None) == "__snippet_virtual_start__":
+            return None  # a snippet's start node runs and is kept, but the stream does not show it
+        return payload
+
+    def _handle(self, event):  # noqa: C901 - one branch per engine event kind
         if isinstance(event, ne.NodeRunRetrieverResourceEvent):
             self.retriever_resources.extend(citation(r) for r in event.retriever_resources)
             return None
@@ -858,6 +890,8 @@ class RunStream:
         if isinstance(event, ne.NodeRunSucceededEvent):
             if event.node_type == "knowledge-index":
                 self.pipeline_outputs = jsonable(dict(event.node_run_result.outputs or {}))
+            if event.node_type == "end":  # what a run stopped later still answers (zr run:stop)
+                self.end_outputs = jsonable(dict(event.node_run_result.outputs or {}))
             return self.node_result(event, "succeeded")
         if isinstance(event, ne.NodeRunExceptionEvent):
             self.exceptions += 1
@@ -905,6 +939,12 @@ class RunStream:
             return paused(self, event)
         return None
 
+    def stop_by_moderation(self):
+        """Output moderation flagged the answer: the run stops like a user stop, its usage and outputs dropped (zw)."""
+        self.status, self.error, self.outputs = "stopped", "Stopped by output moderation.", {}
+        self.usage, self.total_tokens = LLMUsage.empty_usage(), 0
+        self.moderation_stopped = True
+
     def _abort_running(self):
         for info in self.execs.values():
             row = info.row
@@ -913,7 +953,7 @@ class RunStream:
                 row.inputs = row.process_data = row.outputs = None
                 row.elapsed_time = time.perf_counter() - info.started
                 row.finished_at = utcnow().replace(microsecond=0)
-                row.save()
+                storage.save_node(row)
 
 
 # ------------------------------------------------------------------------------------- responses

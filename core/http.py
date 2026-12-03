@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from django.http import HttpResponse, JsonResponse
 
 from . import auth
-from .errors import method_not_allowed, not_found
+from .errors import ApiError, method_not_allowed, not_found
 
 
 def ok(data, status: int = 200) -> JsonResponse:
@@ -22,8 +22,9 @@ def success(**extra) -> JsonResponse:
     return ok({"result": "success", **extra})
 
 
-def methods(**handlers):
-    """One Django view per path; each HTTP method goes to its own function."""
+def methods(_json_405: bool = False, **handlers):
+    """One Django view per path; each HTTP method goes to its own function. A method the path does not take answers
+    Flask's HTML 405 page, or a JSON 405 where Dify's route answers one (_json_405: its API spec routes)."""
 
     allowed = [m for m in handlers if handlers[m] is not None]
 
@@ -37,7 +38,10 @@ def methods(**handlers):
             return resp
         handler = handlers.get(method)
         if handler is None:
-            raise method_not_allowed(allowed)
+            refusal = method_not_allowed(allowed)
+            if _json_405:
+                raise ApiError(405, "method_not_allowed", refusal.description, headers=refusal.headers)
+            raise refusal
         return handler(request, **kwargs)
 
     return view

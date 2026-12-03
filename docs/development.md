@@ -30,7 +30,12 @@ HCC-BE là bản viết lại backend của Dify 1.20.0 bằng Django 6.1.3. Đ�
 | `apps/applications/` (Phase 6) | Route console của app (`console.py`: danh sách, sao, site, debug, hội thoại, tin nhắn, phản hồi, thống kê), định hình hội thoại và tin nhắn (`messages.py`), task xóa app, dọn hội thoại đã xóa (`tasks.py`) |
 | `apps/service_api/`, `apps/web_api/` | Service API `/v1` (xác thực bằng API key của app, end user theo `user`) và web app `/api` (passport, token HS256 ký bằng `SECRET_KEY`) |
 | `apps/annotations/` | Chú thích, trả lời theo chú thích (tìm trong collection Weaviate `Vector_index_<id>_Node` của app), job bật/tắt và nhập/xuất hàng loạt (`tasks.py`), lịch sử trúng |
-| `apps/moderation/` | Kiểm duyệt bằng từ khóa cho input và output |
+| `apps/moderation/` | Kiểm duyệt cho input và output: từ khóa, API extension (`overridden` hoặc chặn), model moderation của plugin (Phase 9) |
+| `apps/tracing/` (Phase 9) | Kiểm cấu hình và gửi trace tới 11 nhà cung cấp (`verify.py`, `exporters.py`, OTLP ở `otlp.py`), job giao, thử lại theo khóa job, dọn trace agent cũ (`tasks.py`), heartbeat cộng đồng, OpenTelemetry của chính backend (`otel.py`) |
+| `apps/snippets/` (Phase 9) | Snippet: bảng, bản nháp, chạy, xuất bản, DSL 0.2.0, node agent của snippet |
+| `apps/openapi/` (Phase 9) | `/openapi/v1` cho CLI: OAuth device flow, token `dfoa_`, catalog, thao tác app, lượt chạy, workspace (`cli_apps.py`, `cli_runs.py`, `cli_workspace.py`); OAuth provider |
+| `apps/collaboration/` (Phase 9) | Bình luận workflow kèm thư nhắc tên, socket.io cộng tác |
+| `apps/explore/`, `apps/extensions/`, `apps/community/` (Phase 9) | Explore (app đã cài, app gợi ý builtin); API extension và external data tool; các route và job bản Community trả lời thay dịch vụ enterprise (RBAC tắt, evaluation, file scan, lưu trữ lượt chạy, onboarding) |
 | `templates/mail/` | Nội dung mail (tiếng Anh, tiếng Việt), tự viết |
 | `docker/compose.dev.yaml` | Postgres 15, Redis 6, MinIO; profile `full` thêm Weaviate, sandbox, plugin daemon, squid |
 | `parity/` | Bộ đối chiếu với Dify, xem `parity/README.md` |

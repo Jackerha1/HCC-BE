@@ -33,7 +33,9 @@ def test_three_error_styles():
 def test_mail_templates_render_plain_text():
     from core.mail import render
 
-    subject, body = render("invitation", "vi-VN", {"inviter": "An", "workspace": "Sở's Workspace", "url": "/activate?x", "hours": 72})
-    assert subject == "Lời mời tham gia Sở's Workspace" and "/activate?x" in body
+    # the invitation names the inviter, not the workspace (as Dify's mail: flow zo)
+    subject, body = render("invitation", "vi-VN", {"inviter": "Sở's Admin", "workspace": "W", "url": "/activate?x", "hours": 72})
+    assert subject == "Lời mời tham gia không gian làm việc" and "Sở's Admin mời" in body and "/activate?x" in body
+    assert " W" not in body
     subject, _ = render("invitation", "fr-FR", {"inviter": "An", "workspace": "W", "url": "u", "hours": 72})
-    assert subject == "You are invited to W"
+    assert subject == "You are invited to join a workspace"

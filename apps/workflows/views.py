@@ -25,9 +25,15 @@ WORKFLOW_MODES = ("workflow", "advanced-chat")
 
 # Set by the RAG pipeline routes, which reuse these views with a pipeline in place of an app.
 PIPELINE_ROUTE: ContextVar[bool] = ContextVar("pipeline_route", default=False)
+# Set by the snippet routes, which reuse them with a snippet in place of an app.
+SNIPPET_ROUTE: ContextVar[bool] = ContextVar("snippet_route", default=False)
 
 
 def workflow_app(ctx, app_id, modes=WORKFLOW_MODES):
+    if SNIPPET_ROUTE.get():
+        from apps.snippets.service import snippet_of
+
+        return snippet_of(ctx, app_id)
     if PIPELINE_ROUTE.get():
         from apps.rag_pipeline.service import pipeline_of
 
@@ -63,10 +69,32 @@ def draft_get(request, ctx, app_id):
 def draft_sync(request, ctx, app_id):
     require_editor(ctx)
     app = workflow_app(ctx, app_id)
-    payload = body(request, SyncDraftPayload, style="pydantic")
+    if SNIPPET_ROUTE.get():
+        from apps.snippets.service import check_graph
+
+        payload = body(request, SnippetSyncPayload)
+        check_graph(payload.graph)
+    else:
+        payload = body(request, SyncDraftPayload, style="pydantic")
+    # a snippet has no conversation: the variables sent with its draft are dropped (zr: `bo_qua` reads back as none)
+    variables = None if SNIPPET_ROUTE.get() else payload.conversation_variables
     draft = drafts.save_draft(app, ctx.account.id, graph=payload.graph, features=payload.features,
-                              conversation_variables=payload.conversation_variables, hash_=payload.hash)
+                              conversation_variables=variables, hash_=payload.hash)
+    if SNIPPET_ROUTE.get() and payload.input_fields is not None:  # the snippet's input fields, as sent (zr)
+        app.input_fields = json.dumps(payload.input_fields, ensure_ascii=False)
+        app.save(update_fields=["input_fields"])
     return ok({"result": "success", "hash": drafts.graph_hash(payload.graph), "updated_at": epoch(draft.updated_at)})
+
+
+class SnippetSyncPayload(BaseModel):
+    """A snippet's draft (zr: fields-style validation, the graph alone is required)."""
+
+    graph: dict
+    features: dict = Field(default_factory=dict)
+    hash: str | None = None
+    conversation_variables: list[dict] = Field(default_factory=list)
+    environment_variables: list[dict] = Field(default_factory=list)
+    input_fields: list[dict] | None = None
 
 
 class FeaturesPayload(BaseModel):
@@ -98,10 +126,19 @@ class DraftRunPayload(BaseModel):
     files: list[dict] | None = None
 
 
+def _run_style() -> str:
+    """A snippet's runs answer a malformed body with the fields-style 422 (zr), an app's with pydantic's 400 text."""
+    return "fields" if SNIPPET_ROUTE.get() else "pydantic"
+
+
 @console
 def draft_run(request, ctx, app_id):
     app = workflow_app(ctx, app_id, ("workflow",))
-    payload = body(request, DraftRunPayload, style="pydantic")
+    payload = body(request, DraftRunPayload, style=_run_style())
+    if SNIPPET_ROUTE.get():  # the snippet's input fields are checked first ("ten is required in input form", zr)
+        from apps.apps_runtime.inputs import validate as check_inputs
+
+        check_inputs([{f.get("type") or "text-input": f} for f in app.fields()], payload.inputs)
     draft = drafts.require_draft(app)
     return execution.stream_in_worker(_spec(ctx, app, draft, payload.inputs, payload.files))
 
@@ -139,7 +176,7 @@ def draft_node_run(request, ctx, app_id, node_id):
     from .single_node import run_node
 
     app = workflow_app(ctx, app_id)
-    payload = body(request, NodeRunPayload, style="pydantic")
+    payload = body(request, NodeRunPayload, style=_run_style())
     draft = drafts.require_draft(app)
     row = run_node(_spec(ctx, app, draft, payload.inputs, payload.files), node_id, payload.inputs)
     return ok(fields.node_execution(row, graph=json.loads(draft.graph)))
@@ -155,8 +192,9 @@ def _container_run(request, ctx, app_id, node_id, modes):
     app = workflow_app(ctx, app_id, modes)
     payload = body(request, ContainerRunPayload, style="pydantic")
     draft = drafts.require_draft(app)
-    if PIPELINE_ROUTE.get() and not any(n.get("id") == node_id for n in json.loads(draft.graph or "{}").get("nodes") or []):
-        # a pipeline answers an unknown container node with an error event (za containers:loop)
+    if (PIPELINE_ROUTE.get() or SNIPPET_ROUTE.get()) and not any(n.get("id") == node_id
+                                                                 for n in json.loads(draft.graph or "{}").get("nodes") or []):
+        # a pipeline or snippet answers an unknown container node with an error event (za containers:loop, zr)
         kind = "loop" if "/loop/" in request.path else "iteration"
         return runner.event_stream([{"event": "error", "workflow_run_id": None, "status": 400, "code": "invalid_param",
                                      "message": f"{kind} node id not found in workflow graph"}])
@@ -196,7 +234,7 @@ def node_last_run(request, ctx, app_id, node_id):
     row = (WorkflowNodeExecution.objects.filter(app_id=app.id, workflow_id=draft.id, node_id=node_id)
            .exclude(status="running").order_by("-created_at").first())
     if row is None:
-        raise not_found("last run not found")
+        raise not_found("Node last run not found" if SNIPPET_ROUTE.get() else "last run not found")  # zr: a snippet's wording
     return ok(fields.node_execution(row, graph=json.loads(draft.graph)))
 
 
@@ -500,6 +538,14 @@ class PublishPayload(BaseModel):
     marked_comment: str | None = Field(default=None, max_length=100)
 
 
+class SnippetPublishPayload(BaseModel):
+    """A snippet's publish takes any name and keeps none (zr: 30 characters accepted; renaming the version keeps the limit
+    of 20)."""
+
+    marked_name: str | None = None
+    marked_comment: str | None = Field(default=None, max_length=100)
+
+
 @console
 def publish_get(request, ctx, app_id):
     app = workflow_app(ctx, app_id)
@@ -511,8 +557,10 @@ def publish_get(request, ctx, app_id):
 def publish_post(request, ctx, app_id):
     require_editor(ctx)
     app = workflow_app(ctx, app_id)
-    payload = body(request, PublishPayload)
-    version = drafts.publish(app, ctx.account.id, payload.marked_name, payload.marked_comment)
+    payload = body(request, SnippetPublishPayload if SNIPPET_ROUTE.get() else PublishPayload)
+    # a snippet's publish keeps no name or comment, whatever it is sent (zr: "Bản 1" and a 30-character name read back "")
+    named = ("", "") if SNIPPET_ROUTE.get() else (payload.marked_name, payload.marked_comment)
+    version = drafts.publish(app, ctx.account.id, *named)
     out = {"result": "success", "created_at": epoch(version.created_at)}
     warning = drafts.skipped_branch_warning(json.loads(version.graph or "{}"))
     if warning:
@@ -538,7 +586,7 @@ def versions(request, ctx, app_id):
         rows = rows.filter(created_by=q.user_id)
     if q.named_only:
         rows = rows.exclude(marked_name="")
-    draft = [r for r in rows if r.version == "draft"]
+    draft = [r for r in rows if r.version == "draft" and not SNIPPET_ROUTE.get()]  # a snippet lists its published versions only
     # newest first; versions published in the same second keep the order of their names (creation times with microseconds)
     others = sorted((r for r in rows if r.version != "draft"), key=lambda r: (r.created_at, r.version), reverse=True)
     ordered = draft + others
@@ -547,10 +595,11 @@ def versions(request, ctx, app_id):
     return ok({"items": [drafts.detail(r) for r in page], "page": q.page, "limit": q.limit, "has_more": len(ordered) > start + q.limit})
 
 
-def _version(app, workflow_id) -> Workflow:
+def _version(app, workflow_id, snippet_message: str = "Workflow not found") -> Workflow:
     row = Workflow.objects.filter(id=workflow_id, app_id=app.id, tenant_id=app.tenant_id).first()
     if row is None:
-        raise not_found("Workflow not found")
+        # a snippet's routes word it their own way (zr: delete and restore of an unknown version)
+        raise not_found(snippet_message if SNIPPET_ROUTE.get() else "Workflow not found")
     return row
 
 
@@ -574,7 +623,7 @@ def version_patch(request, ctx, app_id, workflow_id):
 def version_delete(request, ctx, app_id, workflow_id):
     require_editor(ctx)
     app = workflow_app(ctx, app_id)
-    drafts.delete_version(app, _version(app, workflow_id))
+    drafts.delete_version(app, _version(app, workflow_id, f"Workflow with ID {workflow_id} not found"))
     return no_content()
 
 
@@ -582,7 +631,7 @@ def version_delete(request, ctx, app_id, workflow_id):
 def version_restore(request, ctx, app_id, workflow_id):
     require_editor(ctx)
     app = workflow_app(ctx, app_id)
-    draft = drafts.restore(app, ctx.account.id, _version(app, workflow_id))
+    draft = drafts.restore(app, ctx.account.id, _version(app, workflow_id, "Workflow not found."))
     return ok({"result": "success", "hash": drafts.graph_hash(json.loads(draft.graph)), "updated_at": epoch(draft.updated_at)})
 
 

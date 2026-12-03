@@ -124,7 +124,7 @@ def email_code_login(request):
     payload = body(request, EmailPayload)
     code = codes.new_code()
     token = codes.issue(CODE_KIND_LOGIN, {"email": payload.email, "code": code}, settings.EMAIL_CODE_LOGIN_TOKEN_EXPIRY_MINUTES * 60)
-    tasks.send_login_code.delay(payload.email, code, payload.language)
+    tasks.send_email_code_login_mail_task.delay(payload.language or "en-US", payload.email, code)
     return success(data=token)
 
 
@@ -168,6 +168,23 @@ class RegisterPayload(BaseModel):
     password_confirm: str
 
 
+def _send_register_mail(payload, code: str):
+    language = payload.language or "en-US"
+    existing = services.find_by_email(payload.email)
+    if existing is not None:
+        tasks.send_email_register_mail_task_when_account_exist.delay(language, payload.email, existing.name)
+    else:
+        tasks.send_email_register_mail_task.delay(language, payload.email, code)
+
+
+def _send_reset_mail(payload, code: str, account):
+    language = payload.language or "en-US"
+    if account is not None:
+        tasks.send_reset_password_mail_task.delay(language, payload.email, code)
+    else:
+        tasks.send_reset_password_mail_task_when_account_not_exist.delay(language, payload.email, settings.ALLOW_REGISTER)
+
+
 def email_register_send(request):
     _registration_open()
     payload = body(request, EmailPayload)
@@ -175,7 +192,7 @@ def email_register_send(request):
     token = codes.issue(
         CODE_KIND_REGISTER, {"email": payload.email, "code": code, "phase": "send"}, settings.EMAIL_REGISTER_TOKEN_EXPIRY_MINUTES * 60
     )
-    tasks.send_register_code.delay(payload.email, code, payload.language, services.find_by_email(payload.email) is not None)
+    _send_register_mail(payload, code)
     return success(data=token)
 
 
@@ -228,7 +245,7 @@ def forgot_password(request):
     token = codes.issue(
         CODE_KIND_RESET, {"email": payload.email, "code": code, "phase": "send"}, settings.RESET_PASSWORD_TOKEN_EXPIRY_MINUTES * 60
     )
-    tasks.send_password_reset_code.delay(payload.email, code, payload.language, account is not None)
+    _send_reset_mail(payload, code, account)
     return success(data=token)
 
 
@@ -623,7 +640,7 @@ def change_email_send(request, ctx):
         {"email": target, "code": code, "phase": phase, "account_id": str(account.id)},
         settings.CHANGE_EMAIL_TOKEN_EXPIRY_MINUTES * 60,
     )
-    tasks.send_change_email_code.delay(target, code, payload.language)
+    tasks.send_change_mail_task.delay(payload.language or "en-US", target, code, payload.phase or "")
     return success(data=token)
 
 
@@ -661,7 +678,7 @@ def change_email_reset(request, ctx):
     account.email = payload.new_email
     account.normalized_email = services.normalize_email(payload.new_email)
     account.save(update_fields=["email", "normalized_email"])
-    tasks.send_change_email_done.delay(payload.new_email, account.interface_language)
+    tasks.send_change_mail_completed_notification_task.delay(account.interface_language or "en-US", payload.new_email)
     return ok(services.profile(account))
 
 
@@ -699,7 +716,7 @@ def delete_verify(request, ctx):
     token = codes.issue(
         CODE_KIND_DELETE, {"account_id": str(account.id), "code": code}, settings.ACCOUNT_DELETION_TOKEN_EXPIRY_MINUTES * 60
     )
-    tasks.send_account_deletion_code.delay(account.email, code, account.interface_language)
+    tasks.send_account_deletion_verification_code.delay(account.email, code, account.interface_language or "en-US")
     return success(data=token)
 
 
@@ -710,7 +727,7 @@ def delete_account(request, ctx):
     if data is None or data["account_id"] != str(ctx.account.id) or data["code"] != payload.code:
         raise bad_request("invalid_account_deletion_code", "Invalid account deletion code.")
     codes.revoke(CODE_KIND_DELETE, payload.token)
-    tasks.delete_account.delay(str(ctx.account.id))
+    tasks.delete_account_task.delay(str(ctx.account.id))
     return success()
 
 

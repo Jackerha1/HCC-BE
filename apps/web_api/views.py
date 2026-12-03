@@ -79,12 +79,23 @@ def web_app(handler):
 # ------------------------------------------------------------------------------------- app
 
 
+def logo_fields(tenant_id) -> dict:
+    """The site's logo settings [Hợp đồng: measured on Dify, flow zz-otel-endpoints]: with CAN_REPLACE_LOGO the web app
+    may carry the workspace's brand settings (custom_config as the console answers it), otherwise none."""
+    if not settings.CAN_REPLACE_LOGO:
+        return {"can_replace_logo": False, "custom_config": None}
+    from apps.workspaces.models import Tenant
+    from apps.workspaces.views import custom_config_view
+
+    return {"can_replace_logo": True, "custom_config": custom_config_view(Tenant.objects.get(id=tenant_id))}
+
+
 @web_app
 def site_view(request, ctx: WebContext):
     site = service.site_dict(ctx.site)
     site["prompt_public"] = ctx.site.prompt_public
     return ok({"app_id": str(ctx.app.id), "end_user_id": str(ctx.end_user.id), "enable_site": ctx.app.enable_site, "site": site,
-               "model_config": None, "plan": "basic", "can_replace_logo": False, "custom_config": None, "mode": ctx.app.mode})
+               "model_config": None, "plan": "basic", **logo_fields(ctx.app.tenant_id), "mode": ctx.app.mode})
 
 
 @web_app

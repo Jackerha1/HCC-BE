@@ -16,4 +16,14 @@ def bump_providers_generation(tenant_id: str) -> None:
 
 
 def forget_plugin(tenant_id: str, plugin_id: str) -> None:
+    """After a plugin is uninstalled [Hợp đồng: measured on Dify] its providers lose their provider-level credentials
+    (the provider row stays, without a current credential); custom models and their credentials stay."""
+    from django.db import transaction
+
+    from .models import Provider, ProviderCredential
+
+    prefix = f"{plugin_id}/"
+    with transaction.atomic():
+        ProviderCredential.objects.filter(tenant_id=tenant_id, provider_name__startswith=prefix).delete()
+        Provider.objects.filter(tenant_id=tenant_id, provider_name__startswith=prefix).update(credential_id=None)
     bump_providers_generation(tenant_id)

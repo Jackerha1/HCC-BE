@@ -94,7 +94,7 @@ def test_check_dispatches_workspaces_in_the_window(make_workspace, monkeypatch):
     monkeypatch.setattr(tasks.process_tenant_autoupgrade, "delay", rec("delay"))
     monkeypatch.setattr(tasks, "utcnow", lambda: datetime(2026, 11, 29, 0, 55, 0))
     assert tasks.check_upgradable_plugins() == {"dispatched": 1}
-    assert rec.calls[0][1] == (str(tenant.id), "model", "fix_only", "all", [], [])
+    assert rec.calls[0][1] == (str(tenant.id), "fix_only", 3600, "all", [], [], "model")
     monkeypatch.setattr(tasks, "utcnow", lambda: datetime(2026, 11, 29, 2, 0, 0))
     assert tasks.check_upgradable_plugins() == {"dispatched": 0}
 
@@ -107,14 +107,14 @@ def test_autoupgrade_upgrades_eligible_marketplace_plugins(monkeypatch):
     monkeypatch.setattr(tasks.marketplace, "download", lambda uid: b"pkg")
     monkeypatch.setattr(tasks.services, "upload_package", rec("upload"))
     monkeypatch.setattr(tasks.daemon, "request", rec("daemon"))
-    result = tasks.process_tenant_autoupgrade("t1", "model", "fix_only", "all", [], [])
+    result = tasks.process_tenant_autoupgrade("t1", "fix_only", 0, "all", [], [], "model")
     assert result == {"upgraded": [OAI_V2]}
     upgrade = next(c for c in rec.calls if c[0] == "daemon")
     assert upgrade[1][2] == "management/install/upgrade"
     assert upgrade[2]["json_body"]["original_plugin_unique_identifier"] == OAI_V1
     assert upgrade[2]["json_body"]["source"] == "marketplace"
     with override_settings(MARKETPLACE_ENABLED=False):
-        assert tasks.process_tenant_autoupgrade("t1", "model", "fix_only", "all", [], []) == {"upgraded": []}
+        assert tasks.process_tenant_autoupgrade("t1", "fix_only", 0, "all", [], [], "model") == {"upgraded": []}
 
 
 @pytest.mark.django_db

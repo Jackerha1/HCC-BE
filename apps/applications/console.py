@@ -610,7 +610,9 @@ def suggested_questions(request, ctx, app_id, message_id):
 
 def save_feedback(app, message: Message, rating, content, *, source: str, account_id=None, end_user_id=None):
     rows = MessageFeedback.objects.filter(message_id=message.id, from_source=source)
-    rows = rows.filter(from_account_id=account_id) if source == "admin" else rows.filter(from_end_user_id=end_user_id)
+    # an account's own feedback (admin, or a user feedback given from Explore) is keyed by the account
+    by_account = source == "admin" or end_user_id is None
+    rows = rows.filter(from_account_id=account_id) if by_account else rows.filter(from_end_user_id=end_user_id)
     row = rows.first()
     if not rating:
         if row is not None:

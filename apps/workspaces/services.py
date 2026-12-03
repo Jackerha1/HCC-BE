@@ -30,6 +30,18 @@ def current_membership(account_id):
     return account, tenant, join.role
 
 
+def _brand(tenant: Tenant) -> dict | None:
+    """The workspace's brand settings, shown only when CAN_REPLACE_LOGO allows them [Hợp đồng: measured on Dify, flows e
+    and zz-otel-endpoints]."""
+    from django.conf import settings
+
+    if not settings.CAN_REPLACE_LOGO:
+        return None
+    from .views import custom_config_view
+
+    return custom_config_view(tenant)
+
+
 def tenant_info(tenant: Tenant, role: str) -> dict:
     return {
         "id": str(tenant.id),
@@ -40,7 +52,7 @@ def tenant_info(tenant: Tenant, role: str) -> dict:
         "role": role,
         "in_trial": None,
         "trial_end_reason": None,
-        "custom_config": None,
+        "custom_config": _brand(tenant),
         "trial_credits": None,
         "trial_credits_used": None,
         "trial_credits_exhausted_at": None,

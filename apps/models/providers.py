@@ -160,6 +160,15 @@ def _shown(form: dict, values: dict) -> bool:
     return all(values.get(cond.get("variable")) == cond.get("value") for cond in form.get("show_on") or [])
 
 
+def check_required(schema: dict | None, credentials: dict, model_type: str | None = None) -> None:
+    """A required, visible form field must be sent; its default does not stand in for it (zu: a model credential
+    updated without context_size answers "Variable context_size is required")."""
+    context = {"__model_type": model_type, **credentials}
+    for form in (schema or {}).get("credential_form_schemas") or []:
+        if form.get("required") and credentials.get(form.get("variable")) in (None, "") and _shown(form, context):
+            raise ApiError(400, "invalid_param", f"Variable {form['variable']} is required")
+
+
 def with_defaults(schema: dict | None, credentials: dict, model_type: str | None = None) -> dict:
     """Fill the defaults of visible form fields the client left out (show_on conditions decide)."""
     out = dict(credentials)
@@ -226,7 +235,9 @@ def _dispatch(tenant_id, entry: Entry, path: str, data: dict) -> dict:
 
 
 def validate_provider(tenant_id, entry: Entry, credentials: dict) -> dict:
-    """Ask the plugin to validate provider credentials; returns them as the plugin completed them."""
+    """Ask the plugin to validate provider credentials, the form's defaults filled in (zw: the OpenAI plugin's
+    api_protocol "responses" and enable_request_metadata "disabled"); returns them as the plugin completed them."""
+    credentials = with_defaults(entry.declaration.get("provider_credential_schema"), credentials)
     result = _dispatch(tenant_id, entry, "model/validate_provider_credentials", {"provider": entry.short, "credentials": credentials})
     return result.get("credentials") or credentials
 
@@ -284,8 +295,10 @@ def _position(entry: Entry, model: dict) -> int:
 
 
 def models_of(tenant_id, entry: Entry, model_type: str | None = None) -> list[dict]:
-    """Models of a provider as the console lists them: custom models (described by the plugin's model
-    schema) then predefined ones, each group by model type and the plugin's position order."""
+    """Models of a provider as the console lists them, by model type and then the plugin's position order
+    [Hợp đồng: measured on Dify, workspace A's OpenRouter: a custom model whose name the position list holds comes
+    right after the predefined model of that name, a model the list lacks comes after those it holds, predefined
+    before custom; a provider with custom models only keeps their creation order]."""
     from . import runtime
 
     settings_ = model_settings(tenant_id, entry.name)
@@ -296,9 +309,9 @@ def models_of(tenant_id, entry: Entry, model_type: str | None = None) -> list[di
     order = _type_order(entry)
     provider = brief(tenant_id, entry)
     secrets_ = secret_variables(entry.declaration.get("model_credential_schema"))
-    custom = []
+    listed = []  # (sort key, model entity)
     rows = ProviderModel.objects.filter(tenant_id=tenant_id, provider_name=entry.name).order_by("created_at")
-    for row in sorted(rows, key=lambda r: order(r.model_type)):
+    for index, row in enumerate(rows):
         if model_type and row.model_type != model_type:
             continue
         cred = ProviderModelCredential.objects.filter(id=row.credential_id).first() if row.credential_id else None
@@ -310,16 +323,19 @@ def models_of(tenant_id, entry: Entry, model_type: str | None = None) -> list[di
             schema = runtime.model_schema(tenant_id, entry, row.model_name, row.model_type, creds)
         model = schema or {"model": row.model_name, "model_type": row.model_type, "features": None, "model_properties": {}}
         model = {**model, "model": row.model_name, "model_type": row.model_type}
-        custom.append(_model_entity(tenant_id, entry, model, "customizable-model", model_status(enabled, bool(cred)), setting, provider))
-    predefined = []
+        key = (order(row.model_type), _position(entry, {"model": row.model_name, "model_type": row.model_type}), 1, index)
+        listed.append((key, _model_entity(tenant_id, entry, model, "customizable-model", model_status(enabled, bool(cred)), setting,
+                                          provider)))
     declared = entry.declaration.get("models") or []
-    for model in sorted(declared, key=lambda m: (order(m.get("model_type")), _position(entry, m))):
+    for index, model in enumerate(declared):
         if model_type and model.get("model_type") != model_type:
             continue
         setting = settings_.get((model["model"], model["model_type"]))
         enabled = setting.enabled if setting else True
-        predefined.append(_model_entity(tenant_id, entry, model, "predefined-model", model_status(enabled, configured), setting, provider))
-    return custom + predefined
+        key = (order(model.get("model_type")), _position(entry, model), 0, index)
+        listed.append((key, _model_entity(tenant_id, entry, model, "predefined-model", model_status(enabled, configured), setting,
+                                          provider)))
+    return [entity for _key, entity in sorted(listed, key=lambda item: item[0])]
 
 
 def find_model(tenant_id, entry: Entry, model: str, model_type: str) -> dict | None:

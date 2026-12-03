@@ -1,0 +1,4 @@
+{{ commenter }} mentioned you in {{ app }}
+Hi {{ mentioned }}, {{ commenter }} mentioned you in a comment on the workflow of {{ app }}:
+"{{ content }}"
+Open the workflow: {{ url }}

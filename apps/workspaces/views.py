@@ -2,7 +2,6 @@
 
 import json
 import uuid
-from urllib.parse import quote
 
 from django.conf import settings
 from django.db import transaction
@@ -169,8 +168,7 @@ class InvitePayload(BaseModel):
 
 
 def _invite_url(email: str, token: str) -> str:
-    base = settings.CONSOLE_WEB_URL.rstrip("/")
-    return f"{base}/activate?email={quote(email, safe='')}&token={token}"
+    return account_tasks.invite_url(email, token)
 
 
 @console
@@ -201,7 +199,9 @@ def invite(request, ctx):
             settings.INVITE_EXPIRY_HOURS * 3600,
         )
         url = _invite_url(account.email, token)
-        account_tasks.send_invitation.delay(account.email, ctx.account.name, ctx.tenant.name, url, payload.language)
+        account_tasks.send_invite_member_mail_task.delay(
+            payload.language or "en-US", account.email, token, ctx.account.name, ctx.tenant.name
+        )
         results.append({"email": email, "status": "success", "url": url})
     return ok({"result": "success", "invitation_results": results, "tenant_id": str(ctx.tenant.id)}, status=201)
 
@@ -295,7 +295,7 @@ def send_owner_transfer_mail(request, ctx):
         {"account_id": str(ctx.account.id), "tenant_id": str(ctx.tenant.id), "code": code, "phase": "send"},
         settings.OWNER_TRANSFER_TOKEN_EXPIRY_MINUTES * 60,
     )
-    account_tasks.send_owner_transfer_code.delay(ctx.account.email, code, ctx.tenant.name, payload.language)
+    account_tasks.send_owner_transfer_confirm_task.delay(payload.language or "en-US", ctx.account.email, code, ctx.tenant.name)
     return success(data=token)
 
 
@@ -332,5 +332,7 @@ def owner_transfer(request, ctx, member_id):
         TenantAccountJoin.objects.filter(tenant_id=ctx.tenant.id, account_id=ctx.account.id).update(role=Role.ADMIN)
         join.role = Role.OWNER
         join.save(update_fields=["role"])
-    account_tasks.send_owner_transfer_notices.delay(ctx.account.email, account.email, ctx.tenant.name, ctx.account.interface_language)
+    language = ctx.account.interface_language or "en-US"
+    account_tasks.send_old_owner_transfer_notify_email_task.delay(language, ctx.account.email, ctx.tenant.name, account.email)
+    account_tasks.send_new_owner_transfer_notify_email_task.delay(language, account.email, ctx.tenant.name)
     return success()

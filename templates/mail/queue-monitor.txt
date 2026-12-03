@@ -1,2 +1,2 @@
 Knowledge indexing queue alert
-The knowledge indexing queue "{{ queue }}" has {{ size }} waiting tasks, above the alert threshold of {{ threshold }}.
+The knowledge indexing queue "{{ queue }}" has {{ size }} waiting tasks, reaching the alert threshold of {{ threshold }}.

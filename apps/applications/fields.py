@@ -13,6 +13,9 @@ PERMISSION_KEYS = ["app.acl.preview", "app.acl.view_layout", "app.acl.test_and_r
                    "app.acl.log_and_annotation", "app.acl.access_point_manage", "app.acl.access_point_view"]
 
 
+
+DEFAULT_FILE_UPLOAD = {"image": {"enabled": False, "number_limits": 3, "detail": "high", "transfer_methods": ["remote_url", "local_file"]}}
+
 def _request_base() -> str:
     from core.middleware import current_request
 
@@ -92,7 +95,8 @@ def model_config_dict(config: AppModelConfig | None) -> dict | None:
         "chat_prompt_config": _json(config.chat_prompt_config, {}),
         "completion_prompt_config": _json(config.completion_prompt_config, {}),
         "dataset_configs": _json(config.dataset_configs, {"retrieval_model": "multiple"}),
-        "file_upload": _json(config.file_upload, None),
+        # an app saved without upload settings shows the default image settings (zz-otel-endpoints: Dify's chat app)
+        "file_upload": _json(config.file_upload, None) if config.file_upload else DEFAULT_FILE_UPLOAD,
         "created_by": str(config.created_by) if config.created_by else None,
         "created_at": epoch(config.created_at),
         "updated_by": str(config.updated_by) if config.updated_by else None,

@@ -20,18 +20,30 @@ FORBIDDEN_MESSAGE = (
 
 
 class ApiError(Exception):
-    """An error answered as {"code", "message", "status"}."""
+    """An error answered as {"code", "message", "status"}, with "details" when given."""
 
-    def __init__(self, status: int, code: str, message: str, headers: dict | None = None):
+    def __init__(self, status: int, code: str, message: str, headers: dict | None = None, details: dict | list | None = None):
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
         self.headers = headers or {}
+        self.details = details
 
     def response(self) -> HttpResponse:
-        resp = JsonResponse({"code": self.code, "message": self.message, "status": self.status}, status=self.status)
+        data = {"code": self.code, "message": self.message, "status": self.status}
+        if self.details is not None:
+            data["details"] = self.details
+        resp = JsonResponse(data, status=self.status)
         for key, value in self.headers.items():
             resp[key] = value
         return resp
+
+
+def traced(status: int, code: str, message: str) -> ApiError:
+    """An error that carries a request id in its details, as Dify 1.20.0's Explore routes answer a missing installed
+    app, conversation or message (flow zq: {"details": {"request_id": "<10 hex>"}})."""
+    import secrets
+
+    return ApiError(status, code, message, details={"request_id": secrets.token_hex(5)})
 
 
 class TypedError(Exception):

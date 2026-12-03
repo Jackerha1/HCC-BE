@@ -35,7 +35,7 @@ def _ask(tenant_id, text: str, max_tokens: int = 256) -> str | None:
         return None
     try:
         llm = DaemonLLM(tenant_id=str(tenant_id), app_id=None, user_id=None, provider=row.provider_name, model=row.model_name,
-                        parameters={"temperature": 0, "max_tokens": max_tokens})
+                        parameters={"temperature": 0.0, "max_tokens": max_tokens})
         result = llm.invoke_llm(prompt_messages=[UserPromptMessage(content=text)], model_parameters=llm.parameters, tools=None,
                                 stop=None, stream=False)
     except Exception:  # noqa: BLE001 - a failed suggestion or name is not an error of the run

@@ -38,9 +38,11 @@ def _csv(value: str) -> list[str]:
 # ============================================================================ defaults of a new workspace
 
 
-@shared_task(name="plugins.install_default_plugins")
-def install_default_plugins(tenant_id: str):
-    plugin_ids = _csv(settings.NEW_USER_DEFAULT_PLUGIN_IDS)
+@shared_task(name="tasks.install_default_plugins_task.install_default_plugins_task")
+def install_default_plugins(tenant_id: str, plugin_ids: list[str] | None = None):
+    """Install the default plugins of a new workspace from the marketplace (the ids of NEW_USER_DEFAULT_PLUGIN_IDS
+    unless given), then configure its default models."""
+    plugin_ids = list(plugin_ids) if plugin_ids is not None else _csv(settings.NEW_USER_DEFAULT_PLUGIN_IDS)
     if not plugin_ids or not settings.MARKETPLACE_ENABLED:
         return {"installed": []}
     latest = marketplace.latest_identifiers(plugin_ids)
@@ -61,7 +63,7 @@ def install_default_plugins(tenant_id: str):
             installed.append(uid)
         except (DaemonError, httpx.HTTPError) as exc:
             logger.warning("default plugin %s failed: %s", uid, exc)
-    configure_default_models.delay(tenant_id)
+    configure_default_models.delay(tenant_id, None)
     return {"installed": installed}
 
 
@@ -77,13 +79,33 @@ def parse_default_models(value: str) -> list[tuple[str, str, str]]:
     return out
 
 
-@shared_task(name="plugins.configure_default_models")
-def configure_default_models(tenant_id: str):
+def _first_llm(tenant_id: str) -> tuple[str, str] | None:
+    """(provider, model) of the first active model of the workspace's LLM model list, as the console lists it."""
+    from apps.models.views import models_by_type
+
+    for provider in models_by_type(tenant_id, "llm"):
+        for model in provider["models"]:
+            if model.get("status") == "active":
+                return provider["provider"], model["model"]
+    return None
+
+
+@shared_task(name="tasks.install_default_plugins_task.configure_default_models_task")
+def configure_default_models(tenant_id: str, plugin_install_task_id: str | None = None):
     from apps.models import providers as P
     from apps.models.models import TenantDefaultModel
 
     entries = parse_default_models(settings.NEW_USER_DEFAULT_MODELS)
     configured = []
+    if not entries:
+        # nothing configured [Hợp đồng: measured on Dify with seeded defaults, flow zo]: a workspace without a chat model
+        # gets the first one its LLM model list shows (openrouter/auto with the OpenRouter plugin); other defaults stay
+        if not TenantDefaultModel.objects.filter(tenant_id=tenant_id, model_type="llm").exists():
+            first = _first_llm(tenant_id)
+            if first is not None:
+                TenantDefaultModel.objects.create(tenant_id=tenant_id, model_type="llm", provider_name=first[0], model_name=first[1])
+                configured.append(f"llm:{first[0]}:{first[1]}")
+        return {"configured": configured}
     for model_type, provider, model in entries:
         if P.find(tenant_id, provider) is None:
             logger.warning("default model provider %s is not installed in %s; skipped", provider, tenant_id)
@@ -107,7 +129,7 @@ def in_window(upgrade_time: int, now_seconds: int, window: int = WINDOW_SECONDS)
     return (upgrade_time - now_seconds) % 86400 < window
 
 
-@shared_task(name="plugins.check_upgradable_plugins")
+@shared_task(name="schedule.check_upgradable_plugin_task.check_upgradable_plugin_task")
 def check_upgradable_plugins():
     from .models import AutoUpgradeStrategy
 
@@ -119,11 +141,12 @@ def check_upgradable_plugins():
         if in_window(row.upgrade_time_of_day, now):
             process_tenant_autoupgrade.delay(
                 str(row.tenant_id),
-                row.category,
                 row.strategy_setting,
+                row.upgrade_time_of_day,
                 row.upgrade_mode,
                 list(row.exclude_plugins or []),
                 list(row.include_plugins or []),
+                row.category,
             )
             dispatched += 1
     return {"dispatched": dispatched}
@@ -156,10 +179,12 @@ def candidates(plugins: list[dict], category: str, mode: str, exclude: list[str]
     return out
 
 
-@shared_task(name="plugins.process_tenant_autoupgrade")
+@shared_task(name="tasks.process_tenant_plugin_autoupgrade_check_task.process_tenant_plugin_autoupgrade_check_task")
 def process_tenant_autoupgrade(
-    tenant_id: str, category: str, strategy_setting: str, upgrade_mode: str, exclude_plugins: list[str], include_plugins: list[str]
+    tenant_id: str, strategy_setting: str, upgrade_time_of_day: int, upgrade_mode: str, exclude_plugins: list[str],
+    include_plugins: list[str], category: str | None = None,
 ):
+    category = category or "model"
     if strategy_setting == "disabled" or not settings.MARKETPLACE_ENABLED:
         return {"upgraded": []}
     plugins = candidates(services.list_installed(tenant_id), category, upgrade_mode, exclude_plugins, include_plugins)

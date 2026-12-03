@@ -40,7 +40,7 @@ def to_payload(spec, channel: str) -> str:
         "inputs": spec.inputs, "files": spec.files or [], "account_id": spec.account_id,
         "end_user_id": str(spec.end_user.id) if spec.end_user is not None else None, "user_ref": spec.user_ref,
         "invoke_from": spec.invoke_from, "triggered_from": spec.triggered_from, "graph": spec.graph, "root_node_id": spec.root_node_id,
-        "app_log_from": spec.app_log_from, "pipeline": spec.pipeline,
+        "app_log_from": spec.app_log_from, "pipeline": spec.pipeline, "snippet": bool(getattr(spec.app, "is_snippet", False)),
         "chat": None if chat is None else {"conversation_id": str(chat.conversation.id), "message_id": str(chat.message.id),
                                              "query": chat.query, "dialogue_count": chat.dialogue_count, "new": chat.new,
                                              "invoke_from": chat.invoke_from},
@@ -59,6 +59,10 @@ def from_payload(data: dict):
         from apps.rag_pipeline.models import Pipeline
 
         app = Pipeline.objects.get(id=data["app_id"])
+    elif data.get("snippet"):  # a snippet's draft runs with the snippet in place of an app
+        from apps.snippets.models import CustomizedSnippet
+
+        app = CustomizedSnippet.objects.get(id=data["app_id"])
     else:
         app = App.objects.get(id=data["app_id"])
     workflow = Workflow.objects.get(id=data["workflow_id"])
@@ -129,17 +133,24 @@ def _relay(channel: str):
                     raise RuntimeError(fields["error"])
 
 
-def stream_in_worker(spec) -> StreamingHttpResponse:
-    """The streaming answer of a run that the worker executes (see the module notes)."""
-    from core.http import live_stream
+def stream_in_worker(spec, edit=None) -> StreamingHttpResponse:
+    """The streaming answer of a run that the worker executes (see the module notes); `edit`, when given, may change
+    each event on its way to the client (the CLI adds hints to a chat's message_end)."""
+    from core.http import live_stream, sse_text
 
     channel = uuid.uuid4().hex
     payload = to_payload(spec, channel)
 
+    def edited(text: str) -> str:
+        if edit is None or not text.startswith("data: "):
+            return text
+        return sse_text(edit(json.loads(text[len("data: "):])))
+
     def body():
         yield "event: ping\n\n"
         _enqueue(payload)
-        yield from _relay(channel)
+        for text in _relay(channel):
+            yield edited(text)
 
     resp = StreamingHttpResponse(live_stream(body()), content_type="text/event-stream; charset=utf-8")
     resp["Cache-Control"] = "no-cache"

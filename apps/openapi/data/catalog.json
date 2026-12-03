@@ -1,0 +1,7154 @@
+{
+ "ops": {
+  "check.console_app.dependency": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/dependencies:check",
+   "summary": "Kiểm tra console app dependency"
+  },
+  "check.console_app.dsl": {
+   "bind": {
+    "app_id": "body",
+    "workspace_id": "path",
+    "yaml_content": "body"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "yaml_content": "<yaml text of the app DSL>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "App Id"
+     },
+     "workspace_id": {
+      "type": "string"
+     },
+     "yaml_content": {
+      "description": "Giá trị của tham số",
+      "title": "Yaml Content",
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id",
+     "yaml_content"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/apps/imports:check",
+   "summary": "Kiểm tra console app dsl"
+  },
+  "check.console_app.release": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/release:check",
+   "summary": "Kiểm tra console app release"
+  },
+  "confirm.console_app.dsl_import": {
+   "bind": {
+    "import_id": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "import_id": "<import_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "import_id": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "import_id",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/apps/imports/{import_id}:confirm",
+   "summary": "Xác nhận console app dsl import"
+  },
+  "create.console_app.advanced_chat": {
+   "bind": {
+    "description": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "name": "body",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "name": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 400,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "name": {
+      "description": "Giá trị của tham số",
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id",
+     "name"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/apps/advanced-chat",
+   "summary": "Tạo console app advanced chat"
+  },
+  "create.console_app.workflow": {
+   "bind": {
+    "description": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "name": "body",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "name": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 400,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "name": {
+      "description": "Giá trị của tham số",
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id",
+     "name"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/apps/workflow",
+   "summary": "Tạo console app workflow"
+  },
+  "create.model.credential": {
+   "bind": {
+    "credentials": "body",
+    "model": "body",
+    "model_type": "body",
+    "name": "body",
+    "provider": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "credentials": {
+       "base_url": "<giá trị>"
+      },
+      "model": "<giá trị>",
+      "model_type": "<giá trị>",
+      "provider": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "credentials": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Credentials",
+      "type": "object"
+     },
+     "model": {
+      "description": "Giá trị của tham số",
+      "title": "Model",
+      "type": "string"
+     },
+     "model_type": {
+      "description": "Giá trị của tham số",
+      "enum": [
+       "llm",
+       "text-embedding",
+       "rerank",
+       "speech2text",
+       "moderation",
+       "tts"
+      ],
+      "title": "ModelType",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Name"
+     },
+     "provider": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider",
+     "workspace_id",
+     "model",
+     "model_type",
+     "credentials"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/model-providers/{provider}/models/credentials",
+   "summary": "Tạo model credential"
+  },
+  "create.model_provider.credential": {
+   "bind": {
+    "credentials": "body",
+    "name": "body",
+    "provider": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "credentials": {
+       "openai_api_key": "<from the user>"
+      },
+      "provider": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "credentials": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Credentials",
+      "type": "object"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Name"
+     },
+     "provider": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider",
+     "workspace_id",
+     "credentials"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/model-providers/{provider}/credentials",
+   "summary": "Tạo model provider credential"
+  },
+  "create.tool_provider.credential": {
+   "bind": {
+    "credentials": "body",
+    "name": "body",
+    "provider": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "credentials": {
+       "tavily_api_key": "<from the user>"
+      },
+      "provider": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "credentials": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Credentials",
+      "type": "object"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 30,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Name"
+     },
+     "provider": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider",
+     "workspace_id",
+     "credentials"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/tool-providers/{provider}/credentials",
+   "summary": "Tạo tool provider credential"
+  },
+  "delete.account.current_session": {
+   "bind": {},
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {},
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "DELETE",
+   "path": "/openapi/v1/account/sessions/self",
+   "summary": "Xóa account current session"
+  },
+  "delete.account.session": {
+   "bind": {
+    "session_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "session_id": "<session_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "session_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "session_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "DELETE",
+   "path": "/openapi/v1/account/sessions/{session_id}",
+   "summary": "Xóa account session"
+  },
+  "delete.console_app.env": {
+   "bind": {
+    "app_id": "path",
+    "env_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "env_id": "<env_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "env_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "env_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "DELETE",
+   "path": "/openapi/v1/apps/{app_id}/env/{env_id}",
+   "summary": "Xóa console app env"
+  },
+  "delete.plugin": {
+   "bind": {
+    "plugin_id": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "plugin_id": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "plugin_id": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "plugin_id",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "DELETE",
+   "path": "/openapi/v1/workspaces/{workspace_id}/plugins/{plugin_id}",
+   "summary": "Xóa plugin"
+  },
+  "delete.workspace.member": {
+   "bind": {
+    "member_id": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "member_id": "<member_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "member_id": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "member_id",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "DELETE",
+   "path": "/openapi/v1/workspaces/{workspace_id}/members/{member_id}",
+   "summary": "Xóa workspace member"
+  },
+  "describe.account": {
+   "bind": {},
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {},
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/account",
+   "summary": "Xem account"
+  },
+  "describe.app_info.advanced_chat": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/app-info/advanced-chat",
+   "summary": "Xem app info advanced chat"
+  },
+  "describe.app_info.agent": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/app-info/agent",
+   "summary": "Xem app info agent"
+  },
+  "describe.app_info.agent_chat": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/app-info/agent-chat",
+   "summary": "Xem app info agent chat"
+  },
+  "describe.app_info.chat": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/app-info/chat",
+   "summary": "Xem app info chat"
+  },
+  "describe.app_info.completion": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/app-info/completion",
+   "summary": "Xem app info completion"
+  },
+  "describe.app_info.workflow": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/app-info/workflow",
+   "summary": "Xem app info workflow"
+  },
+  "describe.console_app": {
+   "bind": {
+    "app_id": "path",
+    "fields": "query"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "fields": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "fields": {
+      "default": null,
+      "title": "Fields",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}",
+   "summary": "Xem console app"
+  },
+  "describe.model_provider": {
+   "bind": {
+    "provider": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "provider": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "provider": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/model-providers/{provider}",
+   "summary": "Xem model provider"
+  },
+  "describe.node_type": {
+   "bind": {
+    "node_type": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "node_type": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "node_type": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "node_type"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/node-types/{node_type}",
+   "summary": "Xem node type"
+  },
+  "describe.plugin.task": {
+   "bind": {
+    "task_id": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "task_id": "<task_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "task_id": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "task_id",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/plugin-tasks/{task_id}",
+   "summary": "Xem plugin task"
+  },
+  "describe.run": {
+   "bind": {
+    "app_id": "path",
+    "run_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "run_id": "<run_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "run_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/runs/{run_id}",
+   "summary": "Xem run"
+  },
+  "describe.run.form": {
+   "bind": {
+    "app_id": "path",
+    "form_token": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "form_token": "<form_token>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "form_token": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "form_token"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/human-input-forms/{form_token}",
+   "summary": "Xem run form"
+  },
+  "describe.service_api": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/service-api",
+   "summary": "Xem service api"
+  },
+  "describe.service_api.agent": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/service-api/agent",
+   "summary": "Xem service api agent"
+  },
+  "describe.skill": {
+   "bind": {
+    "skill_id": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "skill_id": "<skill_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "skill_id": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "skill_id",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/skills/{skill_id}",
+   "summary": "Xem skill"
+  },
+  "describe.tool_provider": {
+   "bind": {
+    "provider": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "provider": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "provider": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/tool-providers/{provider}",
+   "summary": "Xem tool provider"
+  },
+  "describe.webapp.advanced_chat": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/webapp/advanced-chat",
+   "summary": "Xem webapp advanced chat"
+  },
+  "describe.webapp.agent": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/webapp/agent",
+   "summary": "Xem webapp agent"
+  },
+  "describe.webapp.agent_chat": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/webapp/agent-chat",
+   "summary": "Xem webapp agent chat"
+  },
+  "describe.webapp.chat": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/webapp/chat",
+   "summary": "Xem webapp chat"
+  },
+  "describe.webapp.completion": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/webapp/completion",
+   "summary": "Xem webapp completion"
+  },
+  "describe.webapp.workflow": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/webapp/workflow",
+   "summary": "Xem webapp workflow"
+  },
+  "describe.webapp_access": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/webapp-access",
+   "summary": "Xem webapp access"
+  },
+  "describe.webapp_access.agent": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/webapp-access/agent",
+   "summary": "Xem webapp access agent"
+  },
+  "describe.workspace": {
+   "bind": {
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {},
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "workspace_id": "<workspace_id>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}",
+   "summary": "Xem workspace"
+  },
+  "export.console_app.dsl": {
+   "bind": {
+    "app_id": "path",
+    "include_secret": "query",
+    "workflow_id": "query"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "include_secret": true,
+      "workflow_id": "<workflow_id>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "include_secret": {
+      "default": false,
+      "description": "Giá trị của tham số",
+      "title": "Include Secret",
+      "type": "boolean"
+     },
+     "workflow_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Workflow Id"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/dsl",
+   "summary": "Xuất console app dsl"
+  },
+  "export.skill": {
+   "bind": {
+    "skill_id": "path",
+    "version_id": "query",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "skill_id": "<skill_id>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "skill_id": "<skill_id>",
+      "version_id": "<version_id>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "skill_id": {
+      "type": "string"
+     },
+     "version_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Version Id"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "skill_id",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "file",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/skills/{skill_id}/archive",
+   "summary": "Xuất skill"
+  },
+  "get.account.session": {
+   "bind": {
+    "limit": "query",
+    "page": "query"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "limit": 20,
+      "page": 1
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "limit": {
+      "default": 100,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "list",
+   "method": "GET",
+   "path": "/openapi/v1/account/sessions",
+   "summary": "Xem account session"
+  },
+  "get.console_app": {
+   "bind": {
+    "limit": "query",
+    "mode": "query",
+    "name": "query",
+    "page": "query",
+    "workspace_id": "query"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "limit": 20,
+      "page": 1
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "mode": "<giá trị>",
+      "name": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "mode": {
+      "anyOf": [
+       {
+        "description": "Giá trị của tham số",
+        "enum": [
+         "completion",
+         "chat",
+         "advanced-chat",
+         "workflow",
+         "agent-chat"
+        ],
+        "title": "SupportedAppType",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Name"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     },
+     "workspace_id": {
+      "format": "uuid",
+      "title": "Workspace Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "list",
+   "method": "GET",
+   "path": "/openapi/v1/apps",
+   "summary": "Xem console app"
+  },
+  "get.console_app.env": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/env",
+   "summary": "Xem console app env"
+  },
+  "get.console_app.version": {
+   "bind": {
+    "app_id": "path",
+    "limit": "query",
+    "named_only": "query",
+    "page": "query"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "named_only": true
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "named_only": {
+      "default": false,
+      "description": "Giá trị của tham số",
+      "title": "Named Only",
+      "type": "boolean"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/versions",
+   "summary": "Xem console app version"
+  },
+  "get.knowledge_base": {
+   "bind": {
+    "limit": "query",
+    "page": "query",
+    "query": "query",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     },
+     "query": {
+      "default": "",
+      "description": "Giá trị của tham số",
+      "title": "Query",
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "list",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/knowledge-bases",
+   "summary": "Xem knowledge base"
+  },
+  "get.model": {
+   "bind": {
+    "limit": "query",
+    "model_type": "query",
+    "page": "query",
+    "provider": "query",
+    "query": "query",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "model_type": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "provider": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "model_type": {
+      "anyOf": [
+       {
+        "description": "Giá trị của tham số",
+        "enum": [
+         "llm",
+         "text-embedding",
+         "rerank",
+         "speech2text",
+         "moderation",
+         "tts"
+        ],
+        "title": "ModelType",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Provider"
+     },
+     "query": {
+      "default": "",
+      "description": "Giá trị của tham số",
+      "title": "Query",
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "list",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/models",
+   "summary": "Xem model"
+  },
+  "get.node_type": {
+   "bind": {},
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {},
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/node-types",
+   "summary": "Xem node type"
+  },
+  "get.plugin": {
+   "bind": {
+    "category": "query",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "category": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "category": {
+      "anyOf": [
+       {
+        "enum": [
+         "tool",
+         "model",
+         "extension",
+         "agent-strategy",
+         "datasource",
+         "trigger"
+        ],
+        "title": "PluginCategory",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/plugins",
+   "summary": "Xem plugin"
+  },
+  "get.run": {
+   "bind": {
+    "app_id": "path",
+    "last_id": "query",
+    "limit": "query",
+    "status": "query",
+    "triggered_from": "query"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "status": "<giá trị>",
+      "triggered_from": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "limit": 1,
+      "triggered_from": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "last_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Last Id"
+     },
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "enum": [
+         "running",
+         "succeeded",
+         "failed",
+         "stopped",
+         "partial-succeeded"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Status"
+     },
+     "triggered_from": {
+      "default": "debugging",
+      "description": "Giá trị của tham số",
+      "enum": [
+       "debugging",
+       "app-run"
+      ],
+      "title": "Triggered From",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/runs",
+   "summary": "Xem run"
+  },
+  "get.run.event": {
+   "bind": {
+    "app_id": "path",
+    "continue_on_pause": "query",
+    "include_state_snapshot": "query",
+    "run_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "run_id": "<workflow_run_id>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "continue_on_pause": true,
+      "run_id": "<workflow_run_id>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "continue_on_pause": {
+      "default": false,
+      "description": "Giá trị của tham số",
+      "title": "Continue On Pause",
+      "type": "boolean"
+     },
+     "include_state_snapshot": {
+      "default": false,
+      "description": "Giá trị của tham số",
+      "title": "Include State Snapshot",
+      "type": "boolean"
+     },
+     "run_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "sse",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/runs/{run_id}/events",
+   "summary": "Xem run event"
+  },
+  "get.run.node": {
+   "bind": {
+    "app_id": "path",
+    "run_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "run_id": "<run_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "run_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "GET",
+   "path": "/openapi/v1/apps/{app_id}/runs/{run_id}/nodes",
+   "summary": "Xem run node"
+  },
+  "get.skill": {
+   "bind": {
+    "keyword": "query",
+    "limit": "query",
+    "page": "query",
+    "tag": "query",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {},
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "keyword": "<giá trị>",
+      "tag": [
+       "<giá trị>"
+      ]
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "keyword": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Keyword"
+     },
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     },
+     "tag": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Tag"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "list",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/skills",
+   "summary": "Xem skill"
+  },
+  "get.skill.version": {
+   "bind": {
+    "limit": "query",
+    "page": "query",
+    "skill_id": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "skill_id": "<skill_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     },
+     "skill_id": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "skill_id",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "list",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/skills/{skill_id}/versions",
+   "summary": "Xem skill version"
+  },
+  "get.tool": {
+   "bind": {
+    "limit": "query",
+    "page": "query",
+    "provider": "query",
+    "provider_type": "query",
+    "query": "query",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "provider_type": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Provider"
+     },
+     "provider_type": {
+      "anyOf": [
+       {
+        "description": "Giá trị của tham số",
+        "enum": [
+         "builtin",
+         "workflow",
+         "api",
+         "mcp"
+        ],
+        "title": "ToolSource",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số"
+     },
+     "query": {
+      "default": "",
+      "description": "Giá trị của tham số",
+      "title": "Query",
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "list",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/tools",
+   "summary": "Xem tool"
+  },
+  "get.workspace": {
+   "bind": {
+    "limit": "query",
+    "page": "query"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "limit": 20,
+      "page": 1
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "list",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces",
+   "summary": "Xem workspace"
+  },
+  "get.workspace.member": {
+   "bind": {
+    "limit": "query",
+    "page": "query",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "read",
+   "examples": [
+    {
+     "input": {
+      "limit": 20,
+      "page": 1
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "limit": {
+      "default": 20,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "page": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Page",
+      "type": "integer"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "list",
+   "method": "GET",
+   "path": "/openapi/v1/workspaces/{workspace_id}/members",
+   "summary": "Xem workspace member"
+  },
+  "import.console_app.dsl": {
+   "bind": {
+    "app_id": "body",
+    "description": "body",
+    "draft_hash": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "mode": "body",
+    "name": "body",
+    "workspace_id": "path",
+    "yaml_content": "body",
+    "yaml_url": "body"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "mode": "<giá trị>",
+      "yaml_content": "<yaml text of the app DSL>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "mode": "<giá trị>",
+      "yaml_url": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "mode": "<giá trị>",
+      "yaml_content": "<yaml text of the app DSL>"
+     },
+     "title": "Ví dụ 3"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "App Id"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "draft_hash": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Draft Hash"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Icon Type"
+     },
+     "mode": {
+      "description": "Giá trị của tham số",
+      "enum": [
+       "yaml-content",
+       "yaml-url"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Name"
+     },
+     "workspace_id": {
+      "type": "string"
+     },
+     "yaml_content": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Yaml Content"
+     },
+     "yaml_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Yaml Url"
+     }
+    },
+    "required": [
+     "workspace_id",
+     "mode"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/apps/imports",
+   "summary": "Nhập console app dsl"
+  },
+  "import.skill": {
+   "bind": {
+    "draft_hash": "body",
+    "files": "file",
+    "skill_id": "body",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "files": {
+       "SKILL.md": "<giá trị>"
+      }
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "draft_hash": "<giá trị>",
+      "files": {
+       "SKILL.md": "<giá trị>"
+      },
+      "skill_id": "<skill_id>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "draft_hash": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9]+$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Draft Hash"
+     },
+     "files": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "format": "binary",
+         "type": "string"
+        },
+        {
+         "items": {
+          "format": "binary",
+          "type": "string"
+         },
+         "type": "array"
+        }
+       ]
+      },
+      "description": "Giá trị của tham số",
+      "title": "Files",
+      "type": "object"
+     },
+     "skill_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Skill Id"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id",
+     "files"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/skills/imports",
+   "summary": "Nhập skill"
+  },
+  "install.plugin": {
+   "bind": {
+    "identifiers": "body",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "identifiers": [
+       "<giá trị>"
+      ]
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "identifiers": {
+      "description": "Giá trị của tham số",
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "title": "Identifiers",
+      "type": "array"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id",
+     "identifiers"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/plugins:install",
+   "summary": "Cài plugin"
+  },
+  "invite.workspace.member": {
+   "bind": {
+    "email": "body",
+    "role": "body",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "email": "<giá trị>",
+      "role": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "email": "<giá trị>",
+      "role": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "email": {
+      "title": "Email",
+      "type": "string"
+     },
+     "role": {
+      "enum": [
+       "normal",
+       "admin"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id",
+     "email",
+     "role"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/members",
+   "summary": "Mời workspace member"
+  },
+  "publish.console_app": {
+   "bind": {
+    "app_id": "path",
+    "marked_comment": "body",
+    "marked_name": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "marked_comment": "<giá trị>",
+      "marked_name": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "marked_comment": {
+      "default": "",
+      "description": "Giá trị của tham số",
+      "maxLength": 100,
+      "title": "Marked Comment",
+      "type": "string"
+     },
+     "marked_name": {
+      "default": "",
+      "description": "Giá trị của tham số",
+      "maxLength": 20,
+      "title": "Marked Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}:publish",
+   "summary": "Xuất bản console app"
+  },
+  "publish.skill": {
+   "bind": {
+    "publish_note": "body",
+    "skill_id": "path",
+    "version_name": "body",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "skill_id": "<skill_id>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "publish_note": "<giá trị>",
+      "skill_id": "<skill_id>",
+      "version_name": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "publish_note": {
+      "default": "",
+      "description": "Giá trị của tham số",
+      "maxLength": 1024,
+      "title": "Publish Note",
+      "type": "string"
+     },
+     "skill_id": {
+      "type": "string"
+     },
+     "version_name": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Version Name"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "skill_id",
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}/skills/{skill_id}:publish",
+   "summary": "Xuất bản skill"
+  },
+  "reset.webapp": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/webapp:reset",
+   "summary": "Đặt lại webapp"
+  },
+  "reset.webapp.agent": {
+   "bind": {
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/webapp/agent:reset",
+   "summary": "Đặt lại webapp agent"
+  },
+  "restore.console_app.version": {
+   "bind": {
+    "app_id": "path",
+    "version_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "version_id": "<version_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "version_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "version_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/versions/{version_id}:restore",
+   "summary": "Khôi phục console app version"
+  },
+  "run.console_app.advanced_chat": {
+   "bind": {
+    "app_id": "path",
+    "attachments": "file",
+    "auto_generate_name": "body",
+    "conversation_id": "body",
+    "files": "file",
+    "inputs": "body",
+    "query": "body",
+    "workflow_id": "body",
+    "workspace_id": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "conversation_id": "<conversation_id>",
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "files": {
+       "document": "<giá trị>"
+      },
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 3"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "attachments": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "binary",
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Attachments"
+     },
+     "auto_generate_name": {
+      "default": true,
+      "description": "Giá trị của tham số",
+      "title": "Auto Generate Name",
+      "type": "boolean"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Conversation Id"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "binary",
+           "type": "string"
+          },
+          {
+           "items": {
+            "format": "binary",
+            "type": "string"
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Files"
+     },
+     "inputs": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Inputs",
+      "type": "object"
+     },
+     "query": {
+      "description": "Giá trị của tham số",
+      "title": "Query",
+      "type": "string"
+     },
+     "workflow_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Workflow Id"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Workspace Id"
+     }
+    },
+    "required": [
+     "app_id",
+     "query"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "sse",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/advanced-chat:run",
+   "summary": "Chạy console app advanced chat"
+  },
+  "run.console_app.chat": {
+   "bind": {
+    "app_id": "path",
+    "attachments": "file",
+    "auto_generate_name": "body",
+    "conversation_id": "body",
+    "files": "file",
+    "inputs": "body",
+    "query": "body",
+    "workspace_id": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "conversation_id": "<conversation_id>",
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "attachments": [
+       "<giá trị>"
+      ],
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 3"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "files": {
+       "document": "<giá trị>"
+      },
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 4"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "attachments": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "binary",
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Attachments"
+     },
+     "auto_generate_name": {
+      "default": true,
+      "description": "Giá trị của tham số",
+      "title": "Auto Generate Name",
+      "type": "boolean"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Conversation Id"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "binary",
+           "type": "string"
+          },
+          {
+           "items": {
+            "format": "binary",
+            "type": "string"
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Files"
+     },
+     "inputs": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Inputs",
+      "type": "object"
+     },
+     "query": {
+      "description": "Giá trị của tham số",
+      "title": "Query",
+      "type": "string"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Workspace Id"
+     }
+    },
+    "required": [
+     "app_id",
+     "query"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "sse",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/chat:run",
+   "summary": "Chạy console app chat"
+  },
+  "run.console_app.completion": {
+   "bind": {
+    "app_id": "path",
+    "attachments": "file",
+    "files": "file",
+    "inputs": "body",
+    "query": "body",
+    "workspace_id": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "inputs": {
+       "text": "<giá trị>"
+      }
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "files": {
+       "document": "<giá trị>"
+      }
+     },
+     "title": "Ví dụ 3"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "attachments": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "binary",
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Attachments"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "binary",
+           "type": "string"
+          },
+          {
+           "items": {
+            "format": "binary",
+            "type": "string"
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Files"
+     },
+     "inputs": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Inputs",
+      "type": "object"
+     },
+     "query": {
+      "default": "",
+      "description": "Giá trị của tham số",
+      "title": "Query",
+      "type": "string"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Workspace Id"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "sse",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/completion:run",
+   "summary": "Chạy console app completion"
+  },
+  "run.console_app.workflow": {
+   "bind": {
+    "app_id": "path",
+    "attachments": "file",
+    "files": "file",
+    "inputs": "body",
+    "workflow_id": "body",
+    "workspace_id": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "inputs": {
+       "language": "<giá trị>",
+       "topic": "<giá trị>"
+      }
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "files": {
+       "document": "<giá trị>"
+      }
+     },
+     "title": "Ví dụ 2"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "files": {
+       "pages": [
+        "<giá trị>",
+        "<giá trị>"
+       ]
+      }
+     },
+     "title": "Ví dụ 3"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "workflow_id": "<workflow_id>"
+     },
+     "title": "Ví dụ 4"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "attachments": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "binary",
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Attachments"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "binary",
+           "type": "string"
+          },
+          {
+           "items": {
+            "format": "binary",
+            "type": "string"
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Files"
+     },
+     "inputs": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Inputs",
+      "type": "object"
+     },
+     "workflow_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Workflow Id"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Workspace Id"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "sse",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/workflow:run",
+   "summary": "Chạy console app workflow"
+  },
+  "set.app_info.advanced_chat": {
+   "bind": {
+    "app_id": "path",
+    "description": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "max_active_requests": "body",
+    "name": "body",
+    "use_icon_as_answer_icon": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "name": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 400,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "max_active_requests": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Max Active Requests"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Name"
+     },
+     "use_icon_as_answer_icon": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Use Icon As Answer Icon"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/app-info/advanced-chat",
+   "summary": "Đặt app info advanced chat"
+  },
+  "set.app_info.agent": {
+   "bind": {
+    "app_id": "path",
+    "description": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "max_active_requests": "body",
+    "name": "body",
+    "role": "body",
+    "use_icon_as_answer_icon": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "name": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 400,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "max_active_requests": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Max Active Requests"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Name"
+     },
+     "role": {
+      "anyOf": [
+       {
+        "maxLength": 255,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Role"
+     },
+     "use_icon_as_answer_icon": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Use Icon As Answer Icon"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/app-info/agent",
+   "summary": "Đặt app info agent"
+  },
+  "set.app_info.agent_chat": {
+   "bind": {
+    "app_id": "path",
+    "description": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "max_active_requests": "body",
+    "name": "body",
+    "use_icon_as_answer_icon": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "name": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 400,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "max_active_requests": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Max Active Requests"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Name"
+     },
+     "use_icon_as_answer_icon": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Use Icon As Answer Icon"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/app-info/agent-chat",
+   "summary": "Đặt app info agent chat"
+  },
+  "set.app_info.chat": {
+   "bind": {
+    "app_id": "path",
+    "description": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "max_active_requests": "body",
+    "name": "body",
+    "use_icon_as_answer_icon": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "name": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 400,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "max_active_requests": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Max Active Requests"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Name"
+     },
+     "use_icon_as_answer_icon": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Use Icon As Answer Icon"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/app-info/chat",
+   "summary": "Đặt app info chat"
+  },
+  "set.app_info.completion": {
+   "bind": {
+    "app_id": "path",
+    "description": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "max_active_requests": "body",
+    "name": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "name": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 400,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "max_active_requests": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Max Active Requests"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Name"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/app-info/completion",
+   "summary": "Đặt app info completion"
+  },
+  "set.app_info.workflow": {
+   "bind": {
+    "app_id": "path",
+    "description": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "max_active_requests": "body",
+    "name": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "name": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 400,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "max_active_requests": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Max Active Requests"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Name"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/app-info/workflow",
+   "summary": "Đặt app info workflow"
+  },
+  "set.console_app.env": {
+   "bind": {
+    "app_id": "path",
+    "description": "body",
+    "env_id": "path",
+    "name": "body",
+    "value": "body",
+    "value_type": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "env_id": "<env_id>",
+      "name": "<giá trị>",
+      "value": "<giá trị>",
+      "value_type": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "description": {
+      "default": "",
+      "description": "Giá trị của tham số",
+      "title": "Description",
+      "type": "string"
+     },
+     "env_id": {
+      "type": "string"
+     },
+     "name": {
+      "description": "Giá trị của tham số",
+      "title": "Name",
+      "type": "string"
+     },
+     "value": {
+      "description": "Giá trị của tham số",
+      "title": "Value"
+     },
+     "value_type": {
+      "description": "Giá trị của tham số",
+      "enum": [
+       "string",
+       "number",
+       "secret"
+      ],
+      "title": "EnvVariableValueType",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "env_id",
+     "name",
+     "value_type",
+     "value"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PUT",
+   "path": "/openapi/v1/apps/{app_id}/env/{env_id}",
+   "summary": "Đặt console app env"
+  },
+  "set.model.credential": {
+   "bind": {
+    "credential_id": "path",
+    "credentials": "body",
+    "model": "body",
+    "model_type": "body",
+    "name": "body",
+    "provider": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "credential_id": "<credential_id>",
+      "credentials": {
+       "base_url": "<giá trị>"
+      },
+      "model": "<giá trị>",
+      "model_type": "<giá trị>",
+      "provider": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "credential_id": {
+      "type": "string"
+     },
+     "credentials": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Credentials",
+      "type": "object"
+     },
+     "model": {
+      "description": "Giá trị của tham số",
+      "title": "Model",
+      "type": "string"
+     },
+     "model_type": {
+      "description": "Giá trị của tham số",
+      "enum": [
+       "llm",
+       "text-embedding",
+       "rerank",
+       "speech2text",
+       "moderation",
+       "tts"
+      ],
+      "title": "ModelType",
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Name"
+     },
+     "provider": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "credential_id",
+     "provider",
+     "workspace_id",
+     "model",
+     "model_type",
+     "credentials"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/workspaces/{workspace_id}/model-providers/{provider}/models/credentials/{credential_id}",
+   "summary": "Đặt model credential"
+  },
+  "set.model_provider.credential": {
+   "bind": {
+    "credential_id": "path",
+    "credentials": "body",
+    "name": "body",
+    "provider": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "credential_id": "<credential_id>",
+      "credentials": {
+       "openai_api_key": "<from the user>"
+      },
+      "provider": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "credential_id": {
+      "type": "string"
+     },
+     "credentials": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Credentials",
+      "type": "object"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Name"
+     },
+     "provider": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "credential_id",
+     "provider",
+     "workspace_id",
+     "credentials"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/workspaces/{workspace_id}/model-providers/{provider}/credentials/{credential_id}",
+   "summary": "Đặt model provider credential"
+  },
+  "set.service_api": {
+   "bind": {
+    "app_id": "path",
+    "enabled": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "enabled": true
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "enabled": {
+      "description": "Giá trị của tham số",
+      "title": "Enabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "app_id",
+     "enabled"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/service-api",
+   "summary": "Đặt service api"
+  },
+  "set.service_api.agent": {
+   "bind": {
+    "app_id": "path",
+    "enabled": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "enabled": true
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "enabled": {
+      "description": "Giá trị của tham số",
+      "title": "Enabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "app_id",
+     "enabled"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/service-api/agent",
+   "summary": "Đặt service api agent"
+  },
+  "set.tool_provider.credential": {
+   "bind": {
+    "credential_id": "path",
+    "credentials": "body",
+    "name": "body",
+    "provider": "path",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "credential_id": "<credential_id>",
+      "credentials": {
+       "tavily_api_key": "<from the user>"
+      },
+      "provider": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "credential_id": {
+      "type": "string"
+     },
+     "credentials": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Credentials",
+      "type": "object"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 30,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Name"
+     },
+     "provider": {
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "credential_id",
+     "provider",
+     "workspace_id",
+     "credentials"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/workspaces/{workspace_id}/tool-providers/{provider}/credentials/{credential_id}",
+   "summary": "Đặt tool provider credential"
+  },
+  "set.webapp.advanced_chat": {
+   "bind": {
+    "app_id": "path",
+    "chat_color_theme": "body",
+    "chat_color_theme_inverted": "body",
+    "copyright": "body",
+    "custom_disclaimer": "body",
+    "default_language": "body",
+    "description": "body",
+    "enabled": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "input_placeholder": "body",
+    "privacy_policy": "body",
+    "show_workflow_steps": "body",
+    "title": "body",
+    "use_icon_as_answer_icon": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "enabled": true,
+      "title": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "chat_color_theme": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Chat Color Theme"
+     },
+     "chat_color_theme_inverted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Chat Color Theme Inverted"
+     },
+     "copyright": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Copyright"
+     },
+     "custom_disclaimer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Custom Disclaimer"
+     },
+     "default_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Default Language"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Enabled"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "input_placeholder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Input Placeholder"
+     },
+     "privacy_policy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Privacy Policy"
+     },
+     "show_workflow_steps": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Show Workflow Steps"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Title"
+     },
+     "use_icon_as_answer_icon": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Use Icon As Answer Icon"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/webapp/advanced-chat",
+   "summary": "Đặt webapp advanced chat"
+  },
+  "set.webapp.agent": {
+   "bind": {
+    "app_id": "path",
+    "chat_color_theme": "body",
+    "chat_color_theme_inverted": "body",
+    "copyright": "body",
+    "custom_disclaimer": "body",
+    "default_language": "body",
+    "description": "body",
+    "enabled": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "input_placeholder": "body",
+    "privacy_policy": "body",
+    "title": "body",
+    "use_icon_as_answer_icon": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "enabled": true,
+      "title": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "chat_color_theme": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Chat Color Theme"
+     },
+     "chat_color_theme_inverted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Chat Color Theme Inverted"
+     },
+     "copyright": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Copyright"
+     },
+     "custom_disclaimer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Custom Disclaimer"
+     },
+     "default_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Default Language"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Enabled"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "input_placeholder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Input Placeholder"
+     },
+     "privacy_policy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Privacy Policy"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Title"
+     },
+     "use_icon_as_answer_icon": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Use Icon As Answer Icon"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/webapp/agent",
+   "summary": "Đặt webapp agent"
+  },
+  "set.webapp.agent_chat": {
+   "bind": {
+    "app_id": "path",
+    "chat_color_theme": "body",
+    "chat_color_theme_inverted": "body",
+    "copyright": "body",
+    "custom_disclaimer": "body",
+    "default_language": "body",
+    "description": "body",
+    "enabled": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "input_placeholder": "body",
+    "privacy_policy": "body",
+    "title": "body",
+    "use_icon_as_answer_icon": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "enabled": true,
+      "title": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "chat_color_theme": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Chat Color Theme"
+     },
+     "chat_color_theme_inverted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Chat Color Theme Inverted"
+     },
+     "copyright": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Copyright"
+     },
+     "custom_disclaimer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Custom Disclaimer"
+     },
+     "default_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Default Language"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Enabled"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "input_placeholder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Input Placeholder"
+     },
+     "privacy_policy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Privacy Policy"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Title"
+     },
+     "use_icon_as_answer_icon": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Use Icon As Answer Icon"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/webapp/agent-chat",
+   "summary": "Đặt webapp agent chat"
+  },
+  "set.webapp.chat": {
+   "bind": {
+    "app_id": "path",
+    "chat_color_theme": "body",
+    "chat_color_theme_inverted": "body",
+    "copyright": "body",
+    "custom_disclaimer": "body",
+    "default_language": "body",
+    "description": "body",
+    "enabled": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "input_placeholder": "body",
+    "privacy_policy": "body",
+    "title": "body",
+    "use_icon_as_answer_icon": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "enabled": true,
+      "title": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "chat_color_theme": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Chat Color Theme"
+     },
+     "chat_color_theme_inverted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Chat Color Theme Inverted"
+     },
+     "copyright": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Copyright"
+     },
+     "custom_disclaimer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Custom Disclaimer"
+     },
+     "default_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Default Language"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Enabled"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "input_placeholder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Input Placeholder"
+     },
+     "privacy_policy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Privacy Policy"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Title"
+     },
+     "use_icon_as_answer_icon": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Use Icon As Answer Icon"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/webapp/chat",
+   "summary": "Đặt webapp chat"
+  },
+  "set.webapp.completion": {
+   "bind": {
+    "app_id": "path",
+    "copyright": "body",
+    "custom_disclaimer": "body",
+    "default_language": "body",
+    "description": "body",
+    "enabled": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "privacy_policy": "body",
+    "title": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "enabled": true,
+      "title": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "copyright": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Copyright"
+     },
+     "custom_disclaimer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Custom Disclaimer"
+     },
+     "default_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Default Language"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Enabled"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "privacy_policy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Privacy Policy"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Title"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/webapp/completion",
+   "summary": "Đặt webapp completion"
+  },
+  "set.webapp.workflow": {
+   "bind": {
+    "app_id": "path",
+    "copyright": "body",
+    "custom_disclaimer": "body",
+    "default_language": "body",
+    "description": "body",
+    "enabled": "body",
+    "icon": "body",
+    "icon_background": "body",
+    "icon_type": "body",
+    "privacy_policy": "body",
+    "show_workflow_steps": "body",
+    "title": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "enabled": true,
+      "title": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "copyright": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Copyright"
+     },
+     "custom_disclaimer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Custom Disclaimer"
+     },
+     "default_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Default Language"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Description"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Enabled"
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon"
+     },
+     "icon_background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Background"
+     },
+     "icon_type": {
+      "anyOf": [
+       {
+        "enum": [
+         "emoji",
+         "image",
+         "link"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Icon Type"
+     },
+     "privacy_policy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Privacy Policy"
+     },
+     "show_workflow_steps": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Show Workflow Steps"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Title"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/apps/{app_id}/webapp/workflow",
+   "summary": "Đặt webapp workflow"
+  },
+  "set.webapp_access": {
+   "bind": {
+    "access_mode": "body",
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "access_mode": "<giá trị>",
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "access_mode": {
+      "description": "Giá trị của tham số",
+      "enum": [
+       "public",
+       "private",
+       "private_all",
+       "sso_verified"
+      ],
+      "title": "WebAppAccessMode",
+      "type": "string"
+     },
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "access_mode"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PUT",
+   "path": "/openapi/v1/apps/{app_id}/webapp-access",
+   "summary": "Đặt webapp access"
+  },
+  "set.webapp_access.agent": {
+   "bind": {
+    "access_mode": "body",
+    "app_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "access_mode": "<giá trị>",
+      "app_id": "<app_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "access_mode": {
+      "description": "Giá trị của tham số",
+      "enum": [
+       "public",
+       "private",
+       "private_all",
+       "sso_verified"
+      ],
+      "title": "WebAppAccessMode",
+      "type": "string"
+     },
+     "app_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "access_mode"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PUT",
+   "path": "/openapi/v1/apps/{app_id}/webapp-access/agent",
+   "summary": "Đặt webapp access agent"
+  },
+  "set.workspace.member_role": {
+   "bind": {
+    "member_id": "path",
+    "role": "body",
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "member_id": "<member_id>",
+      "role": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "member_id": "<member_id>",
+      "role": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "member_id": {
+      "type": "string"
+     },
+     "role": {
+      "enum": [
+       "normal",
+       "admin"
+      ],
+      "title": "Role",
+      "type": "string"
+     },
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "member_id",
+     "workspace_id",
+     "role"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "PATCH",
+   "path": "/openapi/v1/workspaces/{workspace_id}/members/{member_id}",
+   "summary": "Đặt workspace member role"
+  },
+  "stop.run": {
+   "bind": {
+    "app_id": "path",
+    "run_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "run_id": "<run_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "run_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/runs/{run_id}:stop",
+   "summary": "Dừng run"
+  },
+  "stop.task": {
+   "bind": {
+    "app_id": "path",
+    "task_id": "path"
+   },
+   "deprecated": false,
+   "effect": "destructive",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "task_id": "<task_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "task_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "task_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/tasks/{task_id}:stop",
+   "summary": "Dừng task"
+  },
+  "submit.run.form": {
+   "bind": {
+    "action": "body",
+    "app_id": "path",
+    "files": "file",
+    "form_token": "path",
+    "inputs": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "action": "<giá trị>",
+      "app_id": "<app_id>",
+      "form_token": "<form_token>",
+      "inputs": {
+       "comment": "<giá trị>"
+      }
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "action": "<giá trị>",
+      "app_id": "<app_id>",
+      "files": {
+       "evidence": "<giá trị>"
+      },
+      "form_token": "<form_token>",
+      "inputs": {}
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "action": {
+      "description": "Giá trị của tham số",
+      "title": "Action",
+      "type": "string"
+     },
+     "app_id": {
+      "type": "string"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "binary",
+           "type": "string"
+          },
+          {
+           "items": {
+            "format": "binary",
+            "type": "string"
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Files"
+     },
+     "form_token": {
+      "type": "string"
+     },
+     "inputs": {
+      "additionalProperties": {},
+      "description": "Giá trị của tham số",
+      "examples": [
+       {
+        "attachment": {
+         "transfer_method": "local_file",
+         "type": "document",
+         "upload_file_id": "4e0d1b87-52f2-49f6-b8c6-95cd9c954b3e"
+        },
+        "attachments": [
+         {
+          "transfer_method": "local_file",
+          "type": "document",
+          "upload_file_id": "1a77f0df-c0e6-461c-987c-e72526f341ee"
+         },
+         {
+          "transfer_method": "remote_url",
+          "type": "document",
+          "url": "https://example.com/report.pdf"
+         }
+        ],
+        "decision": "approve"
+       }
+      ],
+      "title": "Inputs",
+      "type": "object"
+     }
+    },
+    "required": [
+     "app_id",
+     "form_token",
+     "inputs",
+     "action"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/human-input-forms/{form_token}:submit",
+   "summary": "Gửi run form"
+  },
+  "switch.workspace": {
+   "bind": {
+    "workspace_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "workspace_id": "<workspace_id>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "workspace_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace_id"
+    ],
+    "type": "object"
+   },
+   "internal": true,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/workspaces/{workspace_id}:switch",
+   "summary": "Chuyển workspace"
+  },
+  "test.console_app.advanced_chat": {
+   "bind": {
+    "app_id": "path",
+    "attachments": "file",
+    "auto_generate_name": "body",
+    "conversation_id": "body",
+    "files": "file",
+    "inputs": "body",
+    "query": "body",
+    "workspace_id": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "files": {
+       "document": "<giá trị>"
+      },
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "attachments": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "binary",
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Attachments"
+     },
+     "auto_generate_name": {
+      "default": true,
+      "description": "Giá trị của tham số",
+      "title": "Auto Generate Name",
+      "type": "boolean"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Conversation Id"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "binary",
+           "type": "string"
+          },
+          {
+           "items": {
+            "format": "binary",
+            "type": "string"
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Files"
+     },
+     "inputs": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Inputs",
+      "type": "object"
+     },
+     "query": {
+      "description": "Giá trị của tham số",
+      "title": "Query",
+      "type": "string"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Workspace Id"
+     }
+    },
+    "required": [
+     "app_id",
+     "query"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "sse",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/draft/advanced-chat:run",
+   "summary": "Test console app advanced chat"
+  },
+  "test.console_app.workflow": {
+   "bind": {
+    "app_id": "path",
+    "attachments": "file",
+    "files": "file",
+    "inputs": "body",
+    "workspace_id": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "inputs": {
+       "topic": "<giá trị>"
+      }
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "files": {
+       "document": "<giá trị>"
+      }
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "attachments": {
+      "anyOf": [
+       {
+        "items": {
+         "format": "binary",
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Attachments"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "binary",
+           "type": "string"
+          },
+          {
+           "items": {
+            "format": "binary",
+            "type": "string"
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Files"
+     },
+     "inputs": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Inputs",
+      "type": "object"
+     },
+     "workspace_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Workspace Id"
+     }
+    },
+    "required": [
+     "app_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "sse",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/draft/workflow:run",
+   "summary": "Test console app workflow"
+  },
+  "test.node.advanced_chat": {
+   "bind": {
+    "app_id": "path",
+    "files": "file",
+    "inputs": "body",
+    "node_id": "path",
+    "query": "body"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "node_id": "<node_id>",
+      "query": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "binary",
+           "type": "string"
+          },
+          {
+           "items": {
+            "format": "binary",
+            "type": "string"
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Files"
+     },
+     "inputs": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Inputs",
+      "type": "object"
+     },
+     "node_id": {
+      "type": "string"
+     },
+     "query": {
+      "default": "",
+      "description": "Giá trị của tham số",
+      "title": "Query",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "node_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/draft/advanced-chat/nodes/{node_id}:run",
+   "summary": "Test node advanced chat"
+  },
+  "test.node.workflow": {
+   "bind": {
+    "app_id": "path",
+    "files": "file",
+    "inputs": "body",
+    "node_id": "path"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "node_id": "<node_id>"
+     },
+     "title": "Ví dụ 1"
+    },
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "inputs": {
+       "#llm.text#": "<giá trị>"
+      },
+      "node_id": "<node_id>"
+     },
+     "title": "Ví dụ 2"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "files": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "binary",
+           "type": "string"
+          },
+          {
+           "items": {
+            "format": "binary",
+            "type": "string"
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Giá trị của tham số",
+      "title": "Files"
+     },
+     "inputs": {
+      "additionalProperties": true,
+      "description": "Giá trị của tham số",
+      "title": "Inputs",
+      "type": "object"
+     },
+     "node_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "node_id"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/draft/workflow/nodes/{node_id}:run",
+   "summary": "Test node workflow"
+  },
+  "upload.console_app.file": {
+   "bind": {
+    "app_id": "path",
+    "file": "file"
+   },
+   "deprecated": false,
+   "effect": "write",
+   "examples": [
+    {
+     "input": {
+      "app_id": "<app_id>",
+      "file": "<giá trị>"
+     },
+     "title": "Ví dụ 1"
+    }
+   ],
+   "input": {
+    "properties": {
+     "app_id": {
+      "type": "string"
+     },
+     "file": {
+      "description": "Giá trị của tham số",
+      "format": "binary",
+      "title": "File",
+      "type": "string"
+     }
+    },
+    "required": [
+     "app_id",
+     "file"
+    ],
+    "type": "object"
+   },
+   "internal": false,
+   "kind": "object",
+   "method": "POST",
+   "path": "/openapi/v1/apps/{app_id}/files",
+   "summary": "Tải lên console app file"
+  }
+ }
+}

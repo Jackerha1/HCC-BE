@@ -118,13 +118,16 @@ def graph_plugin_ids(graph: dict) -> list[str]:
     return found
 
 
-def _installed(tenant_id: str) -> dict[str, dict]:
-    from apps.plugins.services import list_installed
+def _installations(tenant_id: str, plugin_ids: list[str]) -> dict[str, dict]:
+    """The workspace's installations of these plugins, asked of the daemon as Dify does for an export (installation/
+    fetch/batch with the graph's plugin ids, also when there are none: flows t, zu)."""
+    from apps.plugins import daemon
 
     try:
-        return {p["plugin_id"]: p for p in list_installed(str(tenant_id))}
+        found = daemon.request("POST", str(tenant_id), "management/installation/fetch/batch", json_body={"plugin_ids": plugin_ids})
     except Exception:  # noqa: BLE001 - without the daemon no plugin counts as installed
         return {}
+    return {p["plugin_id"]: p for p in found or [] if p.get("plugin_id")}
 
 
 def dependency(installation: dict) -> dict:
@@ -141,8 +144,9 @@ def dependency(installation: dict) -> dict:
 
 
 def dependencies(tenant_id: str, graph: dict) -> list[dict]:
-    installed = _installed(tenant_id)
-    return [dependency(installed[pid]) for pid in graph_plugin_ids(graph) if pid in installed]
+    ids = graph_plugin_ids(graph)
+    installed = _installations(tenant_id, ids)
+    return [dependency(installed[pid]) for pid in ids if pid in installed]
 
 
 def _dependency_plugin_id(dep: dict) -> str | None:

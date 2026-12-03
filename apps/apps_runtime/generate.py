@@ -45,7 +45,7 @@ from graphon.model_runtime.entities.llm_entities import LLMUsage
 from graphon.model_runtime.entities.message_entities import AssistantPromptMessage, PromptMessage, SystemPromptMessage, UserPromptMessage
 
 from apps.applications.models import App, Conversation, Message, MessageAgentThought
-from apps.moderation import keywords as moderation
+from apps.moderation import service as moderation
 from core import kv
 from core.errors import ApiError
 from core.http import Pings, sse_text
@@ -189,8 +189,11 @@ class Run:
 
     # ------------------------------------------------------------ setup
     def prepare(self):
+        from apps.extensions import tools as external_tools
+
         spec = self.spec
         config = spec.config
+        external_tools.check_run(config.get("external_data_tools"))
         chat = spec.mode in ("chat", "agent-chat")
         conversation = None
         if chat and spec.conversation_id:
@@ -263,7 +266,7 @@ class Run:
 
     @property
     def shows_usage(self) -> bool:
-        return self.spec.caller.invoke_from != "web-app"  # the web app's stream carries no usage (flow v)
+        return self.spec.caller.invoke_from not in ("web-app", "explore")  # their streams carry no usage (flows v, zq)
 
     def end_event(self) -> dict:
         usage = self.usage or empty_usage(time.perf_counter() - self.started)
@@ -311,7 +314,7 @@ class Run:
 
     def build_prompt(self) -> list[PromptMessage]:
         config = self.spec.config
-        rendered = forms.render(config.get("pre_prompt"), self.inputs)
+        rendered = forms.render(config.get("pre_prompt"), self.inputs, prompt=True)
         if self.spec.mode == "completion":
             return [UserPromptMessage(content=rendered + "\n")]
         messages: list[PromptMessage] = []
@@ -382,31 +385,47 @@ class Run:
     def events(self) -> Generator[dict]:
         try:
             yield from self._events()
+        except moderation.Unavailable as exc:
+            # an extension that fails a moderation call ends the answer (zw: no id or task_id in this event)
+            self.status, self.error = "error", exc.message
+            self._finish()
+            base = {k: v for k, v in self.base().items() if k not in ("id", "task_id")}
+            yield {"event": "error", **base, "status": exc.status, "code": exc.code, "message": exc.message}
         finally:
             ratelimit.leave(self.spec.app, self.slot)
 
     def _events(self) -> Iterator[dict]:
         spec = self.spec
-        preset = moderation.check_input(spec.config.get("sensitive_word_avoidance"), self.inputs, spec.query)
+        feature = spec.config.get("sensitive_word_avoidance")
+        verdict = moderation.check_input(spec.app.tenant_id, spec.app.id, feature, self.inputs, spec.query)
+        preset = verdict.preset
+        if preset is None:
+            self.inputs, spec.query = verdict.inputs, verdict.query  # an extension may override them
         if preset is not None:
+            # the preset answer goes through output moderation like any answer (zw: the plugin judges it too) and is
+            # then sent whole; without output moderation a stream gets it one character per message event (zw)
+            held = moderation.holds_output(feature)
+            if held and (hit := moderation.check_output(spec.app.tenant_id, spec.app.id, feature, preset)) is not None:
+                preset = hit.text
             self.answer_parts = [preset]
             self.usage = empty_usage(time.perf_counter() - self.started)
             self.prompt = []
-            yield self.chunk_event(preset)
+            for piece in ([preset] if held or not self.client_streams else list(preset)):
+                yield self.chunk_event(piece)
             self._finish()
             yield self.end_event()
             return
         if spec.mode in ("chat", "agent-chat"):
             from apps.annotations import reply
 
-            hit = reply.match(spec.app, spec.query, self.message, spec.caller)
-            if hit is not None:
+            answered = reply.match(spec.app, spec.query, self.message, spec.caller)
+            if answered is not None:
                 self.prompt = self.build_prompt()  # the prompt is kept even when an annotation answers (flow x)
                 # the annotation's answer streams one character per message event (flow x)
-                self.annotation = hit.annotation
-                self.answer_parts = [hit.annotation.content]
+                self.annotation = answered.annotation
+                self.answer_parts = [answered.annotation.content]
                 self.usage = empty_usage(time.perf_counter() - self.started)
-                for character in hit.annotation.content:
+                for character in answered.annotation.content:
                     yield self.chunk_event(character)
                 self._finish()
                 yield self.end_event()
@@ -422,9 +441,9 @@ class Run:
         if spec.mode == "agent-chat":
             yield from self._agent(llm)
             return
-        feature = spec.config.get("sensitive_word_avoidance")
         hold = moderation.holds_output(feature)
         pending: list[str] = []  # moderated stream: text received since the last piece was sent
+        sent: list[str] = []  # moderated stream: the pieces sent, an overridden piece as its new text
         items = self._pump(llm, self.prompt)
         while True:
             try:
@@ -452,17 +471,19 @@ class Run:
                 elif self.client_streams:
                     pending.append(value)
                     if sum(map(len, pending)) >= settings.MODERATION_BUFFER_SIZE:
-                        replaced = moderation.check_output(feature, "".join(self.answer_parts))
-                        if replaced is not None:
+                        # each piece is judged on its own (zw: the extension and the plugin get one piece per call)
+                        hit = moderation.check_output(spec.app.tenant_id, spec.app.id, feature, "".join(pending))
+                        if hit is not None and not hit.overridden:
                             # ends like a stop, but the model stream is read to its end (Dify's daemon call
                             # streams every chunk, flow t)
-                            self.answer_parts = [replaced]
-                            yield self.replace_event(replaced)
+                            self.answer_parts = [hit.text]
+                            yield self.replace_event(hit.text)
                             self.usage = stopped_usage(time.perf_counter() - self.started)
                             self._finish()
                             yield self.end_event()
                             return
-                        yield self.chunk_event("".join(pending))
+                        sent.append(hit.text if hit is not None else "".join(pending))
+                        yield self.chunk_event(sent[-1])
                         pending.clear()
             elif kind == "usage":
                 self.usage = value
@@ -475,18 +496,29 @@ class Run:
                 break
         if hold:
             answer = "".join(self.answer_parts)
+            tenant, app_id = spec.app.tenant_id, spec.app.id
             if self.client_streams:
-                replaced = moderation.check_output(feature, answer)
+                rest = "".join(pending)
+                hit = moderation.check_output(tenant, app_id, feature, rest) if rest else None
+                if hit is not None and not hit.overridden:
+                    self.answer_parts = [hit.text]
+                    yield self.replace_event(hit.text)
+                else:
+                    if rest:  # the rest, or its overridden text (zw: sent as an ordinary message event)
+                        sent.append(hit.text if hit is not None else rest)
+                        yield self.chunk_event(sent[-1])
+                    self.answer_parts = sent
             else:
                 size = max(1, settings.MODERATION_NON_STREAM_SEGMENT_SIZE)
-                replaced = next((flagged for start in range(0, max(len(answer), 1), size)
-                                 if (flagged := moderation.check_output(feature, answer[start:start + size])) is not None), None)
-            if replaced is not None:
-                self.answer_parts = [replaced]
-                if self.client_streams:
-                    yield self.replace_event(replaced)
-            elif pending:
-                yield self.chunk_event("".join(pending))
+                pieces = []
+                for start in range(0, max(len(answer), 1), size):
+                    piece = answer[start:start + size]
+                    hit = moderation.check_output(tenant, app_id, feature, piece)
+                    if hit is not None and not hit.overridden:
+                        pieces = [hit.text]
+                        break
+                    pieces.append(hit.text if hit is not None else piece)
+                self.answer_parts = pieces
         self._finish()
         yield self.end_event()
 
@@ -556,6 +588,9 @@ class Run:
             from . import naming
 
             naming.name_conversation(self.spec, conversation, self.spec.query)
+        from apps.tracing.tasks import enqueue_message
+
+        enqueue_message(self.spec.app, message)
 
 
 def run_blocking(run: Run) -> dict:

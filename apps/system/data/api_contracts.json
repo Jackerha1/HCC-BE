@@ -1,0 +1,3376 @@
+{
+ "/api": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/audio-to-text": [
+    "post"
+   ],
+   "/chat-messages": [
+    "post"
+   ],
+   "/chat-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/completion-messages": [
+    "post"
+   ],
+   "/completion-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/conversations": [
+    "get"
+   ],
+   "/conversations/{c_id}": [
+    "delete"
+   ],
+   "/conversations/{c_id}/name": [
+    "post"
+   ],
+   "/conversations/{c_id}/pin": [
+    "patch"
+   ],
+   "/conversations/{c_id}/unpin": [
+    "patch"
+   ],
+   "/email-code-login": [
+    "post"
+   ],
+   "/email-code-login/validity": [
+    "post"
+   ],
+   "/files/upload": [
+    "post"
+   ],
+   "/forgot-password": [
+    "post"
+   ],
+   "/forgot-password/resets": [
+    "post"
+   ],
+   "/forgot-password/validity": [
+    "post"
+   ],
+   "/form/human-input/v2/public/{form_token}": [
+    "get",
+    "post"
+   ],
+   "/form/human-input/v2/public/{form_token}/access-request": [
+    "post"
+   ],
+   "/form/human-input/v2/public/{form_token}/upload-token": [
+    "post"
+   ],
+   "/form/human-input/v2/{form_token}": [
+    "get",
+    "post"
+   ],
+   "/form/human_input/{form_token}": [
+    "get",
+    "post"
+   ],
+   "/form/human_input/{form_token}/upload-token": [
+    "post"
+   ],
+   "/human-input-forms/files": [
+    "post"
+   ],
+   "/human-input/v2/files": [
+    "post"
+   ],
+   "/human-input/v2/files/remote": [
+    "post"
+   ],
+   "/login": [
+    "post"
+   ],
+   "/login/status": [
+    "get"
+   ],
+   "/logout": [
+    "post"
+   ],
+   "/messages": [
+    "get"
+   ],
+   "/messages/{message_id}/feedbacks": [
+    "post"
+   ],
+   "/messages/{message_id}/more-like-this": [
+    "get"
+   ],
+   "/messages/{message_id}/suggested-questions": [
+    "get"
+   ],
+   "/meta": [
+    "get"
+   ],
+   "/parameters": [
+    "get"
+   ],
+   "/passport": [
+    "get"
+   ],
+   "/remote-files/upload": [
+    "post"
+   ],
+   "/remote-files/{url}": [
+    "get"
+   ],
+   "/saved-messages": [
+    "get",
+    "post"
+   ],
+   "/saved-messages/{message_id}": [
+    "delete"
+   ],
+   "/site": [
+    "get"
+   ],
+   "/system-features": [
+    "get"
+   ],
+   "/text-to-audio": [
+    "post"
+   ],
+   "/webapp/access-mode": [
+    "get"
+   ],
+   "/webapp/permission": [
+    "get"
+   ],
+   "/workflow/{task_id}/events": [
+    "get"
+   ],
+   "/workflows/run": [
+    "post"
+   ],
+   "/workflows/tasks/{task_id}/stop": [
+    "post"
+   ]
+  }
+ },
+ "/console/api": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/account/avatar": [
+    "get"
+   ],
+   "/account/change-email": [
+    "post"
+   ],
+   "/account/change-email/check-email-unique": [
+    "post"
+   ],
+   "/account/change-email/reset": [
+    "post"
+   ],
+   "/account/change-email/validity": [
+    "post"
+   ],
+   "/account/delete": [
+    "post"
+   ],
+   "/account/delete/feedback": [
+    "post"
+   ],
+   "/account/delete/verify": [
+    "get"
+   ],
+   "/account/education": [
+    "get",
+    "post"
+   ],
+   "/account/education/autocomplete": [
+    "get"
+   ],
+   "/account/education/verify": [
+    "get"
+   ],
+   "/account/init": [
+    "post"
+   ],
+   "/account/integrates": [
+    "get"
+   ],
+   "/account/password": [
+    "post"
+   ],
+   "/account/personal-access-token-resources": [
+    "get"
+   ],
+   "/account/personal-access-token-workspaces": [
+    "get"
+   ],
+   "/account/personal-access-tokens": [
+    "get",
+    "post"
+   ],
+   "/account/personal-access-tokens/{token_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/account/profile": [
+    "get",
+    "patch"
+   ],
+   "/activate": [
+    "post"
+   ],
+   "/activate/check": [
+    "get"
+   ],
+   "/agent": [
+    "get",
+    "post"
+   ],
+   "/agent/invite-options": [
+    "get"
+   ],
+   "/agent/{agent_id}": [
+    "delete",
+    "get",
+    "put"
+   ],
+   "/agent/{agent_id}/api-access": [
+    "get"
+   ],
+   "/agent/{agent_id}/api-enable": [
+    "post"
+   ],
+   "/agent/{agent_id}/api-keys": [
+    "get",
+    "post"
+   ],
+   "/agent/{agent_id}/api-keys/{api_key_id}": [
+    "delete"
+   ],
+   "/agent/{agent_id}/audio-to-text": [
+    "post"
+   ],
+   "/agent/{agent_id}/build-chat/finalize": [
+    "post"
+   ],
+   "/agent/{agent_id}/build-draft": [
+    "delete",
+    "get",
+    "put"
+   ],
+   "/agent/{agent_id}/build-draft/apply": [
+    "post"
+   ],
+   "/agent/{agent_id}/build-draft/checkout": [
+    "post"
+   ],
+   "/agent/{agent_id}/chat-messages": [
+    "get"
+   ],
+   "/agent/{agent_id}/chat-messages/{message_id}/suggested-questions": [
+    "get"
+   ],
+   "/agent/{agent_id}/chat-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/agent/{agent_id}/composer": [
+    "get",
+    "put"
+   ],
+   "/agent/{agent_id}/composer/candidates": [
+    "get"
+   ],
+   "/agent/{agent_id}/composer/validate": [
+    "post"
+   ],
+   "/agent/{agent_id}/config/files": [
+    "get",
+    "post"
+   ],
+   "/agent/{agent_id}/config/files/batch": [
+    "post"
+   ],
+   "/agent/{agent_id}/config/files/{name}": [
+    "delete"
+   ],
+   "/agent/{agent_id}/config/files/{name}/download": [
+    "get"
+   ],
+   "/agent/{agent_id}/config/files/{name}/preview": [
+    "get"
+   ],
+   "/agent/{agent_id}/config/manifest": [
+    "get"
+   ],
+   "/agent/{agent_id}/config/skills": [
+    "get"
+   ],
+   "/agent/{agent_id}/config/skills/upload": [
+    "post"
+   ],
+   "/agent/{agent_id}/config/skills/{name}": [
+    "delete"
+   ],
+   "/agent/{agent_id}/config/skills/{name}/download": [
+    "get"
+   ],
+   "/agent/{agent_id}/config/skills/{name}/files/content": [
+    "get"
+   ],
+   "/agent/{agent_id}/config/skills/{name}/files/download": [
+    "get"
+   ],
+   "/agent/{agent_id}/config/skills/{name}/files/preview": [
+    "get"
+   ],
+   "/agent/{agent_id}/config/skills/{name}/inspect": [
+    "get"
+   ],
+   "/agent/{agent_id}/copy": [
+    "post"
+   ],
+   "/agent/{agent_id}/debug-conversation/refresh": [
+    "post"
+   ],
+   "/agent/{agent_id}/features": [
+    "post"
+   ],
+   "/agent/{agent_id}/feedbacks": [
+    "post"
+   ],
+   "/agent/{agent_id}/log-sources": [
+    "get"
+   ],
+   "/agent/{agent_id}/logs": [
+    "get"
+   ],
+   "/agent/{agent_id}/logs/{conversation_id}/messages": [
+    "get"
+   ],
+   "/agent/{agent_id}/messages/{message_id}": [
+    "get"
+   ],
+   "/agent/{agent_id}/publish": [
+    "post"
+   ],
+   "/agent/{agent_id}/referencing-workflows": [
+    "get"
+   ],
+   "/agent/{agent_id}/sandbox": [
+    "get"
+   ],
+   "/agent/{agent_id}/sandbox/files": [
+    "get"
+   ],
+   "/agent/{agent_id}/sandbox/files/download": [
+    "post"
+   ],
+   "/agent/{agent_id}/sandbox/files/read": [
+    "get"
+   ],
+   "/agent/{agent_id}/statistics/summary": [
+    "get"
+   ],
+   "/agent/{agent_id}/text-to-audio": [
+    "post"
+   ],
+   "/agent/{agent_id}/text-to-audio/voices": [
+    "get"
+   ],
+   "/agent/{agent_id}/trace": [
+    "get",
+    "post"
+   ],
+   "/agent/{agent_id}/trace-capabilities": [
+    "get"
+   ],
+   "/agent/{agent_id}/trace-config": [
+    "delete",
+    "get",
+    "patch",
+    "post"
+   ],
+   "/agent/{agent_id}/trace-runs/{message_id}": [
+    "get"
+   ],
+   "/agent/{agent_id}/trace-runs/{message_id}/retry": [
+    "post"
+   ],
+   "/agent/{agent_id}/versions": [
+    "get"
+   ],
+   "/agent/{agent_id}/versions/{version_id}": [
+    "get"
+   ],
+   "/agent/{agent_id}/versions/{version_id}/restore": [
+    "post"
+   ],
+   "/all-workspaces": [
+    "get"
+   ],
+   "/api-based-extension": [
+    "get",
+    "post"
+   ],
+   "/api-based-extension/{id}": [
+    "delete",
+    "get",
+    "post"
+   ],
+   "/api-key-auth/data-source": [
+    "get"
+   ],
+   "/api-key-auth/data-source/binding": [
+    "post"
+   ],
+   "/api-key-auth/data-source/{binding_id}": [
+    "delete"
+   ],
+   "/app-dsl-version": [
+    "get"
+   ],
+   "/app/prompt-templates": [
+    "get"
+   ],
+   "/apps": [
+    "get",
+    "post"
+   ],
+   "/apps/imports": [
+    "post"
+   ],
+   "/apps/imports/{app_id}/check-dependencies": [
+    "get"
+   ],
+   "/apps/imports/{import_id}/confirm": [
+    "post"
+   ],
+   "/apps/recent": [
+    "get"
+   ],
+   "/apps/starred": [
+    "get"
+   ],
+   "/apps/workflows/online-users": [
+    "post"
+   ],
+   "/apps/{app_id}": [
+    "delete",
+    "get",
+    "put"
+   ],
+   "/apps/{app_id}/advanced-chat/workflow-runs": [
+    "get"
+   ],
+   "/apps/{app_id}/advanced-chat/workflow-runs/count": [
+    "get"
+   ],
+   "/apps/{app_id}/advanced-chat/workflows/draft/conversations/workspaces/retire": [
+    "post"
+   ],
+   "/apps/{app_id}/advanced-chat/workflows/draft/human-input/nodes/{node_id}/form/preview": [
+    "post"
+   ],
+   "/apps/{app_id}/advanced-chat/workflows/draft/human-input/nodes/{node_id}/form/run": [
+    "post"
+   ],
+   "/apps/{app_id}/advanced-chat/workflows/draft/human-input/nodes/{node_id}/message-template/test": [
+    "post"
+   ],
+   "/apps/{app_id}/advanced-chat/workflows/draft/iteration/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/apps/{app_id}/advanced-chat/workflows/draft/loop/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/apps/{app_id}/advanced-chat/workflows/draft/run": [
+    "post"
+   ],
+   "/apps/{app_id}/agent/config/files": [
+    "get",
+    "post"
+   ],
+   "/apps/{app_id}/agent/config/files/batch": [
+    "post"
+   ],
+   "/apps/{app_id}/agent/config/files/{name}": [
+    "delete"
+   ],
+   "/apps/{app_id}/agent/config/files/{name}/download": [
+    "get"
+   ],
+   "/apps/{app_id}/agent/config/files/{name}/preview": [
+    "get"
+   ],
+   "/apps/{app_id}/agent/config/manifest": [
+    "get"
+   ],
+   "/apps/{app_id}/agent/config/skills": [
+    "get"
+   ],
+   "/apps/{app_id}/agent/config/skills/upload": [
+    "post"
+   ],
+   "/apps/{app_id}/agent/config/skills/{name}": [
+    "delete"
+   ],
+   "/apps/{app_id}/agent/config/skills/{name}/download": [
+    "get"
+   ],
+   "/apps/{app_id}/agent/config/skills/{name}/files/content": [
+    "get"
+   ],
+   "/apps/{app_id}/agent/config/skills/{name}/files/download": [
+    "get"
+   ],
+   "/apps/{app_id}/agent/config/skills/{name}/files/preview": [
+    "get"
+   ],
+   "/apps/{app_id}/agent/config/skills/{name}/inspect": [
+    "get"
+   ],
+   "/apps/{app_id}/agent/logs": [
+    "get"
+   ],
+   "/apps/{app_id}/annotation-reply/{action}": [
+    "post"
+   ],
+   "/apps/{app_id}/annotation-reply/{action}/status/{job_id}": [
+    "get"
+   ],
+   "/apps/{app_id}/annotation-setting": [
+    "get"
+   ],
+   "/apps/{app_id}/annotation-settings/{annotation_setting_id}": [
+    "post"
+   ],
+   "/apps/{app_id}/annotations": [
+    "delete",
+    "get",
+    "post"
+   ],
+   "/apps/{app_id}/annotations/batch-import": [
+    "post"
+   ],
+   "/apps/{app_id}/annotations/batch-import-status/{job_id}": [
+    "get"
+   ],
+   "/apps/{app_id}/annotations/count": [
+    "get"
+   ],
+   "/apps/{app_id}/annotations/export": [
+    "get"
+   ],
+   "/apps/{app_id}/annotations/{annotation_id}": [
+    "delete",
+    "post"
+   ],
+   "/apps/{app_id}/annotations/{annotation_id}/hit-histories": [
+    "get"
+   ],
+   "/apps/{app_id}/api-enable": [
+    "post"
+   ],
+   "/apps/{app_id}/audio-to-text": [
+    "post"
+   ],
+   "/apps/{app_id}/chat-conversations": [
+    "get"
+   ],
+   "/apps/{app_id}/chat-conversations/{conversation_id}": [
+    "delete",
+    "get"
+   ],
+   "/apps/{app_id}/chat-messages": [
+    "get"
+   ],
+   "/apps/{app_id}/chat-messages/{message_id}/suggested-questions": [
+    "get"
+   ],
+   "/apps/{app_id}/chat-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/apps/{app_id}/completion-conversations": [
+    "get"
+   ],
+   "/apps/{app_id}/completion-conversations/{conversation_id}": [
+    "delete",
+    "get"
+   ],
+   "/apps/{app_id}/completion-messages": [
+    "post"
+   ],
+   "/apps/{app_id}/completion-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/apps/{app_id}/conversation-variables": [
+    "get"
+   ],
+   "/apps/{app_id}/convert-to-workflow": [
+    "post"
+   ],
+   "/apps/{app_id}/copy": [
+    "post"
+   ],
+   "/apps/{app_id}/export": [
+    "get"
+   ],
+   "/apps/{app_id}/feedbacks": [
+    "post"
+   ],
+   "/apps/{app_id}/icon": [
+    "post"
+   ],
+   "/apps/{app_id}/messages/{message_id}": [
+    "get"
+   ],
+   "/apps/{app_id}/model-config": [
+    "post"
+   ],
+   "/apps/{app_id}/name": [
+    "post"
+   ],
+   "/apps/{app_id}/network-access-group": [
+    "get",
+    "put"
+   ],
+   "/apps/{app_id}/network-access-group/status": [
+    "get"
+   ],
+   "/apps/{app_id}/publish-to-creators-platform": [
+    "post"
+   ],
+   "/apps/{app_id}/server": [
+    "get",
+    "post",
+    "put"
+   ],
+   "/apps/{app_id}/server/refresh": [
+    "post"
+   ],
+   "/apps/{app_id}/site": [
+    "post"
+   ],
+   "/apps/{app_id}/site-enable": [
+    "post"
+   ],
+   "/apps/{app_id}/site/access-token-reset": [
+    "post"
+   ],
+   "/apps/{app_id}/star": [
+    "delete",
+    "post"
+   ],
+   "/apps/{app_id}/statistics/average-response-time": [
+    "get"
+   ],
+   "/apps/{app_id}/statistics/average-session-interactions": [
+    "get"
+   ],
+   "/apps/{app_id}/statistics/daily-conversations": [
+    "get"
+   ],
+   "/apps/{app_id}/statistics/daily-end-users": [
+    "get"
+   ],
+   "/apps/{app_id}/statistics/daily-messages": [
+    "get"
+   ],
+   "/apps/{app_id}/statistics/token-costs": [
+    "get"
+   ],
+   "/apps/{app_id}/statistics/tokens-per-second": [
+    "get"
+   ],
+   "/apps/{app_id}/statistics/user-satisfaction-rate": [
+    "get"
+   ],
+   "/apps/{app_id}/text-to-audio": [
+    "post"
+   ],
+   "/apps/{app_id}/text-to-audio/voices": [
+    "get"
+   ],
+   "/apps/{app_id}/trace": [
+    "get",
+    "post"
+   ],
+   "/apps/{app_id}/trace-capabilities": [
+    "get"
+   ],
+   "/apps/{app_id}/trace-config": [
+    "delete",
+    "get",
+    "patch",
+    "post"
+   ],
+   "/apps/{app_id}/trace-runs/{source_kind}/{source_id}": [
+    "get"
+   ],
+   "/apps/{app_id}/trace-runs/{source_kind}/{source_id}/retry": [
+    "post"
+   ],
+   "/apps/{app_id}/trigger-enable": [
+    "post"
+   ],
+   "/apps/{app_id}/triggers": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow-app-logs": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow-runs": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow-runs/count": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow-runs/tasks/{task_id}/stop": [
+    "post"
+   ],
+   "/apps/{app_id}/workflow-runs/{run_id}": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow-runs/{run_id}/node-executions": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow-runs/{run_id}/node-executions/{node_execution_id}/children": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow-runs/{workflow_run_id}/agent-nodes/{node_id}/sandbox/files": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow-runs/{workflow_run_id}/agent-nodes/{node_id}/sandbox/files/download": [
+    "post"
+   ],
+   "/apps/{app_id}/workflow-runs/{workflow_run_id}/agent-nodes/{node_id}/sandbox/files/read": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow/comments": [
+    "get",
+    "post"
+   ],
+   "/apps/{app_id}/workflow/comments/mention-users": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow/comments/{comment_id}": [
+    "delete",
+    "get",
+    "put"
+   ],
+   "/apps/{app_id}/workflow/comments/{comment_id}/replies": [
+    "post"
+   ],
+   "/apps/{app_id}/workflow/comments/{comment_id}/replies/{reply_id}": [
+    "delete",
+    "put"
+   ],
+   "/apps/{app_id}/workflow/comments/{comment_id}/resolve": [
+    "post"
+   ],
+   "/apps/{app_id}/workflow/statistics/average-app-interactions": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow/statistics/daily-conversations": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow/statistics/daily-terminals": [
+    "get"
+   ],
+   "/apps/{app_id}/workflow/statistics/token-costs": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/convert-type": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/default-workflow-block-configs": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/default-workflow-block-configs/{block_type}": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft": [
+    "get",
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/conversation-variables": [
+    "get",
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/environment-variables": [
+    "get",
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/features": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/human-input/nodes/{node_id}/delivery-test": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/human-input/nodes/{node_id}/form/preview": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/human-input/nodes/{node_id}/form/run": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/human-input/nodes/{node_id}/message-template/test": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/iteration/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/loop/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/agent-composer": [
+    "get",
+    "put"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/agent-composer/candidates": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/agent-composer/copy-from-roster": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/agent-composer/impact": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/agent-composer/save-to-roster": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/agent-composer/validate": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/last-run": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/trigger/run": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/nodes/{node_id}/variables": [
+    "delete",
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft/run": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/runs/{run_id}/node-outputs": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft/runs/{run_id}/node-outputs/events": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft/runs/{run_id}/node-outputs/{node_id}": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft/runs/{run_id}/node-outputs/{node_id}/{output_name}/preview": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft/system-variables": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft/trigger/run": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/trigger/run-all": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/draft/variables": [
+    "delete",
+    "get"
+   ],
+   "/apps/{app_id}/workflows/draft/variables/{variable_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/workflows/draft/variables/{variable_id}/reset": [
+    "put"
+   ],
+   "/apps/{app_id}/workflows/publish": [
+    "get",
+    "post"
+   ],
+   "/apps/{app_id}/workflows/publish/evaluation": [
+    "post"
+   ],
+   "/apps/{app_id}/workflows/published/runs/{run_id}/node-outputs": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/published/runs/{run_id}/node-outputs/events": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/published/runs/{run_id}/node-outputs/{node_id}": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/published/runs/{run_id}/node-outputs/{node_id}/{output_name}/preview": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/triggers/webhook": [
+    "get"
+   ],
+   "/apps/{app_id}/workflows/{workflow_id}": [
+    "delete",
+    "patch"
+   ],
+   "/apps/{app_id}/workflows/{workflow_id}/restore": [
+    "post"
+   ],
+   "/apps/{resource_id}/api-keys": [
+    "get",
+    "post"
+   ],
+   "/apps/{resource_id}/api-keys/{api_key_id}": [
+    "delete"
+   ],
+   "/auth/plugin/datasource/default-list": [
+    "get"
+   ],
+   "/auth/plugin/datasource/list": [
+    "get"
+   ],
+   "/auth/plugin/datasource/{provider_id}": [
+    "get",
+    "post"
+   ],
+   "/auth/plugin/datasource/{provider_id}/custom-client": [
+    "delete",
+    "post"
+   ],
+   "/auth/plugin/datasource/{provider_id}/default": [
+    "post"
+   ],
+   "/auth/plugin/datasource/{provider_id}/delete": [
+    "post"
+   ],
+   "/auth/plugin/datasource/{provider_id}/update": [
+    "post"
+   ],
+   "/auth/plugin/datasource/{provider_id}/update-name": [
+    "post"
+   ],
+   "/billing/invoices": [
+    "get"
+   ],
+   "/billing/subscription": [
+    "get"
+   ],
+   "/code-based-extension": [
+    "get"
+   ],
+   "/compliance/download": [
+    "get"
+   ],
+   "/data-source/integrates": [
+    "get"
+   ],
+   "/data-source/integrates/{binding_id}/{action}": [
+    "patch"
+   ],
+   "/datasets": [
+    "get",
+    "post"
+   ],
+   "/datasets/api-base-info": [
+    "get"
+   ],
+   "/datasets/api-keys": [
+    "get",
+    "post"
+   ],
+   "/datasets/api-keys/{api_key_id}": [
+    "delete"
+   ],
+   "/datasets/batch_import_status/{job_id}": [
+    "get"
+   ],
+   "/datasets/external": [
+    "post"
+   ],
+   "/datasets/external-knowledge-api": [
+    "get",
+    "post"
+   ],
+   "/datasets/external-knowledge-api/{external_knowledge_api_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/datasets/external-knowledge-api/{external_knowledge_api_id}/use-check": [
+    "get"
+   ],
+   "/datasets/indexing-estimate": [
+    "post"
+   ],
+   "/datasets/init": [
+    "post"
+   ],
+   "/datasets/metadata/built-in": [
+    "get"
+   ],
+   "/datasets/notion-indexing-estimate": [
+    "post"
+   ],
+   "/datasets/process-rule": [
+    "get"
+   ],
+   "/datasets/retrieval-setting": [
+    "get"
+   ],
+   "/datasets/retrieval-setting/{vector_type}": [
+    "get"
+   ],
+   "/datasets/{dataset_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/datasets/{dataset_id}/api-keys/{status}": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/auto-disable-logs": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/batch/{batch}/indexing-estimate": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/batch/{batch}/indexing-status": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents": [
+    "delete",
+    "get",
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/download-zip": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/generate-summary": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/metadata": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/status/{action}/batch": [
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}": [
+    "delete",
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/download": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/indexing-estimate": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/indexing-status": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/metadata": [
+    "put"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/notion/sync": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/pipeline-execution-log": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/processing/pause": [
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/processing/resume": [
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/processing/{action}": [
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/rename": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segment": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segment/{action}": [
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segments": [
+    "delete",
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segments/batch_import": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}": [
+    "delete",
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}/child_chunks": [
+    "get",
+    "patch",
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}/child_chunks/{child_chunk_id}": [
+    "delete",
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/summary-status": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/website-sync": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/error-docs": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/evaluation": [
+    "get",
+    "put"
+   ],
+   "/datasets/{dataset_id}/evaluation/files/{file_id}": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/evaluation/logs": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/evaluation/metrics": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/evaluation/run": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/evaluation/runs/{run_id}": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/evaluation/runs/{run_id}/cancel": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/evaluation/runs/{run_id}/retry": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/evaluation/template/download": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/external-hit-testing": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/file-scan-policy": [
+    "get",
+    "put"
+   ],
+   "/datasets/{dataset_id}/hit-testing": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/indexing-status": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/metadata": [
+    "get",
+    "post"
+   ],
+   "/datasets/{dataset_id}/metadata/built-in/{action}": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/metadata/{metadata_id}": [
+    "delete",
+    "patch"
+   ],
+   "/datasets/{dataset_id}/notion/sync": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/permission-part-users": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/queries": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/related-apps": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/retry": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/use-check": [
+    "get"
+   ],
+   "/datasets/{resource_id}/api-keys": [
+    "get",
+    "post"
+   ],
+   "/datasets/{resource_id}/api-keys/{api_key_id}": [
+    "delete"
+   ],
+   "/email-code-login": [
+    "post"
+   ],
+   "/email-code-login/validity": [
+    "post"
+   ],
+   "/email-register": [
+    "post"
+   ],
+   "/email-register/send-email": [
+    "post"
+   ],
+   "/email-register/validity": [
+    "post"
+   ],
+   "/evaluation/available-metrics": [
+    "get"
+   ],
+   "/explore/apps": [
+    "get"
+   ],
+   "/explore/apps/learn-dify": [
+    "get"
+   ],
+   "/explore/apps/{app_id}": [
+    "get"
+   ],
+   "/explore/banners": [
+    "get"
+   ],
+   "/features": [
+    "get"
+   ],
+   "/features/vector-space": [
+    "get"
+   ],
+   "/file-scan/provider-types": [
+    "get"
+   ],
+   "/file-scan/providers": [
+    "get",
+    "post"
+   ],
+   "/file-scan/providers/{provider_id}": [
+    "delete",
+    "patch"
+   ],
+   "/file-scan/providers/{provider_id}/test": [
+    "post"
+   ],
+   "/files/support-type": [
+    "get"
+   ],
+   "/files/upload": [
+    "get",
+    "post"
+   ],
+   "/files/{file_id}/preview": [
+    "get"
+   ],
+   "/forgot-password": [
+    "post"
+   ],
+   "/forgot-password/resets": [
+    "post"
+   ],
+   "/forgot-password/validity": [
+    "post"
+   ],
+   "/form/human-input/v2/{form_token}": [
+    "get",
+    "post"
+   ],
+   "/form/human_input/{form_token}": [
+    "get",
+    "post"
+   ],
+   "/installed-apps": [
+    "get"
+   ],
+   "/installed-apps/{installed_app_id}": [
+    "get",
+    "patch"
+   ],
+   "/installed-apps/{installed_app_id}/audio-to-text": [
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/chat-messages": [
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/chat-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/completion-messages": [
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/completion-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/conversations": [
+    "get"
+   ],
+   "/installed-apps/{installed_app_id}/conversations/{c_id}": [
+    "delete"
+   ],
+   "/installed-apps/{installed_app_id}/conversations/{c_id}/name": [
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/conversations/{c_id}/pin": [
+    "patch"
+   ],
+   "/installed-apps/{installed_app_id}/conversations/{c_id}/unpin": [
+    "patch"
+   ],
+   "/installed-apps/{installed_app_id}/messages": [
+    "get"
+   ],
+   "/installed-apps/{installed_app_id}/messages/{message_id}/feedbacks": [
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/messages/{message_id}/more-like-this": [
+    "get"
+   ],
+   "/installed-apps/{installed_app_id}/messages/{message_id}/suggested-questions": [
+    "get"
+   ],
+   "/installed-apps/{installed_app_id}/meta": [
+    "get"
+   ],
+   "/installed-apps/{installed_app_id}/parameters": [
+    "get"
+   ],
+   "/installed-apps/{installed_app_id}/saved-messages": [
+    "get",
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/saved-messages/{message_id}": [
+    "delete"
+   ],
+   "/installed-apps/{installed_app_id}/text-to-audio": [
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/workflows/run": [
+    "post"
+   ],
+   "/installed-apps/{installed_app_id}/workflows/tasks/{task_id}/stop": [
+    "post"
+   ],
+   "/instruction-generate": [
+    "post"
+   ],
+   "/instruction-generate/template": [
+    "post"
+   ],
+   "/login": [
+    "post"
+   ],
+   "/logout": [
+    "post"
+   ],
+   "/mcp/oauth/callback": [
+    "get"
+   ],
+   "/notification": [
+    "get"
+   ],
+   "/notification/dismiss": [
+    "post"
+   ],
+   "/notion/pages/{page_id}/{page_type}/preview": [
+    "get"
+   ],
+   "/notion/pre-import/pages": [
+    "get"
+   ],
+   "/oauth/authorize/{provider}": [
+    "get"
+   ],
+   "/oauth/data-source/binding/{provider}": [
+    "get"
+   ],
+   "/oauth/data-source/callback/{provider}": [
+    "get"
+   ],
+   "/oauth/data-source/{provider}": [
+    "get"
+   ],
+   "/oauth/data-source/{provider}/{binding_id}/sync": [
+    "get"
+   ],
+   "/oauth/login/{provider}": [
+    "get"
+   ],
+   "/oauth/plugin/{provider_id}/datasource/callback": [
+    "get"
+   ],
+   "/oauth/plugin/{provider_id}/datasource/get-authorization-url": [
+    "get"
+   ],
+   "/oauth/plugin/{provider}/tool/authorization-url": [
+    "get"
+   ],
+   "/oauth/plugin/{provider}/tool/callback": [
+    "get"
+   ],
+   "/oauth/plugin/{provider}/trigger/callback": [
+    "get"
+   ],
+   "/oauth/provider": [
+    "post"
+   ],
+   "/oauth/provider/account": [
+    "post"
+   ],
+   "/oauth/provider/authorize": [
+    "post"
+   ],
+   "/oauth/provider/token": [
+    "post"
+   ],
+   "/onboarding/step-by-step-tour/state": [
+    "get",
+    "patch"
+   ],
+   "/rag/pipeline/customized/templates/{template_id}": [
+    "delete",
+    "patch",
+    "post"
+   ],
+   "/rag/pipeline/dataset": [
+    "post"
+   ],
+   "/rag/pipeline/empty-dataset": [
+    "post"
+   ],
+   "/rag/pipeline/templates": [
+    "get"
+   ],
+   "/rag/pipeline/templates/{template_id}": [
+    "get"
+   ],
+   "/rag/pipelines/datasource-plugins": [
+    "get"
+   ],
+   "/rag/pipelines/imports": [
+    "post"
+   ],
+   "/rag/pipelines/imports/{import_id}/confirm": [
+    "post"
+   ],
+   "/rag/pipelines/imports/{pipeline_id}/check-dependencies": [
+    "get"
+   ],
+   "/rag/pipelines/recommended-plugins": [
+    "get"
+   ],
+   "/rag/pipelines/transform/datasets/{dataset_id}": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/customized/publish": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/exports": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflow-runs": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflow-runs/tasks/{task_id}/stop": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflow-runs/{run_id}": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflow-runs/{run_id}/node-executions": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/default-workflow-block-configs": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/default-workflow-block-configs/{block_type}": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft": [
+    "get",
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/datasource/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/datasource/variables-inspect": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/environment-variables": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/iteration/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/loop/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/nodes/{node_id}/last-run": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/nodes/{node_id}/variables": [
+    "delete",
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/pre-processing/parameters": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/processing/parameters": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/run": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/system-variables": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/variables": [
+    "delete",
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/variables/{variable_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/draft/variables/{variable_id}/reset": [
+    "put"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/publish": [
+    "get",
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/published/datasource/nodes/{node_id}/preview": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/published/datasource/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/published/pre-processing/parameters": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/published/processing/parameters": [
+    "get"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/published/run": [
+    "post"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/{workflow_id}": [
+    "delete",
+    "patch"
+   ],
+   "/rag/pipelines/{pipeline_id}/workflows/{workflow_id}/restore": [
+    "post"
+   ],
+   "/refresh-token": [
+    "post"
+   ],
+   "/remote-files/upload": [
+    "post"
+   ],
+   "/remote-files/{url}": [
+    "get"
+   ],
+   "/reset-password": [
+    "post"
+   ],
+   "/resource-access-tokens": [
+    "get",
+    "post"
+   ],
+   "/resource-access-tokens/{token_id}": [
+    "patch"
+   ],
+   "/resource-access-tokens/{token_id}/relations/{relation_id}": [
+    "delete"
+   ],
+   "/rule-code-generate": [
+    "post"
+   ],
+   "/rule-generate": [
+    "post"
+   ],
+   "/rule-structured-output-generate": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflow-runs": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflow-runs/tasks/{task_id}/stop": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflow-runs/{run_id}": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflow-runs/{run_id}/node-executions": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/default-workflow-block-configs": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/draft": [
+    "get",
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/config": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/conversation-variables": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/environment-variables": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/iteration/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/loop/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/nodes/{node_id}/agent-composer": [
+    "get",
+    "put"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/nodes/{node_id}/agent-composer/candidates": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/nodes/{node_id}/agent-composer/copy-from-roster": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/nodes/{node_id}/agent-composer/impact": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/nodes/{node_id}/agent-composer/save-to-roster": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/nodes/{node_id}/agent-composer/validate": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/nodes/{node_id}/last-run": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/nodes/{node_id}/variables": [
+    "delete",
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/run": [
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/system-variables": [
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/variables": [
+    "delete",
+    "get"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/variables/{variable_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/snippets/{snippet_id}/workflows/draft/variables/{variable_id}/reset": [
+    "put"
+   ],
+   "/snippets/{snippet_id}/workflows/publish": [
+    "get",
+    "post"
+   ],
+   "/snippets/{snippet_id}/workflows/{workflow_id}": [
+    "delete",
+    "patch"
+   ],
+   "/snippets/{snippet_id}/workflows/{workflow_id}/restore": [
+    "post"
+   ],
+   "/spec/schema-definitions": [
+    "get"
+   ],
+   "/system-features": [
+    "get"
+   ],
+   "/system-features/license": [
+    "get"
+   ],
+   "/tag-bindings": [
+    "post"
+   ],
+   "/tag-bindings/remove": [
+    "post"
+   ],
+   "/tags": [
+    "get",
+    "post"
+   ],
+   "/tags/{tag_id}": [
+    "delete",
+    "patch"
+   ],
+   "/trial-apps/{app_id}": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent-composer": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent/config/files": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent/config/files/{name}/download": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent/config/files/{name}/preview": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent/config/skills": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent/config/skills/{name}/download": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent/config/skills/{name}/files/content": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent/config/skills/{name}/files/download": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent/config/skills/{name}/files/preview": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/agent/config/skills/{name}/inspect": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/audio-to-text": [
+    "post"
+   ],
+   "/trial-apps/{app_id}/chat-messages": [
+    "post"
+   ],
+   "/trial-apps/{app_id}/chat-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/trial-apps/{app_id}/completion-messages": [
+    "post"
+   ],
+   "/trial-apps/{app_id}/datasets": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/export": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/files/upload": [
+    "post"
+   ],
+   "/trial-apps/{app_id}/messages/{message_id}/suggested-questions": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/parameters": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/remote-files/upload": [
+    "post"
+   ],
+   "/trial-apps/{app_id}/site": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/text-to-audio": [
+    "post"
+   ],
+   "/trial-apps/{app_id}/workflows": [
+    "get"
+   ],
+   "/trial-apps/{app_id}/workflows/run": [
+    "post"
+   ],
+   "/trial-apps/{app_id}/workflows/tasks/{task_id}/stop": [
+    "post"
+   ],
+   "/trial-models": [
+    "get"
+   ],
+   "/website/crawl": [
+    "post"
+   ],
+   "/website/crawl/status/{job_id}": [
+    "get"
+   ],
+   "/workflow-generate": [
+    "post"
+   ],
+   "/workflow-generate/stream": [
+    "post"
+   ],
+   "/workflow-generate/suggestions": [
+    "post"
+   ],
+   "/workflow-run-archives": [
+    "get"
+   ],
+   "/workflow-run-archives/downloads": [
+    "post"
+   ],
+   "/workflow-run-archives/downloads/{download_id}": [
+    "get"
+   ],
+   "/workflow-run-archives/downloads/{download_id}/file": [
+    "get"
+   ],
+   "/workflow-run-archives/{year}/{month}": [
+    "delete"
+   ],
+   "/workflow/{workflow_run_id}/events": [
+    "get"
+   ],
+   "/workflow/{workflow_run_id}/pause-details": [
+    "get"
+   ],
+   "/workspaces": [
+    "get"
+   ],
+   "/workspaces/current/agent-provider/{provider_name}": [
+    "get"
+   ],
+   "/workspaces/current/agent-providers": [
+    "get"
+   ],
+   "/workspaces/current/agents/{agent_id}/skills": [
+    "get",
+    "put"
+   ],
+   "/workspaces/current/available-evaluation-workflows": [
+    "get"
+   ],
+   "/workspaces/current/customized-snippets": [
+    "get",
+    "post"
+   ],
+   "/workspaces/current/customized-snippets/imports": [
+    "post"
+   ],
+   "/workspaces/current/customized-snippets/imports/{import_id}/confirm": [
+    "post"
+   ],
+   "/workspaces/current/customized-snippets/{snippet_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/workspaces/current/customized-snippets/{snippet_id}/check-dependencies": [
+    "get"
+   ],
+   "/workspaces/current/customized-snippets/{snippet_id}/export": [
+    "get"
+   ],
+   "/workspaces/current/customized-snippets/{snippet_id}/use-count/increment": [
+    "post"
+   ],
+   "/workspaces/current/dataset-operators": [
+    "get"
+   ],
+   "/workspaces/current/default-model": [
+    "get",
+    "post"
+   ],
+   "/workspaces/current/endpoints": [
+    "post"
+   ],
+   "/workspaces/current/endpoints/create": [
+    "post"
+   ],
+   "/workspaces/current/endpoints/delete": [
+    "post"
+   ],
+   "/workspaces/current/endpoints/disable": [
+    "post"
+   ],
+   "/workspaces/current/endpoints/enable": [
+    "post"
+   ],
+   "/workspaces/current/endpoints/list": [
+    "get"
+   ],
+   "/workspaces/current/endpoints/list/plugin": [
+    "get"
+   ],
+   "/workspaces/current/endpoints/update": [
+    "post"
+   ],
+   "/workspaces/current/endpoints/{id}": [
+    "delete",
+    "patch"
+   ],
+   "/workspaces/current/evaluation-workflows/{workflow_id}/associated-targets": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/channel-providers": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/channels": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/channels/email": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/channels/email/test": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/channels/email/{channel_id}": [
+    "delete",
+    "get",
+    "put"
+   ],
+   "/workspaces/current/human-input/v2/channels/email/{channel_id}/test": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/channels/im": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/channels/im/test": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/channels/im/{channel_id}": [
+    "delete",
+    "get",
+    "put"
+   ],
+   "/workspaces/current/human-input/v2/channels/im/{channel_id}/replacement": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/channels/im/{channel_id}/test": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/contact-options": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/contact-options/batch": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/contacts": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/contacts/batch": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/contacts/external": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/contacts/external/{contact_id}": [
+    "patch"
+   ],
+   "/workspaces/current/human-input/v2/contacts/platform": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/contacts/remove": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/contacts/{contact_id}": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/contacts/{contact_id}/im-bindings": [
+    "delete",
+    "put"
+   ],
+   "/workspaces/current/human-input/v2/contacts/{contact_id}/im-override": [
+    "delete",
+    "put"
+   ],
+   "/workspaces/current/human-input/v2/im-identities": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/im-sync-runs": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/im-sync-runs/latest": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/im-sync-runs/latest/results": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/node-data-migration": [
+    "post"
+   ],
+   "/workspaces/current/human-input/v2/organization-candidates": [
+    "get"
+   ],
+   "/workspaces/current/human-input/v2/test-channels": [
+    "get"
+   ],
+   "/workspaces/current/members": [
+    "get"
+   ],
+   "/workspaces/current/members/invite-email": [
+    "post"
+   ],
+   "/workspaces/current/members/owner-transfer-check": [
+    "post"
+   ],
+   "/workspaces/current/members/send-owner-transfer-confirm-email": [
+    "post"
+   ],
+   "/workspaces/current/members/{member_id}": [
+    "delete"
+   ],
+   "/workspaces/current/members/{member_id}/owner-transfer": [
+    "post"
+   ],
+   "/workspaces/current/members/{member_id}/update-role": [
+    "put"
+   ],
+   "/workspaces/current/model-providers": [
+    "get"
+   ],
+   "/workspaces/current/model-providers/credits": [
+    "get"
+   ],
+   "/workspaces/current/model-providers/summary": [
+    "get"
+   ],
+   "/workspaces/current/model-providers/{provider}/checkout-url": [
+    "get"
+   ],
+   "/workspaces/current/model-providers/{provider}/credentials": [
+    "delete",
+    "get",
+    "post",
+    "put"
+   ],
+   "/workspaces/current/model-providers/{provider}/credentials/switch": [
+    "post"
+   ],
+   "/workspaces/current/model-providers/{provider}/credentials/validate": [
+    "post"
+   ],
+   "/workspaces/current/model-providers/{provider}/models": [
+    "delete",
+    "get",
+    "post"
+   ],
+   "/workspaces/current/model-providers/{provider}/models/credentials": [
+    "delete",
+    "get",
+    "post",
+    "put"
+   ],
+   "/workspaces/current/model-providers/{provider}/models/credentials/switch": [
+    "post"
+   ],
+   "/workspaces/current/model-providers/{provider}/models/credentials/validate": [
+    "post"
+   ],
+   "/workspaces/current/model-providers/{provider}/models/disable": [
+    "patch"
+   ],
+   "/workspaces/current/model-providers/{provider}/models/enable": [
+    "patch"
+   ],
+   "/workspaces/current/model-providers/{provider}/models/load-balancing-configs/credentials-validate": [
+    "post"
+   ],
+   "/workspaces/current/model-providers/{provider}/models/load-balancing-configs/{config_id}/credentials-validate": [
+    "post"
+   ],
+   "/workspaces/current/model-providers/{provider}/models/parameter-rules": [
+    "get"
+   ],
+   "/workspaces/current/model-providers/{provider}/preferred-provider-type": [
+    "post"
+   ],
+   "/workspaces/current/models/model-types/{model_type}": [
+    "get"
+   ],
+   "/workspaces/current/network-access-groups": [
+    "get",
+    "post"
+   ],
+   "/workspaces/current/network-access-groups/current-ip": [
+    "get"
+   ],
+   "/workspaces/current/network-access-groups/{group_id}": [
+    "delete",
+    "get",
+    "put"
+   ],
+   "/workspaces/current/network-access-groups/{group_id}/check-current-ip": [
+    "get"
+   ],
+   "/workspaces/current/permission": [
+    "get"
+   ],
+   "/workspaces/current/plugin/asset": [
+    "get"
+   ],
+   "/workspaces/current/plugin/auto-upgrade/change": [
+    "post"
+   ],
+   "/workspaces/current/plugin/auto-upgrade/exclude": [
+    "post"
+   ],
+   "/workspaces/current/plugin/auto-upgrade/fetch": [
+    "get"
+   ],
+   "/workspaces/current/plugin/debugging-key": [
+    "get"
+   ],
+   "/workspaces/current/plugin/fetch-manifest": [
+    "get"
+   ],
+   "/workspaces/current/plugin/icon": [
+    "get"
+   ],
+   "/workspaces/current/plugin/install/github": [
+    "post"
+   ],
+   "/workspaces/current/plugin/install/pkg": [
+    "post"
+   ],
+   "/workspaces/current/plugin/installed-ids": [
+    "get"
+   ],
+   "/workspaces/current/plugin/list": [
+    "get"
+   ],
+   "/workspaces/current/plugin/list/installations/ids": [
+    "post"
+   ],
+   "/workspaces/current/plugin/list/latest-versions": [
+    "post"
+   ],
+   "/workspaces/current/plugin/parameters/dynamic-options": [
+    "get"
+   ],
+   "/workspaces/current/plugin/parameters/dynamic-options-with-credentials": [
+    "post"
+   ],
+   "/workspaces/current/plugin/permission/change": [
+    "post"
+   ],
+   "/workspaces/current/plugin/permission/fetch": [
+    "get"
+   ],
+   "/workspaces/current/plugin/readme": [
+    "get"
+   ],
+   "/workspaces/current/plugin/tasks": [
+    "get"
+   ],
+   "/workspaces/current/plugin/tasks/delete_all": [
+    "post"
+   ],
+   "/workspaces/current/plugin/tasks/{task_id}": [
+    "get"
+   ],
+   "/workspaces/current/plugin/tasks/{task_id}/delete": [
+    "post"
+   ],
+   "/workspaces/current/plugin/tasks/{task_id}/delete/{identifier}": [
+    "post"
+   ],
+   "/workspaces/current/plugin/uninstall": [
+    "post"
+   ],
+   "/workspaces/current/plugin/upgrade/github": [
+    "post"
+   ],
+   "/workspaces/current/plugin/upload/bundle": [
+    "post"
+   ],
+   "/workspaces/current/plugin/upload/github": [
+    "post"
+   ],
+   "/workspaces/current/plugin/upload/pkg": [
+    "post"
+   ],
+   "/workspaces/current/plugin/{category}/list": [
+    "get"
+   ],
+   "/workspaces/current/rbac/access-policies": [
+    "get",
+    "post"
+   ],
+   "/workspaces/current/rbac/access-policies/{policy_id}": [
+    "delete",
+    "get",
+    "put"
+   ],
+   "/workspaces/current/rbac/access-policies/{policy_id}/copy": [
+    "post"
+   ],
+   "/workspaces/current/rbac/access-policy-bindings/{binding_id}/lock": [
+    "put"
+   ],
+   "/workspaces/current/rbac/access-policy-bindings/{binding_id}/unlock": [
+    "put"
+   ],
+   "/workspaces/current/rbac/agents/{agent_id}/access-policies/{policy_id}/member-bindings": [
+    "delete",
+    "get"
+   ],
+   "/workspaces/current/rbac/agents/{agent_id}/access-policies/{policy_id}/role-bindings": [
+    "get"
+   ],
+   "/workspaces/current/rbac/agents/{agent_id}/access-policy": [
+    "get"
+   ],
+   "/workspaces/current/rbac/agents/{agent_id}/user-access-policies": [
+    "get"
+   ],
+   "/workspaces/current/rbac/agents/{agent_id}/users/{target_account_id}/access-policies": [
+    "put"
+   ],
+   "/workspaces/current/rbac/agents/{agent_id}/whitelist": [
+    "get",
+    "put"
+   ],
+   "/workspaces/current/rbac/agents/{agent_id}/whitelist_config": [
+    "get"
+   ],
+   "/workspaces/current/rbac/apps/{app_id}/access-policies/{policy_id}/member-bindings": [
+    "delete",
+    "get"
+   ],
+   "/workspaces/current/rbac/apps/{app_id}/access-policies/{policy_id}/role-bindings": [
+    "get"
+   ],
+   "/workspaces/current/rbac/apps/{app_id}/access-policy": [
+    "get"
+   ],
+   "/workspaces/current/rbac/apps/{app_id}/user-access-policies": [
+    "get"
+   ],
+   "/workspaces/current/rbac/apps/{app_id}/users/{target_account_id}/access-policies": [
+    "put"
+   ],
+   "/workspaces/current/rbac/apps/{app_id}/whitelist": [
+    "get",
+    "put"
+   ],
+   "/workspaces/current/rbac/apps/{app_id}/whitelist_config": [
+    "get"
+   ],
+   "/workspaces/current/rbac/datasets/{dataset_id}/access-policies/{policy_id}/member-bindings": [
+    "delete",
+    "get"
+   ],
+   "/workspaces/current/rbac/datasets/{dataset_id}/access-policies/{policy_id}/role-bindings": [
+    "get"
+   ],
+   "/workspaces/current/rbac/datasets/{dataset_id}/access-policy": [
+    "get"
+   ],
+   "/workspaces/current/rbac/datasets/{dataset_id}/user-access-policies": [
+    "get"
+   ],
+   "/workspaces/current/rbac/datasets/{dataset_id}/users/{target_account_id}/access-policies": [
+    "put"
+   ],
+   "/workspaces/current/rbac/datasets/{dataset_id}/whitelist": [
+    "get",
+    "put"
+   ],
+   "/workspaces/current/rbac/datasets/{dataset_id}/whitelist_config": [
+    "get"
+   ],
+   "/workspaces/current/rbac/members/{member_id}/rbac-roles": [
+    "get",
+    "put"
+   ],
+   "/workspaces/current/rbac/my-permissions": [
+    "get"
+   ],
+   "/workspaces/current/rbac/role-permissions/catalog": [
+    "get"
+   ],
+   "/workspaces/current/rbac/role-permissions/catalog/agent": [
+    "get"
+   ],
+   "/workspaces/current/rbac/role-permissions/catalog/app": [
+    "get"
+   ],
+   "/workspaces/current/rbac/role-permissions/catalog/dataset": [
+    "get"
+   ],
+   "/workspaces/current/rbac/roles": [
+    "get",
+    "post"
+   ],
+   "/workspaces/current/rbac/roles/{role_id}": [
+    "delete",
+    "get",
+    "put"
+   ],
+   "/workspaces/current/rbac/roles/{role_id}/copy": [
+    "post"
+   ],
+   "/workspaces/current/rbac/roles/{role_id}/members": [
+    "get"
+   ],
+   "/workspaces/current/rbac/workspace/agents/access-policies/{policy_id}/bindings": [
+    "put"
+   ],
+   "/workspaces/current/rbac/workspace/agents/access-policies/{policy_id}/member-bindings": [
+    "get"
+   ],
+   "/workspaces/current/rbac/workspace/agents/access-policies/{policy_id}/role-bindings": [
+    "get"
+   ],
+   "/workspaces/current/rbac/workspace/agents/access-policy": [
+    "get"
+   ],
+   "/workspaces/current/rbac/workspace/apps/access-policies/{policy_id}/bindings": [
+    "put"
+   ],
+   "/workspaces/current/rbac/workspace/apps/access-policies/{policy_id}/member-bindings": [
+    "get"
+   ],
+   "/workspaces/current/rbac/workspace/apps/access-policies/{policy_id}/role-bindings": [
+    "get"
+   ],
+   "/workspaces/current/rbac/workspace/apps/access-policy": [
+    "get"
+   ],
+   "/workspaces/current/rbac/workspace/datasets/access-policies/{policy_id}/bindings": [
+    "put"
+   ],
+   "/workspaces/current/rbac/workspace/datasets/access-policies/{policy_id}/member-bindings": [
+    "get"
+   ],
+   "/workspaces/current/rbac/workspace/datasets/access-policies/{policy_id}/role-bindings": [
+    "get"
+   ],
+   "/workspaces/current/rbac/workspace/datasets/access-policy": [
+    "get"
+   ],
+   "/workspaces/current/skills": [
+    "get",
+    "post"
+   ],
+   "/workspaces/current/skills/files/upload": [
+    "post"
+   ],
+   "/workspaces/current/skills/import": [
+    "post"
+   ],
+   "/workspaces/current/skills/tags": [
+    "get"
+   ],
+   "/workspaces/current/skills/{skill_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/workspaces/current/skills/{skill_id}/assist/messages": [
+    "post"
+   ],
+   "/workspaces/current/skills/{skill_id}/duplicate": [
+    "post"
+   ],
+   "/workspaces/current/skills/{skill_id}/export": [
+    "get"
+   ],
+   "/workspaces/current/skills/{skill_id}/files": [
+    "patch",
+    "put"
+   ],
+   "/workspaces/current/skills/{skill_id}/files/check": [
+    "post"
+   ],
+   "/workspaces/current/skills/{skill_id}/files/content": [
+    "get"
+   ],
+   "/workspaces/current/skills/{skill_id}/files/preview": [
+    "get"
+   ],
+   "/workspaces/current/skills/{skill_id}/publish": [
+    "post"
+   ],
+   "/workspaces/current/skills/{skill_id}/references": [
+    "get"
+   ],
+   "/workspaces/current/skills/{skill_id}/restore": [
+    "post"
+   ],
+   "/workspaces/current/skills/{skill_id}/versions": [
+    "get"
+   ],
+   "/workspaces/current/skills/{skill_id}/versions/{version_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/workspaces/current/summary": [
+    "get"
+   ],
+   "/workspaces/current/tool-labels": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/api/add": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/api/delete": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/api/get": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/api/remote": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/api/schema": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/api/test/pre": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/api/tools": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/api/update": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/add": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/credential/info": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/credential/schema/{credential_type}": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/credentials": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/default-credential": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/delete": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/icon": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/info": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/oauth/client-schema": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/oauth/custom-client": [
+    "delete",
+    "get",
+    "post"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/tools": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/builtin/{provider}/update": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/mcp": [
+    "delete",
+    "post",
+    "put"
+   ],
+   "/workspaces/current/tool-provider/mcp/auth": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/mcp/tools/{provider_id}": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/mcp/update/{provider_id}": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/workflow/create": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/workflow/delete": [
+    "post"
+   ],
+   "/workspaces/current/tool-provider/workflow/get": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/workflow/tools": [
+    "get"
+   ],
+   "/workspaces/current/tool-provider/workflow/update": [
+    "post"
+   ],
+   "/workspaces/current/tool-providers": [
+    "get"
+   ],
+   "/workspaces/current/tools/api": [
+    "get"
+   ],
+   "/workspaces/current/tools/builtin": [
+    "get"
+   ],
+   "/workspaces/current/tools/mcp": [
+    "get"
+   ],
+   "/workspaces/current/tools/workflow": [
+    "get"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/icon": [
+    "get"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/info": [
+    "get"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/oauth/client": [
+    "delete",
+    "get",
+    "post"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/subscriptions/builder/build/{subscription_builder_id}": [
+    "post"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/subscriptions/builder/create": [
+    "post"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/subscriptions/builder/logs/{subscription_builder_id}": [
+    "get"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/subscriptions/builder/update/{subscription_builder_id}": [
+    "post"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/subscriptions/builder/verify-and-update/{subscription_builder_id}": [
+    "post"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/subscriptions/builder/{subscription_builder_id}": [
+    "get"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/subscriptions/list": [
+    "get"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/subscriptions/oauth/authorize": [
+    "get"
+   ],
+   "/workspaces/current/trigger-provider/{provider}/subscriptions/verify/{subscription_id}": [
+    "post"
+   ],
+   "/workspaces/current/trigger-provider/{subscription_id}/subscriptions/delete": [
+    "post"
+   ],
+   "/workspaces/current/trigger-provider/{subscription_id}/subscriptions/update": [
+    "post"
+   ],
+   "/workspaces/current/triggers": [
+    "get"
+   ],
+   "/workspaces/custom-config": [
+    "get",
+    "post"
+   ],
+   "/workspaces/custom-config/webapp-logo/upload": [
+    "post"
+   ],
+   "/workspaces/info": [
+    "post"
+   ],
+   "/workspaces/switch": [
+    "post"
+   ],
+   "/workspaces/{tenant_id}/model-providers/{provider}/{icon_type}/{lang}": [
+    "get"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/dataset-template/download": [
+    "post"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation": [
+    "get",
+    "put"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/default-metrics": [
+    "get"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/files/{file_id}": [
+    "get"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/logs": [
+    "get"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/metrics": [
+    "get"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/node-info": [
+    "post"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/run": [
+    "post"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/runs/{run_id}": [
+    "get"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/runs/{run_id}/cancel": [
+    "post"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/runs/{run_id}/retry": [
+    "post"
+   ],
+   "/{evaluate_target_type}/{evaluate_target_id}/evaluation/template-columns": [
+    "post"
+   ]
+  }
+ },
+ "/fastopenapi": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/console/api/init": [
+    "get",
+    "post"
+   ],
+   "/console/api/ping": [
+    "get"
+   ],
+   "/console/api/setup": [
+    "get",
+    "post"
+   ],
+   "/console/api/version": [
+    "get"
+   ]
+  }
+ },
+ "/files": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/appdeploy/produced": [
+    "post"
+   ],
+   "/appdeploy/remote-upload": [
+    "post"
+   ],
+   "/appdeploy/resolve": [
+    "post"
+   ],
+   "/appdeploy/upload": [
+    "post"
+   ],
+   "/appdeploy/{file_id}/content": [
+    "get"
+   ],
+   "/tools/{file_id}.{extension}": [
+    "get"
+   ],
+   "/upload/for-plugin": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/webapp-logo": [
+    "get"
+   ],
+   "/{file_id}/file-preview": [
+    "get"
+   ],
+   "/{file_id}/image-preview": [
+    "get"
+   ]
+  }
+ },
+ "/inner/api": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/agent-config/{agent_id}/download-request": [
+    "post"
+   ],
+   "/agent-config/{agent_id}/env": [
+    "patch"
+   ],
+   "/agent-config/{agent_id}/manifest": [
+    "get"
+   ],
+   "/agent-config/{agent_id}/note": [
+    "put"
+   ],
+   "/agent-config/{agent_id}/prompt": [
+    "get",
+    "put"
+   ],
+   "/agent-config/{agent_id}/push": [
+    "post"
+   ],
+   "/agent-config/{agent_id}/skills/{name}/inspect": [
+    "get"
+   ],
+   "/agent/files/download-request": [
+    "post"
+   ],
+   "/agent/files/upload-request": [
+    "post"
+   ],
+   "/agent/knowledge/investigations": [
+    "post"
+   ],
+   "/agent/knowledge/prepare": [
+    "post"
+   ],
+   "/agent/llm/invoke": [
+    "post"
+   ],
+   "/agent/sandbox-usage/events": [
+    "post"
+   ],
+   "/agent/sandbox-usage/state": [
+    "get"
+   ],
+   "/agent/tools/invoke": [
+    "post"
+   ],
+   "/agent/tracing/batches": [
+    "post"
+   ],
+   "/billing/mail": [
+    "post"
+   ],
+   "/datasource-credentials/default": [
+    "post"
+   ],
+   "/download/file/request": [
+    "post"
+   ],
+   "/enterprise/apps": [
+    "get"
+   ],
+   "/enterprise/apps/{app_id}": [
+    "get"
+   ],
+   "/enterprise/apps/{app_id}/dsl": [
+    "get"
+   ],
+   "/enterprise/credentials/resolve": [
+    "post"
+   ],
+   "/enterprise/file-grants": [
+    "post"
+   ],
+   "/enterprise/mail": [
+    "post"
+   ],
+   "/enterprise/workspace": [
+    "post"
+   ],
+   "/enterprise/workspace/member": [
+    "post"
+   ],
+   "/enterprise/workspace/ownerless": [
+    "post"
+   ],
+   "/enterprise/workspace/{workspace_id}/resources": [
+    "delete"
+   ],
+   "/enterprise/workspaces/{workspace_id}/dsl/import": [
+    "post"
+   ],
+   "/fetch/app/info": [
+    "post"
+   ],
+   "/invoke/app": [
+    "post"
+   ],
+   "/invoke/datasource": [
+    "post"
+   ],
+   "/invoke/encrypt": [
+    "post"
+   ],
+   "/invoke/llm": [
+    "post"
+   ],
+   "/invoke/llm/structured-output": [
+    "post"
+   ],
+   "/invoke/model-catalog": [
+    "post"
+   ],
+   "/invoke/moderation": [
+    "post"
+   ],
+   "/invoke/multimodal-embedding": [
+    "post"
+   ],
+   "/invoke/parameter-extractor": [
+    "post"
+   ],
+   "/invoke/question-classifier": [
+    "post"
+   ],
+   "/invoke/rerank": [
+    "post"
+   ],
+   "/invoke/speech2text": [
+    "post"
+   ],
+   "/invoke/summary": [
+    "post"
+   ],
+   "/invoke/text-embedding": [
+    "post"
+   ],
+   "/invoke/tool": [
+    "post"
+   ],
+   "/invoke/tts": [
+    "post"
+   ],
+   "/knowledge/retrieve": [
+    "post"
+   ],
+   "/skills/{skill_id}/pull": [
+    "get"
+   ],
+   "/upload/file/request": [
+    "post"
+   ]
+  }
+ },
+ "/mcp": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/server/{server_code}/mcp": [
+    "post"
+   ]
+  }
+ },
+ "/openapi/v1": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/_catalog": [
+    "get"
+   ],
+   "/_health": [
+    "get"
+   ],
+   "/_version": [
+    "get"
+   ],
+   "/account": [
+    "get"
+   ],
+   "/account/sessions": [
+    "get"
+   ],
+   "/account/sessions/self": [
+    "delete"
+   ],
+   "/account/sessions/{session_id}": [
+    "delete"
+   ],
+   "/apps": [
+    "get"
+   ],
+   "/apps/{app_id}": [
+    "get"
+   ],
+   "/apps/{app_id}/advanced-chat:run": [
+    "post"
+   ],
+   "/apps/{app_id}/app-info/advanced-chat": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/app-info/agent": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/app-info/agent-chat": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/app-info/chat": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/app-info/completion": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/app-info/workflow": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/chat:run": [
+    "post"
+   ],
+   "/apps/{app_id}/completion:run": [
+    "post"
+   ],
+   "/apps/{app_id}/dependencies:check": [
+    "get"
+   ],
+   "/apps/{app_id}/draft/advanced-chat/nodes/{node_id}:run": [
+    "post"
+   ],
+   "/apps/{app_id}/draft/advanced-chat:run": [
+    "post"
+   ],
+   "/apps/{app_id}/draft/workflow/nodes/{node_id}:run": [
+    "post"
+   ],
+   "/apps/{app_id}/draft/workflow:run": [
+    "post"
+   ],
+   "/apps/{app_id}/dsl": [
+    "get"
+   ],
+   "/apps/{app_id}/env": [
+    "get"
+   ],
+   "/apps/{app_id}/env/{env_id}": [
+    "delete",
+    "put"
+   ],
+   "/apps/{app_id}/files": [
+    "post"
+   ],
+   "/apps/{app_id}/human-input-forms/{form_token}": [
+    "get"
+   ],
+   "/apps/{app_id}/human-input-forms/{form_token}:submit": [
+    "post"
+   ],
+   "/apps/{app_id}/release:check": [
+    "get"
+   ],
+   "/apps/{app_id}/runs": [
+    "get"
+   ],
+   "/apps/{app_id}/runs/{run_id}": [
+    "get"
+   ],
+   "/apps/{app_id}/runs/{run_id}/events": [
+    "get"
+   ],
+   "/apps/{app_id}/runs/{run_id}/nodes": [
+    "get"
+   ],
+   "/apps/{app_id}/runs/{run_id}:stop": [
+    "post"
+   ],
+   "/apps/{app_id}/service-api": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/service-api/agent": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/tasks/{task_id}:stop": [
+    "post"
+   ],
+   "/apps/{app_id}/versions": [
+    "get"
+   ],
+   "/apps/{app_id}/versions/{version_id}:restore": [
+    "post"
+   ],
+   "/apps/{app_id}/webapp-access": [
+    "get",
+    "put"
+   ],
+   "/apps/{app_id}/webapp-access/agent": [
+    "get",
+    "put"
+   ],
+   "/apps/{app_id}/webapp/advanced-chat": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/webapp/agent": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/webapp/agent-chat": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/webapp/agent:reset": [
+    "post"
+   ],
+   "/apps/{app_id}/webapp/chat": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/webapp/completion": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/webapp/workflow": [
+    "get",
+    "patch"
+   ],
+   "/apps/{app_id}/webapp:reset": [
+    "post"
+   ],
+   "/apps/{app_id}/workflow:run": [
+    "post"
+   ],
+   "/apps/{app_id}:publish": [
+    "post"
+   ],
+   "/node-types": [
+    "get"
+   ],
+   "/node-types/{node_type}": [
+    "get"
+   ],
+   "/oauth/device/approve": [
+    "post"
+   ],
+   "/oauth/device/code": [
+    "post"
+   ],
+   "/oauth/device/deny": [
+    "post"
+   ],
+   "/oauth/device/lookup": [
+    "get"
+   ],
+   "/oauth/device/token": [
+    "post"
+   ],
+   "/permitted-external-apps": [
+    "get"
+   ],
+   "/permitted-external-apps/{app_id}": [
+    "get"
+   ],
+   "/workspaces": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/apps/advanced-chat": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/apps/imports": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/apps/imports/{import_id}:confirm": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/apps/imports:check": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/apps/workflow": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/knowledge-bases": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/members": [
+    "get",
+    "post"
+   ],
+   "/workspaces/{workspace_id}/members/{member_id}": [
+    "delete",
+    "patch"
+   ],
+   "/workspaces/{workspace_id}/model-providers/{provider}": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/model-providers/{provider}/credentials": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/model-providers/{provider}/credentials/{credential_id}": [
+    "patch"
+   ],
+   "/workspaces/{workspace_id}/model-providers/{provider}/models/credentials": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/model-providers/{provider}/models/credentials/{credential_id}": [
+    "patch"
+   ],
+   "/workspaces/{workspace_id}/models": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/plugin-tasks/{task_id}": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/plugins": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/plugins/{plugin_id}": [
+    "delete"
+   ],
+   "/workspaces/{workspace_id}/plugins:install": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/skills": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/skills/imports": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/skills/{skill_id}": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/skills/{skill_id}/archive": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/skills/{skill_id}/versions": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/skills/{skill_id}:publish": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/tool-providers/{provider}": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}/tool-providers/{provider}/credentials": [
+    "post"
+   ],
+   "/workspaces/{workspace_id}/tool-providers/{provider}/credentials/{credential_id}": [
+    "patch"
+   ],
+   "/workspaces/{workspace_id}/tools": [
+    "get"
+   ],
+   "/workspaces/{workspace_id}:switch": [
+    "post"
+   ]
+  }
+ },
+ "/v1": {
+  "openapi": "3.1.0",
+  "paths": {
+   "/": [
+    "get"
+   ],
+   "/app/feedbacks": [
+    "get"
+   ],
+   "/apps/annotation-reply/{action}": [
+    "post"
+   ],
+   "/apps/annotation-reply/{action}/status/{job_id}": [
+    "get"
+   ],
+   "/apps/annotations": [
+    "get",
+    "post"
+   ],
+   "/apps/annotations/{annotation_id}": [
+    "delete",
+    "put"
+   ],
+   "/audio-to-text": [
+    "post"
+   ],
+   "/chat-messages": [
+    "post"
+   ],
+   "/chat-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/completion-messages": [
+    "post"
+   ],
+   "/completion-messages/{task_id}/stop": [
+    "post"
+   ],
+   "/conversations": [
+    "get"
+   ],
+   "/conversations/{conversation_id}": [
+    "delete"
+   ],
+   "/conversations/{conversation_id}/name": [
+    "post"
+   ],
+   "/conversations/{conversation_id}/variables": [
+    "get"
+   ],
+   "/conversations/{conversation_id}/variables/{variable_id}": [
+    "put"
+   ],
+   "/datasets": [
+    "get",
+    "post"
+   ],
+   "/datasets/pipeline/file-upload": [
+    "post"
+   ],
+   "/datasets/tags": [
+    "delete",
+    "get",
+    "patch",
+    "post"
+   ],
+   "/datasets/tags/binding": [
+    "post"
+   ],
+   "/datasets/tags/unbinding": [
+    "post"
+   ],
+   "/datasets/{dataset_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/datasets/{dataset_id}/document/create-by-file": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/document/create-by-text": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/document/create_by_file": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/document/create_by_text": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/download-zip": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/metadata": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/status/{action}": [
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{batch}/indexing-status": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}": [
+    "delete",
+    "get",
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/download": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segments": [
+    "get",
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}": [
+    "delete",
+    "get",
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}/child_chunks": [
+    "get",
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}/child_chunks/{child_chunk_id}": [
+    "delete",
+    "patch"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/update-by-file": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/update-by-text": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/update_by_file": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/documents/{document_id}/update_by_text": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/hit-testing": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/metadata": [
+    "get",
+    "post"
+   ],
+   "/datasets/{dataset_id}/metadata/built-in": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/metadata/built-in/{action}": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/metadata/{metadata_id}": [
+    "delete",
+    "patch"
+   ],
+   "/datasets/{dataset_id}/pipeline/datasource-plugins": [
+    "get"
+   ],
+   "/datasets/{dataset_id}/pipeline/datasource/nodes/{node_id}/run": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/pipeline/run": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/retrieve": [
+    "post"
+   ],
+   "/datasets/{dataset_id}/tags": [
+    "get"
+   ],
+   "/end-users/{end_user_id}": [
+    "get"
+   ],
+   "/files/upload": [
+    "post"
+   ],
+   "/files/{file_id}/preview": [
+    "get"
+   ],
+   "/form/human_input/{form_token}": [
+    "get",
+    "post"
+   ],
+   "/info": [
+    "get"
+   ],
+   "/messages": [
+    "get"
+   ],
+   "/messages/{message_id}/feedbacks": [
+    "post"
+   ],
+   "/messages/{message_id}/suggested": [
+    "get"
+   ],
+   "/meta": [
+    "get"
+   ],
+   "/parameters": [
+    "get"
+   ],
+   "/site": [
+    "get"
+   ],
+   "/text-to-audio": [
+    "post"
+   ],
+   "/workflow/{workflow_run_id}/events": [
+    "get"
+   ],
+   "/workflows/logs": [
+    "get"
+   ],
+   "/workflows/run": [
+    "post"
+   ],
+   "/workflows/run/{workflow_run_id}": [
+    "get"
+   ],
+   "/workflows/tasks/{task_id}/stop": [
+    "post"
+   ],
+   "/workflows/{workflow_id}/run": [
+    "post"
+   ],
+   "/workspaces/current/models/model-types/{model_type}": [
+    "get"
+   ]
+  }
+ }
+}

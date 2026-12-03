@@ -200,6 +200,12 @@ def model_config_save(request, ctx, app_id):
         from core.payload import validate
 
         validate(AppModelConfigPayload, data, style="pydantic")
+        from apps.extensions import tools as external_tools
+        from apps.moderation import service as moderation
+
+        moderation.check_saved(data.get("sensitive_word_avoidance"))
+        external_tools.check_saved(data.get("external_data_tools"))
+        data = external_tools.saved_config(data)
     save_model_config(app, ctx.account.id, data)
     return ok({"result": "success"})
 

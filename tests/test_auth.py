@@ -160,4 +160,5 @@ def test_account_deletion(make_workspace, console, outbox):
     console.login(account.email)
     token = console.get("/console/api/account/delete/verify").json()["data"]
     assert console.post("/console/api/account/delete", {"token": token, "code": code_in(outbox)}).json() == {"result": "success"}
-    assert not Account.objects.filter(id=account.id).exists()
+    # Community edition: the deletion job only tells the account (Dify Cloud's billing service deletes it); flow zo.
+    assert Account.objects.filter(id=account.id).exists()

@@ -26,7 +26,9 @@ def validate(user_input_form: list | None, inputs: dict | None) -> dict:
     values: dict = {}
     for kind, spec in form_items(user_input_form):
         name = spec.get("variable")
-        if not name:
+        # an external data tool's variable is the tool's to fill, not the user's (zw: with the tool off it stays
+        # unfilled, and the prompt shows it as `{ngoai}`)
+        if not name or kind == "external_data_tool":
             continue
         value = inputs.get(name)
         if value in (None, "") and kind != "checkbox":
@@ -55,12 +57,18 @@ def validate(user_input_form: list | None, inputs: dict | None) -> dict:
     return values
 
 
-def render(template: str | None, inputs: dict) -> str:
-    """{{variable}} placeholders of a simple prompt or opening statement filled from the inputs."""
+def render(template: str | None, inputs: dict, prompt: bool = False) -> str:
+    """{{variable}} placeholders of a simple prompt or opening statement filled from the inputs.
+
+    A placeholder of a simple prompt that no input fills is sent as `{variable}` (one pair of braces), as Dify 1.20.0
+    sends it to the model (flow zw: a prompt naming `{{ngoai}}`, a variable the app does not declare, reached the model
+    as `{ngoai}`); elsewhere it stays as written."""
     import re
 
     def fill(match):
         name = match.group(1)
-        return str(inputs[name]) if name in inputs and inputs[name] is not None else match.group(0)
+        if name in inputs and inputs[name] is not None:
+            return str(inputs[name])
+        return "{" + name + "}" if prompt else match.group(0)
 
     return re.sub(r"\{\{([a-zA-Z_][a-zA-Z0-9_]{0,29})\}\}", fill, template or "")

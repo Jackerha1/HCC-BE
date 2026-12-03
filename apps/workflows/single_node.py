@@ -21,6 +21,7 @@ from graphon.runtime.variable_pool import VariablePool
 from core.errors import ApiError, internal_error
 from core.timefmt import utcnow
 
+from . import storage
 from . import variables as wvars
 from .models import WorkflowDraftVariable, WorkflowNodeExecution
 from .runner import RunSpec, jsonable, system_variables
@@ -31,10 +32,10 @@ from .runtime.factory import NodeFactory, RunServices
 def node_config(graph: dict, node_id: str) -> dict:
     node = next((n for n in graph.get("nodes") or [] if n.get("id") == node_id), None)
     if node is None:
-        from .views import PIPELINE_ROUTE
+        from .views import PIPELINE_ROUTE, SNIPPET_ROUTE
 
-        if PIPELINE_ROUTE.get():
-            raise internal_error()  # a pipeline's single-node run of an unknown node is a server error there
+        if PIPELINE_ROUTE.get() or SNIPPET_ROUTE.get():
+            raise internal_error()  # a pipeline's or snippet's single-node run of an unknown node is a server error there
         raise ApiError(400, "invalid_param", f"Node {node_id} not found in workflow")
     return node
 
@@ -110,6 +111,16 @@ def _add(pool: VariablePool, selector: list[str], value) -> None:
     pool.add(selector[:2], value)
 
 
+def _aggregator_mapping(config: dict) -> dict:
+    """The variables a variable aggregator reads, keyed as the console sends them for a single run ("gop.#start.ten#",
+    zr): its own list, or the lists of its groups."""
+    data = config["data"]
+    settings_ = data.get("advanced_settings") or {}
+    groups = (settings_.get("groups") or []) if settings_.get("group_enabled") else []
+    selectors = [v for g in groups for v in g.get("variables") or []] if groups else data.get("variables") or []
+    return {f"{config['id']}.#{'.'.join(sel)}#": list(sel) for sel in selectors if isinstance(sel, list) and len(sel) >= 2}
+
+
 def build_pool(spec: RunSpec, factory_probe: NodeFactory, graph: dict, config: dict, user_inputs: dict, run_id: str) -> VariablePool:
     pool = VariablePool()
     _preload_draft(spec, pool, graph, config)
@@ -122,6 +133,8 @@ def build_pool(spec: RunSpec, factory_probe: NodeFactory, graph: dict, config: d
         pool.add(("conversation", variable["name"]), value if found else variable.get("value"))
     node_cls = factory_probe.node_class(config["data"])
     mapping = node_cls.extract_variable_selector_to_variable_mapping(graph_config=graph, config=cast(Any, config))
+    if not mapping and config["data"].get("type") == "variable-aggregator":
+        mapping = _aggregator_mapping(config)
     for key, selector in mapping.items():
         selector = list(selector)
         if len(selector) < 2:
@@ -203,7 +216,7 @@ def run_node(spec: RunSpec, node_id: str, user_inputs: dict) -> WorkflowNodeExec
     row.error = getattr(final, "error", None) if status != "succeeded" else None
     row.elapsed_time = time.perf_counter() - started
     row.finished_at = utcnow().replace(microsecond=0)
-    row.save()
+    storage.save_node(row)  # through the Celery repository when it is on, like a run's nodes (zx: last-run process_data {})
     if status in ("succeeded", "exception") and result is not None:
         _keep_outputs(spec, row, final)
     return row

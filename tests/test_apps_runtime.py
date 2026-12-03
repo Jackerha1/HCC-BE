@@ -278,7 +278,8 @@ def _answer_run(chunks: list[str], *, streams: bool):
     from core.http import Pings
 
     run = object.__new__(gen.Run)
-    run.spec = SimpleNamespace(config={"sensitive_word_avoidance": MODERATION}, mode="completion", query="Kể dài", app=None,
+    run.spec = SimpleNamespace(config={"sensitive_word_avoidance": MODERATION}, mode="completion", query="Kể dài",
+                               app=SimpleNamespace(tenant_id=None, id=None),
                                caller=SimpleNamespace(invoke_from="debugger"))
     run.task_id, run.slot, run.inputs, run.annotation = "task", None, {}, None
     run.answer_parts, run.usage, run.prompt, run.status, run.error = [], None, [], "normal", None

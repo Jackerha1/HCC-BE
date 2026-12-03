@@ -1,0 +1,4 @@
+{{ commenter }} nhắc đến bạn trong {{ app }}
+Chào {{ mentioned }}, {{ commenter }} đã nhắc đến bạn trong một bình luận trên quy trình của {{ app }}:
+"{{ content }}"
+Mở quy trình: {{ url }}

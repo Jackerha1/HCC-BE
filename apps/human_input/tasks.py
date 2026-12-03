@@ -108,3 +108,37 @@ def handle_v2_timeout(tenant_id: str, app_id: str, workflow_run_id: str) -> None
         form.save(update_fields=["status", "updated_at"])
     if timed_out:
         resume_app_execution.delay(str(run.id))
+
+
+IM_SYNC_STATUSES = ("queued", "running", "succeeded", "failed")
+
+
+class IMSyncRunNotFoundError(Exception):
+    pass
+
+
+class IMChannelNotConfiguredError(Exception):
+    pass
+
+
+@shared_task(name="tasks.im_contact_sync_tasks.reconcile_im_contacts_task")
+def reconcile_im_contacts_task(sync_run_id, scope_kind, tenant_id):
+    """Reconcile a workspace's IM contacts with the IM provider's directory [Hợp đồng: measured on Dify with seeded
+    rows - only the workspace scope is accepted; the run must exist and carry a known status; a finished run (succeeded
+    or failed) is left alone; a queued or running one needs the workspace's IM channel]. Reading the provider's
+    directory needs an IM provider account, which the Community edition never configures (its IM routes are
+    enterprise), so this edition stops there."""
+    from .models import HumanInputImChannel, HumanInputImSyncRun
+
+    if scope_kind != "workspace":
+        raise ValueError("invalid Organization scope payload")
+    run = HumanInputImSyncRun.objects.filter(id=sync_run_id).first()
+    if run is None:
+        raise IMSyncRunNotFoundError("IM synchronization run was not found")
+    if run.status not in IM_SYNC_STATUSES:
+        raise ValueError(f"'{run.status}' is not a valid IMSyncRunStatus")
+    if run.status in ("succeeded", "failed"):
+        return None
+    if not HumanInputImChannel.objects.filter(owner_key=f"workspace:{tenant_id}").exists():
+        raise IMChannelNotConfiguredError("Owner has no IM Channel")
+    raise NotImplementedError("the IM directory sync is an enterprise feature that this edition does not build")

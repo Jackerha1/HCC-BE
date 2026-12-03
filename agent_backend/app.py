@@ -16,7 +16,7 @@ Run with: uv run uvicorn agent_backend.app:app --port 5050
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from . import config, inner_client, runs, sandbox_client, tools
@@ -412,28 +412,72 @@ async def binding_files_download(request: Request) -> Response:
     return JSONResponse({"url": url})
 
 
+ROUTES = [
+    Route("/execution-bindings", bind, methods=["POST"]),
+    Route("/execution-bindings/destroy", unbind, methods=["POST"]),
+    Route("/execution-bindings/files/list", binding_files_list, methods=["POST"]),
+    Route("/execution-bindings/files/read", binding_files_read, methods=["POST"]),
+    Route("/execution-bindings/files/download", binding_files_download, methods=["POST"]),
+    Route("/runs", start_run, methods=["POST"]),
+    Route("/runs/{run_id}", get_run, methods=["GET"]),
+    Route("/runs/{run_id}/events", run_event_page, methods=["GET"]),
+    Route("/runs/{run_id}/events/sse", run_events, methods=["GET"]),
+    Route("/runs/{run_id}/cancel", cancel_run, methods=["POST"]),
+    Route("/home-snapshots/from-binding", snapshot_home, methods=["POST"]),
+    Route("/home-snapshots/delete", delete_snapshot, methods=["POST"]),
+    Route("/agent-stub/files/download-request", stub_download, methods=["POST"]),
+    Route("/agent-stub/files/upload-request", stub_upload, methods=["POST"]),
+    Route("/agent-stub/config/manifest", stub_manifest, methods=["GET"]),
+    Route("/agent-stub/config/prompt", stub_prompt, methods=["GET", "PUT"]),
+    Route("/agent-stub/config/note", stub_note, methods=["PUT"]),
+    Route("/agent-stub/config/env", stub_env, methods=["PATCH"]),
+    Route("/agent-stub/config/push", stub_push, methods=["POST"]),
+    Route("/agent-stub/config/skills/{name}/inspect", stub_skill_inspect, methods=["GET"]),
+    Route("/agent-stub/connections", stub_connect, methods=["POST"]),
+]
+
+
+# ------------------------------------------------------------------ API documentation (as the agent backend of Dify serves
+# it: an OpenAPI 3.1.0 document of the routes above and the pages that render it)
+
+
+def openapi_document() -> dict:
+    paths: dict = {}
+    for route in ROUTES:
+        for method in sorted(route.methods - {"HEAD"}):
+            paths.setdefault(route.path, {})[method.lower()] = {"operationId": f"{route.name}_{method.lower()}",
+                                                                "responses": {"200": {"description": "Successful Response"}}}
+    return {"openapi": "3.1.0", "info": {"title": "HCC agent backend", "version": "1.0.0"}, "paths": paths}
+
+
+async def openapi_json(request: Request) -> JSONResponse:
+    return JSONResponse(openapi_document())
+
+
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>HCC agent backend - {title}</title></head>
+<body><h1>HCC agent backend</h1><p>{text}</p><p><a href="/openapi.json">/openapi.json</a></p></body></html>
+"""
+
+
+async def docs_page(request: Request) -> HTMLResponse:
+    return HTMLResponse(PAGE.format(title="API", text="The API of this service, as an OpenAPI 3.1.0 document."))
+
+
+async def docs_redirect(request: Request) -> HTMLResponse:
+    return HTMLResponse(PAGE.format(title="OAuth2 redirect", text="This service signs in with a bearer token; nothing to redirect."))
+
+
+async def redoc_page(request: Request) -> HTMLResponse:
+    return HTMLResponse(PAGE.format(title="Reference", text="The reference of this service's API."))
+
+
 app = Starlette(
     routes=[
-        Route("/execution-bindings", bind, methods=["POST"]),
-        Route("/execution-bindings/destroy", unbind, methods=["POST"]),
-        Route("/execution-bindings/files/list", binding_files_list, methods=["POST"]),
-        Route("/execution-bindings/files/read", binding_files_read, methods=["POST"]),
-        Route("/execution-bindings/files/download", binding_files_download, methods=["POST"]),
-        Route("/runs", start_run, methods=["POST"]),
-        Route("/runs/{run_id}", get_run, methods=["GET"]),
-        Route("/runs/{run_id}/events", run_event_page, methods=["GET"]),
-        Route("/runs/{run_id}/events/sse", run_events, methods=["GET"]),
-        Route("/runs/{run_id}/cancel", cancel_run, methods=["POST"]),
-        Route("/home-snapshots/from-binding", snapshot_home, methods=["POST"]),
-        Route("/home-snapshots/delete", delete_snapshot, methods=["POST"]),
-        Route("/agent-stub/files/download-request", stub_download, methods=["POST"]),
-        Route("/agent-stub/files/upload-request", stub_upload, methods=["POST"]),
-        Route("/agent-stub/config/manifest", stub_manifest, methods=["GET"]),
-        Route("/agent-stub/config/prompt", stub_prompt, methods=["GET", "PUT"]),
-        Route("/agent-stub/config/note", stub_note, methods=["PUT"]),
-        Route("/agent-stub/config/env", stub_env, methods=["PATCH"]),
-        Route("/agent-stub/config/push", stub_push, methods=["POST"]),
-        Route("/agent-stub/config/skills/{name}/inspect", stub_skill_inspect, methods=["GET"]),
-        Route("/agent-stub/connections", stub_connect, methods=["POST"]),
+        *ROUTES,
+        Route("/openapi.json", openapi_json, methods=["GET"]),
+        Route("/docs", docs_page, methods=["GET"]),
+        Route("/docs/oauth2-redirect", docs_redirect, methods=["GET"]),
+        Route("/redoc", redoc_page, methods=["GET"]),
     ]
 )

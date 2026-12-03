@@ -1,2 +1,2 @@
 Bạn đã có tài khoản
-Có người vừa đăng ký bằng địa chỉ này nhưng địa chỉ đã có tài khoản. Hãy đăng nhập hoặc đặt lại mật khẩu.
+Chào {{ account_name }}, có người vừa đăng ký bằng địa chỉ này nhưng địa chỉ đã có tài khoản. Hãy đăng nhập hoặc đặt lại mật khẩu.

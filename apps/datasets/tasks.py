@@ -30,10 +30,12 @@ def _dataset(dataset_id) -> Dataset:
 
 @shared_task(name="tasks.document_indexing_task.document_indexing_task")
 def document_indexing_task(dataset_id: str, document_ids: list[str]):
+    """Index the documents. A document that already has chunks keeps them (they turn `indexing`, their vectors
+    stay) and gets new chunks after them, as Dify 1.20.0 does when the job runs again (flow zo)."""
     for document_id in document_ids:
         Document.objects.filter(id=document_id, indexing_status="waiting").update(processing_started_at=utcnow_seconds())
     for document_id in document_ids:
-        runner.run(document_id)
+        runner.run(document_id, keep_existing=True)
 
 
 # Dify splits indexing over two queues by billing plan; the work is the same.
@@ -49,7 +51,11 @@ def priority_document_indexing_task(tenant_id: str, dataset_id: str, document_id
 
 @shared_task(name="tasks.duplicate_document_indexing_task.duplicate_document_indexing_task")
 def duplicate_document_indexing_task(dataset_id: str, document_ids: list[str]):
-    """Documents added again from the same file are indexed from scratch (old chunks dropped first)."""
+    """Documents added again from the same file are indexed from scratch (old chunks dropped first); the dataset
+    gets its vector class named in index_struct (flow zo)."""
+    dataset = Dataset.objects.filter(id=dataset_id).first()
+    if dataset is not None:
+        _record_index_struct(dataset)
     for document_id in document_ids:
         runner.run(document_id)
 
@@ -94,6 +100,10 @@ def retry_document_indexing_task(dataset_id: str, document_ids: list[str]):
 
 @shared_task(name="tasks.recover_document_indexing_task.recover_document_indexing_task")
 def recover_document_indexing_task(dataset_id: str, document_id: str):
+    """Go on indexing a resumed document. A document still paused, or already finished, is left as it is (flow zo)."""
+    document = Document.objects.filter(id=document_id).first()
+    if document is None or document.is_paused or document.indexing_status in ("completed", "error"):
+        return
     runner.run(document_id)
 
 
@@ -191,7 +201,8 @@ def enable_segment_to_index_task(segment_id: str):
 def disable_segment_from_index_task(segment_id: str):
     segment = DocumentSegment.objects.filter(id=segment_id).first()
     try:
-        if segment is None or segment.enabled:
+        # Only a disabled segment whose indexing finished leaves the index (flow zo: a segment still `indexing` stays).
+        if segment is None or segment.enabled or segment.status != "completed":
             return
         _remove_nodes(_dataset(segment.dataset_id), _node_ids(segment_ids=[segment.id]))
     finally:
@@ -319,9 +330,18 @@ def clean_notion_document_task(document_ids: list[str], dataset_id: str):
 
 @shared_task(name="tasks.deal_dataset_index_update_task.deal_dataset_index_update_task")
 def deal_dataset_index_update_task(dataset_id: str, action: str):
-    """Summary or multimodal index settings of a dataset changed; neither index exists in this
-    backend's community setup, so there is nothing to rebuild."""
-    logger.info("dataset %s index update (%s): no summary or multimodal index to rebuild", dataset_id, action)
+    """`update` rebuilds the dataset's vector index from its finished, enabled documents (their enabled chunks,
+    without the upload's source path); the other actions leave an indexed dataset as it is (flow zo)."""
+    dataset = Dataset.objects.filter(id=dataset_id).first()
+    if dataset is None or action != "update" or dataset.indexing_technique != "high_quality":
+        logger.info("dataset %s index update (%s): nothing to rebuild", dataset_id, action)
+        return
+    weaviate.drop_class(weaviate.class_name(dataset))
+    documents = Document.objects.filter(dataset_id=dataset.id, indexing_status="completed", enabled=True, archived=False)
+    for document in documents.order_by("position"):
+        segments = list(DocumentSegment.objects.filter(document_id=document.id, enabled=True).order_by("position"))
+        if segments:
+            _add_segments(dataset, segments)
 
 
 @shared_task(name="tasks.generate_summary_index_task.generate_summary_index_task")

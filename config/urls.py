@@ -14,17 +14,25 @@ from apps.annotations import views as annotations
 from apps.applications import console as app_console
 from apps.applications import views as app_views
 from apps.apps_runtime import generators
+from apps.collaboration import comments as wf_comments
+from apps.community import inner as community_inner
+from apps.community import views as community
 from apps.datasets import documents as kdocs
 from apps.datasets import external as kext
 from apps.datasets import service_api as ksvc
 from apps.datasets import views as kviews
 from apps.datasources import inner as ds_inner
 from apps.datasources import views as ds
+from apps.explore import views as explore
+from apps.extensions import views as extensions
 from apps.files import views as files
 from apps.human_input import views as hi
 from apps.human_input import workspace as hiv2
 from apps.mcp import views as mcp_views
 from apps.models import views as models_views
+from apps.openapi import cli_apps, cli_runs, cli_workspace
+from apps.openapi import provider as oauth_provider
+from apps.openapi import views as cli_api
 from apps.plugins import endpoints as plugin_endpoints
 from apps.plugins import inner as plugin_inner
 from apps.plugins import views as plugins
@@ -34,6 +42,8 @@ from apps.rag_pipeline.views import as_pipeline as P
 from apps.service_api import views as svc
 from apps.service_api.auth import app_api
 from apps.skills import views as skill_views
+from apps.snippets import views as snippets
+from apps.system import docs as api_docs
 from apps.system import views as system
 from apps.tools import views as tools
 from apps.triggers import views as triggers
@@ -225,7 +235,8 @@ console += [
                               DELETE=mv.provider_credentials_delete)),
     (f"{PROV}/preferred-provider-type", m(POST=mv.preferred_provider_type)),
     (f"{PROV}/checkout-url", m(GET=mv.checkout_url)),
-    ("workspaces/<uuid:tenant_id>/model-providers/<path:provider>/<str:icon_type>/<str:lang>", m(GET=mv.provider_icon)),
+    # any workspace segment: the path is validated by the view (after the provider routes above, which match first)
+    ("workspaces/<str:tenant_id>/model-providers/<path:provider>/<str:icon_type>/<str:lang>", m(GET=mv.provider_icon)),
     ("workspaces/current/default-model", m(GET=mv.default_model_get, POST=mv.default_model_set)),
     ("datasets/api-keys", m(GET=keys.workspace_dataset_keys, POST=keys.workspace_dataset_key_create)),
     ("datasets/api-keys/<uuid:api_key_id>", m(DELETE=keys.workspace_dataset_key_delete)),
@@ -412,8 +423,8 @@ console += [
     (RUN_NODE, m(GET=an_.run_node_sandbox)),
     (f"{RUN_NODE}/read", m(GET=lambda r, **k: an_.run_node_sandbox(r, action="read", **k))),
     (f"{RUN_NODE}/download", m(POST=lambda r, **k: an_.run_node_sandbox(r, action="download", **k))),
-    (TRIAL, m(GET=an_.trial_app)),
-    (f"{TRIAL}/agent-composer", m(GET=an_.trial_app)),
+    (TRIAL, m(GET=explore.trial_app)),
+    (f"{TRIAL}/agent-composer", m(GET=explore.trial_agent_composer)),
     (f"{TRIAL}/agent/config/files", m(GET=an_.trial_app)),
     (f"{TRIAL}/agent/config/files/<str:name>/preview", m(GET=an_.trial_app)),
     (f"{TRIAL}/agent/config/files/<str:name>/download", m(GET=an_.trial_app)),
@@ -424,6 +435,8 @@ console += [
     (f"{TRIAL}/agent/config/skills/<str:name>/files/download", m(GET=an_.trial_app)),
     (f"{TRIAL}/agent/config/skills/<str:name>/files/content", m(GET=an_.trial_app)),
     ("apps/<uuid:app_id>/trace-runs/<str:source_kind>/<uuid:source_id>", m(GET=an_.app_trace_run)),
+    ("apps/<uuid:app_id>/trace-config",
+     m(GET=av.app_trace_config, POST=av.app_trace_config, PATCH=av.app_trace_config, DELETE=av.app_trace_config)),
     ("apps/<uuid:app_id>/trace-runs/<str:source_kind>/<uuid:source_id>/retry", m(POST=an_.app_trace_run)),
 ]
 
@@ -695,6 +708,309 @@ console += [
     ("oauth/plugin/<path:provider>/trigger/callback", m(GET=triggers.plugin_oauth_callback)),
 ]
 
+# ---- services the Community edition does not run, RBAC off, onboarding, extensions
+CN = community.community_not_found
+EV = community.evaluation_not_found
+RB = community.rbac_enterprise
+RBAC = "workspaces/current/rbac"
+EVAL_TARGET = "<str:evaluate_target_type>/<uuid:evaluate_target_id>"
+console += [
+    ("notification", m(GET=CN)),
+    ("notification/dismiss", m(POST=CN)),
+    ("billing/invoices", m(GET=CN)),
+    ("billing/subscription", m(GET=CN)),
+    ("compliance/download", m(GET=CN)),
+    ("file-scan/provider-types", m(GET=CN)),
+    ("file-scan/providers", m(GET=CN, POST=community.file_scan_provider_create)),
+    ("file-scan/providers/<uuid:provider_id>", m(PATCH=CN, DELETE=CN)),
+    ("file-scan/providers/<uuid:provider_id>/test", m(POST=CN)),
+    ("datasets/<uuid:dataset_id>/file-scan-policy", m(GET=CN, PUT=community.file_scan_policy_put)),
+    ("apps/<uuid:app_id>/network-access-group", m(GET=CN, PUT=CN)),
+    ("apps/<uuid:app_id>/network-access-group/status", m(GET=CN)),
+    ("workspaces/current/network-access-groups", m(GET=CN, POST=CN)),
+    ("workspaces/current/network-access-groups/current-ip", m(GET=CN)),
+    ("workspaces/current/network-access-groups/<uuid:group_id>", m(GET=CN, PUT=CN, DELETE=CN)),
+    ("workspaces/current/network-access-groups/<uuid:group_id>/check-current-ip", m(GET=CN)),
+    ("workflow-run-archives", m(GET=CN)),
+    ("workflow-run-archives/<int:year>/<int:month>", m(DELETE=CN)),
+    ("workflow-run-archives/downloads", m(POST=CN)),
+    ("workflow-run-archives/downloads/<str:download_id>", m(GET=CN)),
+    ("workflow-run-archives/downloads/<str:download_id>/file", m(GET=CN)),
+    ("evaluation/available-metrics", m(GET=EV)),
+    ("workspaces/current/available-evaluation-workflows", m(GET=EV)),
+    ("workspaces/current/evaluation-workflows/<uuid:workflow_id>/associated-targets", m(GET=EV)),
+    ("datasets/<uuid:dataset_id>/evaluation", m(GET=EV, PUT=EV)),
+    ("datasets/<uuid:dataset_id>/evaluation/files/<uuid:file_id>", m(GET=EV)),
+    ("datasets/<uuid:dataset_id>/evaluation/logs", m(GET=EV)),
+    ("datasets/<uuid:dataset_id>/evaluation/metrics", m(GET=EV)),
+    ("datasets/<uuid:dataset_id>/evaluation/run", m(POST=EV)),
+    ("datasets/<uuid:dataset_id>/evaluation/runs/<uuid:run_id>", m(GET=EV)),
+    ("datasets/<uuid:dataset_id>/evaluation/runs/<uuid:run_id>/cancel", m(POST=EV)),
+    ("datasets/<uuid:dataset_id>/evaluation/runs/<uuid:run_id>/retry", m(POST=EV)),
+    ("datasets/<uuid:dataset_id>/evaluation/template/download", m(POST=EV)),
+    (f"{EVAL_TARGET}/dataset-template/download", m(POST=EV)),
+    (f"{EVAL_TARGET}/evaluation", m(GET=EV, PUT=EV)),
+    (f"{EVAL_TARGET}/evaluation/default-metrics", m(GET=EV)),
+    (f"{EVAL_TARGET}/evaluation/files/<uuid:file_id>", m(GET=EV)),
+    (f"{EVAL_TARGET}/evaluation/logs", m(GET=EV)),
+    (f"{EVAL_TARGET}/evaluation/metrics", m(GET=EV)),
+    (f"{EVAL_TARGET}/evaluation/node-info", m(POST=EV)),
+    (f"{EVAL_TARGET}/evaluation/run", m(POST=EV)),
+    (f"{EVAL_TARGET}/evaluation/runs/<uuid:run_id>", m(GET=EV)),
+    (f"{EVAL_TARGET}/evaluation/runs/<uuid:run_id>/cancel", m(POST=EV)),
+    (f"{EVAL_TARGET}/evaluation/runs/<uuid:run_id>/retry", m(POST=EV)),
+    (f"{EVAL_TARGET}/evaluation/template-columns", m(POST=EV)),
+    ("apps/<uuid:app_id>/workflow/comments", m(GET=wf_comments.comments, POST=wf_comments.comments)),
+    ("apps/<uuid:app_id>/workflow/comments/mention-users", m(GET=wf_comments.mention_users)),
+    ("apps/<uuid:app_id>/workflow/comments/<str:comment_id>",
+     m(GET=wf_comments.comment, PUT=wf_comments.comment, DELETE=wf_comments.comment)),
+    ("apps/<uuid:app_id>/workflow/comments/<str:comment_id>/resolve", m(POST=wf_comments.resolve)),
+    ("apps/<uuid:app_id>/workflow/comments/<str:comment_id>/replies", m(POST=wf_comments.replies)),
+    ("apps/<uuid:app_id>/workflow/comments/<str:comment_id>/replies/<str:reply_id>", m(PUT=wf_comments.reply, DELETE=wf_comments.reply)),
+    ("onboarding/step-by-step-tour/state", m(GET=community.tour_state, PATCH=community.tour_state)),
+    ("api-based-extension", m(GET=extensions.extensions, POST=extensions.extensions)),
+    ("api-based-extension/<uuid:id>", m(GET=extensions.extension, POST=extensions.extension, DELETE=extensions.extension)),
+    ("code-based-extension", m(GET=extensions.code_based_extensions)),
+    (f"{RBAC}/access-policies", m(GET=RB, POST=community.access_policy_create)),
+    (f"{RBAC}/access-policies/<uuid:policy_id>", m(GET=RB, PUT=community.access_policy_update, DELETE=RB)),
+    (f"{RBAC}/access-policies/<uuid:policy_id>/copy", m(POST=RB)),
+    (f"{RBAC}/access-policy-bindings/<uuid:binding_id>/lock", m(PUT=RB)),
+    (f"{RBAC}/access-policy-bindings/<uuid:binding_id>/unlock", m(PUT=RB)),
+    *[route for kind, key in (("agents", "agent_id"), ("apps", "app_id"), ("datasets", "dataset_id")) for route in (
+        (f"{RBAC}/{kind}/<uuid:{key}>/access-policies/<str:policy_id>/member-bindings", m(GET=RB, DELETE=RB)),
+        (f"{RBAC}/{kind}/<uuid:{key}>/access-policies/<uuid:policy_id>/role-bindings", m(GET=RB)),
+        (f"{RBAC}/{kind}/<uuid:{key}>/access-policy", m(GET=RB)),
+        (f"{RBAC}/{kind}/<uuid:{key}>/user-access-policies", m(GET=RB)),
+        (f"{RBAC}/{kind}/<uuid:{key}>/users/<uuid:target_account_id>/access-policies", m(PUT=RB)),
+        (f"{RBAC}/{kind}/<uuid:{key}>/whitelist", m(GET=RB, PUT=community.resource_scope)),
+        (f"{RBAC}/{kind}/<uuid:{key}>/whitelist_config", m(GET=RB)),
+        (f"{RBAC}/workspace/{kind}/access-policies/<uuid:policy_id>/bindings", m(PUT=RB)),
+        (f"{RBAC}/workspace/{kind}/access-policies/<uuid:policy_id>/member-bindings", m(GET=RB)),
+        (f"{RBAC}/workspace/{kind}/access-policies/<uuid:policy_id>/role-bindings", m(GET=RB)),
+        (f"{RBAC}/workspace/{kind}/access-policy", m(GET=RB)))],
+    (f"{RBAC}/members/<uuid:member_id>/rbac-roles", m(GET=community.member_roles, PUT=community.member_roles)),
+    (f"{RBAC}/my-permissions", m(GET=community.my_permissions)),
+    (f"{RBAC}/role-permissions/catalog", m(GET=RB)),
+    (f"{RBAC}/role-permissions/catalog/agent", m(GET=RB)),
+    (f"{RBAC}/role-permissions/catalog/app", m(GET=RB)),
+    (f"{RBAC}/role-permissions/catalog/dataset", m(GET=RB)),
+    (f"{RBAC}/roles", m(GET=community.roles, POST=community.roles)),
+    (f"{RBAC}/roles/<uuid:role_id>", m(GET=RB, PUT=community.role_upsert, DELETE=RB)),
+    (f"{RBAC}/roles/<uuid:role_id>/copy", m(POST=RB)),
+    (f"{RBAC}/roles/<uuid:role_id>/members", m(GET=RB)),
+]
+
+# ---- Explore: recommended apps, installed apps (run as the signed-in account), trial apps
+IA = "installed-apps/<uuid:installed_app_id>"
+ix = explore.installed_app
+tr = explore.trial_run
+console += [
+    ("explore/apps", m(GET=explore.recommended_apps)),
+    ("explore/apps/learn-dify", m(GET=explore.learn_apps)),
+    ("explore/apps/<uuid:app_id>", m(GET=explore.recommended_app)),
+    ("explore/banners", m(GET=explore.banners)),
+    ("installed-apps", m(GET=explore.installed_apps)),
+    (IA, m(GET=explore.installed_app_detail, PATCH=explore.installed_app_detail)),
+    (f"{IA}/meta", m(GET=ix(explore.meta))),
+    (f"{IA}/parameters", m(GET=ix(explore.parameters))),
+    (f"{IA}/chat-messages", m(POST=ix(explore.chat_messages))),
+    (f"{IA}/chat-messages/<str:task_id>/stop", m(POST=ix(explore.chat_stop))),
+    (f"{IA}/completion-messages", m(POST=ix(explore.completion_messages))),
+    (f"{IA}/completion-messages/<str:task_id>/stop", m(POST=ix(explore.completion_stop))),
+    (f"{IA}/conversations", m(GET=ix(explore.conversations))),
+    (f"{IA}/conversations/<uuid:c_id>", m(DELETE=ix(explore.conversation_delete))),
+    (f"{IA}/conversations/<uuid:c_id>/name", m(POST=ix(explore.conversation_name))),
+    (f"{IA}/conversations/<uuid:c_id>/pin", m(PATCH=ix(explore.conversation_pin))),
+    (f"{IA}/conversations/<uuid:c_id>/unpin", m(PATCH=ix(explore.conversation_unpin))),
+    (f"{IA}/messages", m(GET=ix(explore.messages))),
+    (f"{IA}/messages/<uuid:message_id>/feedbacks", m(POST=ix(explore.message_feedback))),
+    (f"{IA}/messages/<uuid:message_id>/more-like-this", m(GET=ix(explore.more_like_this))),
+    (f"{IA}/messages/<uuid:message_id>/suggested-questions", m(GET=ix(explore.suggested_questions))),
+    (f"{IA}/saved-messages", m(GET=ix(explore.saved_messages), POST=ix(explore.saved_messages))),
+    (f"{IA}/saved-messages/<uuid:message_id>", m(DELETE=ix(explore.saved_message_delete))),
+    (f"{IA}/text-to-audio", m(POST=ix(explore.text_to_audio))),
+    (f"{IA}/audio-to-text", m(POST=ix(explore.audio_to_text))),
+    (f"{IA}/workflows/run", m(POST=ix(explore.workflow_run))),
+    (f"{IA}/workflows/tasks/<str:task_id>/stop", m(POST=ix(explore.workflow_stop))),
+    (f"{TRIAL}/audio-to-text", m(POST=tr(explore.audio_to_text))),
+    (f"{TRIAL}/chat-messages", m(POST=tr(explore.chat_messages))),
+    (f"{TRIAL}/chat-messages/<str:task_id>/stop", m(POST=tr(explore.chat_stop))),
+    (f"{TRIAL}/completion-messages", m(POST=tr(explore.completion_messages))),
+    (f"{TRIAL}/datasets", m(GET=explore.trial_datasets)),
+    (f"{TRIAL}/export", m(GET=explore.trial_export)),
+    (f"{TRIAL}/files/upload", m(POST=tr(explore.file_upload))),
+    (f"{TRIAL}/messages/<uuid:message_id>/suggested-questions", m(GET=tr(explore.suggested_questions))),
+    (f"{TRIAL}/parameters", m(GET=explore.trial_parameters)),
+    (f"{TRIAL}/remote-files/upload", m(POST=tr(explore.remote_upload))),
+    (f"{TRIAL}/site", m(GET=explore.trial_site)),
+    (f"{TRIAL}/text-to-audio", m(POST=tr(explore.text_to_audio))),
+    (f"{TRIAL}/workflows", m(GET=explore.trial_workflows)),
+    (f"{TRIAL}/workflows/run", m(POST=tr(explore.workflow_run))),
+    (f"{TRIAL}/workflows/tasks/<str:task_id>/stop", m(POST=tr(explore.workflow_stop))),
+]
+
+# ---- Customized snippets: their own CRUD and DSL; their workflow routes are the app's, run for the snippet
+CS = "workspaces/current/customized-snippets"
+SN = "snippets/<uuid:snippet_id>/workflows"
+SD = f"{SN}/draft"
+sx = snippets.as_snippet
+console += [
+    (CS, m(GET=snippets.snippets, POST=snippets.snippets)),
+    (f"{CS}/imports", m(POST=snippets.imports)),
+    (f"{CS}/imports/<str:import_id>/confirm", m(POST=snippets.import_confirm)),
+    (f"{CS}/<uuid:snippet_id>", m(GET=snippets.snippet, PATCH=snippets.snippet, DELETE=snippets.snippet)),
+    (f"{CS}/<uuid:snippet_id>/check-dependencies", m(GET=snippets.check_dependencies)),
+    (f"{CS}/<uuid:snippet_id>/export", m(GET=snippets.export)),
+    (f"{CS}/<uuid:snippet_id>/use-count/increment", m(POST=snippets.use_count)),
+    ("snippets/<uuid:snippet_id>/workflow-runs", m(GET=sx(wf.workflow_runs))),
+    ("snippets/<uuid:snippet_id>/workflow-runs/<uuid:run_id>", m(GET=sx(wf.workflow_run_detail))),
+    ("snippets/<uuid:snippet_id>/workflow-runs/<uuid:run_id>/node-executions", m(GET=sx(wf.workflow_run_node_executions))),
+    ("snippets/<uuid:snippet_id>/workflow-runs/tasks/<str:task_id>/stop", m(POST=sx(wf.workflow_task_stop))),
+    (SN, m(GET=sx(wf.versions))),
+    (f"{SN}/default-workflow-block-configs", m(GET=sx(wf.block_configs))),
+    (f"{SN}/publish", m(GET=sx(wf.publish_get), POST=sx(wf.publish_post))),
+    (SD, m(GET=sx(wf.draft_get), POST=sx(wf.draft_sync))),
+    (f"{SD}/config", m(GET=snippets.draft_config)),
+    (f"{SD}/run", m(POST=sx(wf.draft_run))),
+    (f"{SD}/nodes/<str:node_id>/run", m(POST=sx(wf.draft_node_run))),
+    (f"{SD}/nodes/<str:node_id>/last-run", m(GET=sx(wf.node_last_run))),
+    (f"{SD}/nodes/<str:node_id>/variables", m(GET=sx(wf.node_variables), DELETE=sx(wf.node_variables_delete))),
+    (f"{SD}/iteration/nodes/<str:node_id>/run", m(POST=sx(wf.iteration_run))),
+    (f"{SD}/loop/nodes/<str:node_id>/run", m(POST=sx(wf.loop_run))),
+    (f"{SD}/variables", m(GET=sx(wf.draft_variables), DELETE=sx(wf.draft_variables_delete))),
+    (f"{SD}/variables/<uuid:variable_id>",
+     m(GET=sx(wf.draft_variable_get), PATCH=sx(wf.draft_variable_patch), DELETE=sx(wf.draft_variable_delete))),
+    (f"{SD}/variables/<uuid:variable_id>/reset", m(PUT=sx(wf.draft_variable_reset))),
+    (f"{SD}/system-variables", m(GET=sx(wf.system_variables))),
+    (f"{SD}/conversation-variables", m(GET=sx(wf.conversation_variables_get))),
+    (f"{SD}/environment-variables", m(GET=sx(wf.environment_variables_get))),
+    (f"{SD}/nodes/<str:node_id>/agent-composer", m(GET=sx(an_.composer), PUT=sx(an_.composer))),
+    (f"{SD}/nodes/<str:node_id>/agent-composer/candidates", m(GET=sx(an_.composer_candidates))),
+    (f"{SD}/nodes/<str:node_id>/agent-composer/validate", m(POST=sx(an_.composer_validate))),
+    (f"{SD}/nodes/<str:node_id>/agent-composer/impact", m(POST=sx(an_.composer_impact))),
+    (f"{SD}/nodes/<str:node_id>/agent-composer/save-to-roster", m(POST=sx(an_.composer_save_to_roster))),
+    (f"{SD}/nodes/<str:node_id>/agent-composer/copy-from-roster", m(POST=sx(an_.composer_copy_from_roster))),
+    # after the draft routes: a version id is any string, so "draft" must be matched first
+    (f"{SN}/<str:workflow_id>", m(PATCH=sx(wf.version_patch), DELETE=sx(wf.version_delete))),
+    (f"{SN}/<str:workflow_id>/restore", m(POST=sx(wf.version_restore))),
+]
+
+# ---- the console's OAuth provider
+console += [
+    ("oauth/provider", m(POST=oauth_provider.provider)),
+    ("oauth/provider/authorize", m(POST=oauth_provider.authorize)),
+    ("oauth/provider/token", m(POST=oauth_provider.token)),
+    ("oauth/provider/account", m(POST=oauth_provider.account)),
+]
+
+# ---- CLI API (/openapi/v1)
+D = "openapi/v1/oauth/device"
+OA = r"openapi/v1/apps/(?P<app_id>[^/:]+)"
+OW = r"openapi/v1/workspaces/(?P<workspace_id>[^/:]+)"
+urlpatterns_cli = [
+    path("openapi/v1/_health", m(GET=cli_api.health)),
+    path("openapi/v1/_version", m(GET=cli_api.version)),
+    path("openapi/v1/_catalog", m(GET=cli_api.catalog)),
+    path(f"{D}/code", m(POST=cli_api.device_code)),
+    path(f"{D}/token", m(POST=cli_api.device_token)),
+    path(f"{D}/lookup", m(GET=cli_api.device_lookup)),
+    path(f"{D}/approve", m(POST=cli_api.device_approve)),
+    path(f"{D}/deny", m(POST=cli_api.device_deny)),
+    path(f"{D}/approval-context", m(GET=cli_api.device_not_offered)),
+    path(f"{D}/sso-initiate", m(GET=cli_api.device_not_offered)),
+    path(f"{D}/sso-complete", m(GET=cli_api.device_not_offered)),
+    path(f"{D}/approve-external", m(POST=cli_api.device_not_offered)),
+    path("openapi/v1/account", m(GET=cli_api.account)),
+    path("openapi/v1/account/sessions", m(GET=cli_api.sessions)),
+    path("openapi/v1/account/sessions/<str:session_id>", m(DELETE=cli_api.session_revoke)),
+    path("openapi/v1/workspaces", m(GET=cli_api.workspaces)),
+    re_path(r"^openapi/v1/workspaces/(?P<workspace_id>[^/:]+):switch$", m(POST=cli_api.workspace_switch)),
+    # enterprise and billing inner routes: 404 in the Community edition (zy)
+    path("inner/api/enterprise/apps", community_inner.enterprise_route("GET")),
+    path("inner/api/enterprise/apps/<str:app_id>", community_inner.enterprise_route("GET")),
+    path("inner/api/enterprise/apps/<str:app_id>/dsl", community_inner.enterprise_route("GET")),
+    path("inner/api/enterprise/file-grants", community_inner.enterprise_route("POST")),
+    path("inner/api/enterprise/mail", community_inner.enterprise_route("POST")),
+    path("inner/api/enterprise/workspace", community_inner.enterprise_route("POST")),
+    path("inner/api/enterprise/workspace/member", community_inner.enterprise_route("POST")),
+    path("inner/api/enterprise/workspace/ownerless", community_inner.enterprise_route("POST")),
+    path("inner/api/enterprise/workspace/<str:workspace_id>/resources", community_inner.enterprise_route("DELETE")),
+    path("inner/api/enterprise/workspaces/<str:workspace_id>/dsl/import", community_inner.enterprise_route("POST")),
+    path("inner/api/billing/mail", community_inner.enterprise_route("POST")),
+    path("inner/api/agent/tracing/batches", community_inner.enterprise_route("POST")),
+    path("openapi/v1/workspaces/<str:workspace_id>", m(GET=cli_api.workspace)),
+    path("openapi/v1/node-types", m(GET=cli_api.node_types)),
+    path("openapi/v1/node-types/<str:node_type>", m(GET=cli_api.node_type)),
+    path("openapi/v1/permitted-external-apps", m(GET=cli_api.permitted_external_apps)),
+    path("openapi/v1/permitted-external-apps/<str:app_id>", m(GET=cli_api.permitted_external_apps)),
+    # console apps
+    path("openapi/v1/workspaces/<str:workspace_id>/apps/workflow", m(POST=cli_apps.create_workflow)),
+    path("openapi/v1/workspaces/<str:workspace_id>/apps/advanced-chat", m(POST=cli_apps.create_advanced_chat)),
+    path("openapi/v1/apps", m(GET=cli_apps.app_list)),
+    re_path(rf"^{OA}$", m(GET=cli_apps.app_describe)),
+    re_path(rf"^{OA}/app-info/(?P<mode>[^/:]+)$", m(GET=cli_apps.app_info, PATCH=cli_apps.app_info)),
+    re_path(rf"^{OA}/webapp/(?P<mode>[^/:]+)$", m(GET=cli_apps.webapp, PATCH=cli_apps.webapp)),
+    re_path(rf"^{OA}/webapp:reset$", m(POST=cli_apps.webapp_reset)),
+    re_path(rf"^{OA}/webapp/(?P<mode>agent):reset$", m(POST=cli_apps.webapp_reset)),
+    re_path(rf"^{OA}/webapp-access$", m(GET=cli_apps.webapp_access, PUT=cli_apps.webapp_access)),
+    re_path(rf"^{OA}/webapp-access/(?P<mode>agent)$", m(GET=cli_apps.webapp_access, PUT=cli_apps.webapp_access)),
+    re_path(rf"^{OA}/service-api$", m(GET=cli_apps.service_api, PATCH=cli_apps.service_api)),
+    re_path(rf"^{OA}/service-api/(?P<mode>agent)$", m(GET=cli_apps.service_api, PATCH=cli_apps.service_api)),
+    re_path(rf"^{OA}/env$", m(GET=cli_runs.env_list)),
+    re_path(rf"^{OA}/env/(?P<env_id>[^/:]+)$", m(PUT=cli_runs.env_item, DELETE=cli_runs.env_item)),
+    re_path(rf"^{OA}/dsl$", m(GET=cli_runs.dsl_export)),
+    re_path(rf"^{OA}/dependencies:check$", m(GET=cli_runs.dependency_check)),
+    re_path(rf"^{OA}/release:check$", m(GET=cli_runs.release_check)),
+    re_path(rf"^{OA}/versions$", m(GET=cli_runs.versions)),
+    re_path(rf"^{OA}/versions/(?P<version_id>[^/:]+):restore$", m(POST=cli_runs.version_restore)),
+    re_path(rf"^{OA}:publish$", m(POST=cli_runs.publish)),
+    re_path(rf"^{OA}/files$", m(POST=cli_runs.upload_file)),
+    re_path(rf"^{OA}/draft/workflow:run$", m(POST=cli_runs.draft_workflow_run)),
+    re_path(rf"^{OA}/draft/advanced-chat:run$", m(POST=cli_runs.draft_chat_run)),
+    re_path(rf"^{OA}/draft/(?P<mode>workflow|advanced-chat)/nodes/(?P<node_id>[^/:]+):run$", m(POST=cli_runs.draft_node_run)),
+    re_path(rf"^{OA}/workflow:run$", m(POST=cli_runs.workflow_run)),
+    re_path(rf"^{OA}/advanced-chat:run$", m(POST=cli_runs.chat_run)),
+    re_path(rf"^{OA}/(?P<mode>chat|completion):run$", m(POST=cli_runs.basic_app_run)),
+    re_path(rf"^{OA}/runs$", m(GET=cli_runs.run_list)),
+    re_path(rf"^{OA}/runs/(?P<run_id>[^/:]+)$", m(GET=cli_runs.run_detail)),
+    re_path(rf"^{OA}/runs/(?P<run_id>[^/:]+)/nodes$", m(GET=cli_runs.run_nodes)),
+    re_path(rf"^{OA}/runs/(?P<run_id>[^/:]+)/events$", m(GET=cli_runs.run_events)),
+    re_path(rf"^{OA}/runs/(?P<run_id>[^/:]+):stop$", m(POST=cli_runs.run_stop)),
+    re_path(rf"^{OA}/tasks/(?P<task_id>[^/:]+):stop$", m(POST=cli_runs.task_stop)),
+    re_path(rf"^{OA}/human-input-forms/(?P<form_token>[^/:]+)$", m(GET=cli_runs.run_form)),
+    re_path(rf"^{OA}/human-input-forms/(?P<form_token>[^/:]+):submit$", m(POST=cli_runs.run_form)),
+    # workspace parts
+    re_path(rf"^{OW}/apps/imports:check$", m(POST=cli_runs.import_check)),
+    re_path(rf"^{OW}/apps/imports$", m(POST=cli_runs.app_import)),
+    re_path(rf"^{OW}/apps/imports/(?P<import_id>[^/:]+):confirm$", m(POST=cli_runs.import_confirm)),
+    re_path(rf"^{OW}/members$", m(GET=cli_workspace.members, POST=cli_workspace.members)),
+    re_path(rf"^{OW}/members/(?P<member_id>[^/:]+)$", m(PATCH=cli_workspace.member, DELETE=cli_workspace.member)),
+    re_path(rf"^{OW}/knowledge-bases$", m(GET=cli_workspace.knowledge_bases)),
+    re_path(rf"^{OW}/tools$", m(GET=cli_workspace.tools)),
+    re_path(rf"^{OW}/tool-providers/(?P<provider>.+?)/credentials/(?P<credential_id>[^/:]+)$",
+            m(PATCH=cli_workspace.tool_credentials)),
+    re_path(rf"^{OW}/tool-providers/(?P<provider>.+?)/credentials$", m(POST=cli_workspace.tool_credentials)),
+    re_path(rf"^{OW}/tool-providers/(?P<provider>.+)$", m(GET=cli_workspace.tool_provider)),
+    re_path(rf"^{OW}/plugins$", m(GET=cli_workspace.plugins)),
+    re_path(rf"^{OW}/plugins:install$", m(POST=cli_workspace.plugin_install)),
+    re_path(rf"^{OW}/plugins/(?P<plugin_id>.+)$", m(DELETE=cli_workspace.plugin_delete)),
+    re_path(rf"^{OW}/plugin-tasks/(?P<task_id>[^/:]+)$", m(GET=cli_workspace.plugin_task)),
+    re_path(rf"^{OW}/model-providers/(?P<provider>.+?)/models/credentials/(?P<credential_id>[^/:]+)$",
+            m(PATCH=cli_workspace.model_credentials)),
+    re_path(rf"^{OW}/model-providers/(?P<provider>.+?)/models/credentials$", m(POST=cli_workspace.model_credentials)),
+    re_path(rf"^{OW}/model-providers/(?P<provider>.+?)/credentials/(?P<credential_id>[^/:]+)$",
+            m(PATCH=cli_workspace.provider_credentials)),
+    re_path(rf"^{OW}/model-providers/(?P<provider>.+?)/credentials$", m(POST=cli_workspace.provider_credentials)),
+    re_path(rf"^{OW}/model-providers/(?P<provider>.+)$", m(GET=cli_workspace.model_provider)),
+    re_path(rf"^{OW}/models$", m(GET=cli_workspace.models)),
+    re_path(rf"^{OW}/skills$", m(GET=cli_workspace.skills)),
+    re_path(rf"^{OW}/skills/imports$", m(POST=cli_workspace.skill_import)),
+    re_path(rf"^{OW}/skills/(?P<skill_id>[^/:]+)$", m(GET=cli_workspace.skill)),
+    re_path(rf"^{OW}/skills/(?P<skill_id>[^/:]+)/versions$", m(GET=cli_workspace.skill_versions)),
+    re_path(rf"^{OW}/skills/(?P<skill_id>[^/:]+):publish$", m(POST=cli_workspace.skill_publish)),
+    re_path(rf"^{OW}/skills/(?P<skill_id>[^/:]+)/archive$", m(GET=cli_workspace.skill_archive)),
+]
+
 service += [
     ("v1/form/human_input/<str:token>", m(GET=hi.service_form, POST=hi.service_form)),
     ("v1/", m(GET=svc.root)),
@@ -887,7 +1203,7 @@ inner_agent_config = [
     path(f"{AGENT_CONFIG}/skills/<str:name>/inspect", m(GET=agent_inner.config_skill_inspect)),
 ]
 
-urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [path(r, v) for r, v in service] + [
+urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + [path(r, v) for r, v in service] + urlpatterns_cli + [
     path(f"api/{route}", view) for route, view in webapp] + [
     path("v1/workspaces/current/models/model-types/<str:model_type>", m(GET=models_views.service_model_types)),
     path("files/upload/for-plugin", m(POST=plugin_endpoints.upload_for_plugin)),
@@ -907,6 +1223,15 @@ urlpatterns = [path(f"console/api/{route}", view) for route, view in console] + 
     path("triggers/webhook/<str:webhook_id>", triggers.webhook),
     path("triggers/webhook-debug/<str:webhook_id>", triggers.webhook_debug),
     path("triggers/plugin/<str:endpoint_id>", triggers.plugin_endpoint),
+    # API documentation of each surface
+    *[path(f"{prefix.strip('/')}/openapi.json", m(_json_405=True, GET=api_docs.openapi_json(prefix)))
+      for prefix in ("/console/api", "/api", "/v1", "/files", "/inner/api", "/mcp", "/openapi/v1")],
+    *[path(f"{prefix.strip('/')}/swagger-ui.html", m(GET=api_docs.swagger_page(prefix)))
+      for prefix in ("/console/api", "/api", "/v1", "/files", "/inner/api", "/mcp", "/openapi/v1")],
+    path("fastopenapi/openapi.json", m(GET=api_docs.openapi_json("/fastopenapi"))),
+    path("fastopenapi/docs", m(GET=api_docs.swagger_page("/fastopenapi"))),
+    path("fastopenapi/redoc", m(GET=api_docs.swagger_page("/fastopenapi"))),
+    path("swaggerui/<path:filename>", m(GET=api_docs.swagger_asset)),
     path("health", m(GET=system.health)),
     path("threads", m(GET=system.threads)),
     path("db-pool-stat", m(GET=system.db_pool_stat)),

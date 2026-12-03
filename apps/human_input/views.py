@@ -130,8 +130,10 @@ def _site(app_id) -> dict:
     app = App.objects.get(id=app_id)
     site = service.site_dict(Site.objects.get(app_id=app.id))
     site["prompt_public"] = False
+    from apps.web_api.views import logo_fields
+
     return {"app_id": str(app.id), "end_user_id": None, "enable_site": app.enable_site, "site": site, "model_config": None, "plan": "basic",
-            "can_replace_logo": False, "custom_config": None, "mode": app.mode}
+            **logo_fields(app.tenant_id), "mode": app.mode}
 
 
 def web_form(request, token):

@@ -35,6 +35,16 @@ def graph_hash(graph: dict) -> str:
     return hashlib.sha256(json.dumps(graph, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def content_hash(draft) -> str:
+    """The `draft_hash` of the CLI (/openapi/v1): it covers the whole draft, not only the graph [Hợp đồng: measured on
+    Dify - it changes when an environment variable or a feature changes, while the console hash of the graph does not,
+    and it never equals the console hash; it does not depend on the app]."""
+    content = {"graph": json.loads(draft.graph or "{}"), "features": json.loads(draft.features or "{}"),
+               "environment_variables": json.loads(draft.environment_variables or "[]"),
+               "conversation_variables": json.loads(draft.conversation_variables or "[]")}
+    return hashlib.sha256(("draft:" + json.dumps(content, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+
+
 def workflow_type(app) -> str:
     if app.mode == "rag-pipeline":
         return "rag-pipeline"
@@ -75,8 +85,10 @@ def save_draft(app, account_id, *, graph: dict, features: dict, conversation_var
     else:
         draft.updated_by = account_id
     draft.graph = json.dumps(graph, ensure_ascii=False)
-    # a pipeline keeps its features as sent (no app features)
-    draft.features = json.dumps(features if app.mode == "rag-pipeline" else normalized_features(features), ensure_ascii=False)
+    # a pipeline and a snippet keep their features as sent (no app features; zr: a snippet's draft synced without
+    # features reads back `{}`)
+    as_sent = app.mode == "rag-pipeline" or getattr(app, "is_snippet", False)
+    draft.features = json.dumps(features if as_sent else normalized_features(features), ensure_ascii=False)
     if conversation_variables is not None:
         draft.conversation_variables = json.dumps(wvars.stored_conversation_variables(conversation_variables), ensure_ascii=False)
     if environment_variables is not None:
@@ -111,10 +123,12 @@ def sync_dataset_joins(app, graph: dict):
 
 def publish(app, account_id, marked_name: str | None, marked_comment: str | None) -> Workflow:
     draft = require_draft(app)
-    pipeline = app.mode == "rag-pipeline"  # a pipeline's versions are not numbered (za publish, version_number null)
+    # a pipeline's and a snippet's versions are not numbered (za publish, zr publish: version_number null)
+    pipeline = app.mode == "rag-pipeline"
+    snippet = getattr(app, "is_snippet", False)
     with transaction.atomic():
         number = None
-        if not pipeline:
+        if not pipeline and not snippet:
             counter, _ = WorkflowVersionCounter.objects.select_for_update().get_or_create(app_id=app.id,
                                                                                          defaults={"last_version_number": 0})
             counter.last_version_number += 1
@@ -129,6 +143,10 @@ def publish(app, account_id, marked_name: str | None, marked_comment: str | None
             kind=draft.kind, version_number=number)
         app.workflow_id = version.id
         app.updated_by, app.updated_at = account_id, utcnow_seconds()
+        if snippet:  # a snippet counts its publications (zr: version 1 -> 2 -> 3)
+            app.is_published, app.version = True, app.version + 1
+            app.save(update_fields=["workflow_id", "is_published", "version", "updated_by", "updated_at"])
+            return version
         app.save(update_fields=["workflow_id", "updated_by", "updated_at"])
         if not pipeline:
             sync_dataset_joins(app, json.loads(version.graph))
@@ -157,7 +175,7 @@ def delete_version(app, version: Workflow):
     if version.version == "draft":
         raise ApiError(400, "bad_request", "Cannot delete draft workflow versions")
     if app.workflow_id and str(app.workflow_id) == str(version.id):
-        owner = "pipeline" if app.mode == "rag-pipeline" else "app"
+        owner = "pipeline" if app.mode == "rag-pipeline" else "snippet" if getattr(app, "is_snippet", False) else "app"
         raise ApiError(400, "bad_request", f"Cannot delete workflow that is currently in use by {owner} '{app.id}'")
     version.delete()
 
@@ -189,7 +207,18 @@ def detail(workflow: Workflow) -> dict:
         "environment_variables": wvars.masked_environment(workflow),
         "conversation_variables": conversation if isinstance(conversation, list) else [],
         "rag_pipeline_variables": _json(workflow.rag_pipeline_variables, []) or [],
+        **_snippet_fields(workflow),
     }
+
+
+def _snippet_fields(workflow: Workflow) -> dict:
+    """A snippet's workflow also shows the snippet's input fields as they were given (zr draft, versions)."""
+    from apps.snippets.service import CURRENT
+
+    snippet = CURRENT.get()
+    if snippet is None or str(snippet.id) != str(workflow.app_id):
+        return {}
+    return {"input_fields": snippet.fields()}
 
 
 def _tool_published(workflow: Workflow) -> bool:

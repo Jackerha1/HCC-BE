@@ -2,6 +2,7 @@
 enable/disable, load balancing, default models and model lists by type [Hợp đồng]."""
 
 import mimetypes
+import uuid
 from enum import StrEnum
 from typing import Literal
 
@@ -118,7 +119,21 @@ def credits(request, ctx):
     )
 
 
+class ModelProviderIconPath(BaseModel):
+    """The icon route's path, checked as Dify checks it (zw: "current" as the workspace and an unknown icon type answer
+    pydantic's two errors)."""
+
+    tenant_id: uuid.UUID
+    provider: str
+    icon_type: Literal["icon_small", "icon_small_dark"]
+    lang: str
+
+
 def provider_icon(request, tenant_id, provider, icon_type, lang):
+    from core.payload import validate
+
+    validate(ModelProviderIconPath, {"tenant_id": tenant_id, "provider": provider, "icon_type": icon_type, "lang": lang},
+             style="pydantic")
     entry = P.find(str(tenant_id), provider)
     if entry is None:
         raise ApiError(400, "invalid_param", f"Invalid provider: {provider}")
@@ -404,6 +419,7 @@ class ModelValidatePayload(BaseModel):
 
 
 def _checked_model(ctx, entry, model: str, model_type: str, credentials: dict) -> dict:
+    P.check_required(_model_schema(entry), credentials, model_type)
     filled = P.with_defaults(_model_schema(entry), credentials, model_type)
     return P.validate_model(_tid(ctx), entry, model, model_type, filled)
 

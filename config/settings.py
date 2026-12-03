@@ -138,6 +138,7 @@ INVITE_EXPIRY_HOURS = env_int("INVITE_EXPIRY_HOURS", 72)
 ENABLE_EXPLORE_BANNER = env_bool("ENABLE_EXPLORE_BANNER", False)
 ENABLE_LEARN_APP = env_bool("ENABLE_LEARN_APP", True)
 ENABLE_STEP_BY_STEP_TOUR = env_bool("ENABLE_STEP_BY_STEP_TOUR", False)
+ENABLE_COLLABORATION_MODE = env_bool("ENABLE_COLLABORATION_MODE", True)  # realtime collaboration on workflows (socket.io)
 ENABLE_TRIAL_APP = env_bool("ENABLE_TRIAL_APP", False)
 STEP_BY_STEP_TOUR_ROLLOUT_STARTED_AT = env_str("STEP_BY_STEP_TOUR_ROLLOUT_STARTED_AT", None)
 MARKETPLACE_ENABLED = env_bool("MARKETPLACE_ENABLED", True)
@@ -644,79 +645,160 @@ CELERY_TASK_ANNOTATIONS = json.loads(os.environ["CELERY_TASK_ANNOTATIONS"]) if o
 CELERY_TIMEZONE = "UTC"
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK = env_bool("ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK", True)
-# Periodic jobs, each with the switch Dify uses for it.
-CELERY_BEAT_SCHEDULE: dict = {}
+# Periodic jobs: the same entry names, tasks, switches and periods as Dify 1.20.0 (measured with flow zo, which compares
+# the beat schedule under the default switches, all switches on, all off and other periods).
 ENABLE_CLEAN_EMBEDDING_CACHE_TASK = env_bool("ENABLE_CLEAN_EMBEDDING_CACHE_TASK", False)
 ENABLE_CLEAN_UNUSED_DATASETS_TASK = env_bool("ENABLE_CLEAN_UNUSED_DATASETS_TASK", False)
 ENABLE_DATASETS_QUEUE_MONITOR = env_bool("ENABLE_DATASETS_QUEUE_MONITOR", False)
 ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK = env_bool("ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK", False)
-
-
-def _knowledge_beat() -> dict:
-    from datetime import timedelta
-
-    from celery.schedules import crontab
-
-    day = f"*/{CELERY_BEAT_SCHEDULER_TIME}"
-    entries = {}
-    if ENABLE_CLEAN_EMBEDDING_CACHE_TASK:
-        entries["clean_embedding_cache_task"] = {"task": "schedule.clean_embedding_cache_task.clean_embedding_cache_task",
-                                                 "schedule": crontab(minute="0", hour="2", day_of_month=day)}
-    if ENABLE_CLEAN_UNUSED_DATASETS_TASK:
-        entries["clean_unused_datasets_task"] = {"task": "schedule.clean_unused_datasets_task.clean_unused_datasets_task",
-                                                 "schedule": crontab(minute="0", hour="3", day_of_month=day)}
-    if ENABLE_DATASETS_QUEUE_MONITOR:
-        entries["datasets-queue-monitor"] = {"task": "schedule.queue_monitor_task.queue_monitor_task",
-                                             "schedule": timedelta(minutes=QUEUE_MONITOR_INTERVAL or 30)}
-    if ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK:
-        entries["mail_clean_document_notify_task"] = {"task": "schedule.mail_clean_document_notify_task.mail_clean_document_notify_task",
-                                                      "schedule": crontab(minute="0", hour="10", day_of_week="1")}
-    return entries
-
-
-CELERY_BEAT_SCHEDULE.update(_knowledge_beat())
 ENABLE_CLEAN_MESSAGES = env_bool("ENABLE_CLEAN_MESSAGES", False)
+ENABLE_CREATE_TIDB_SERVERLESS_TASK = env_bool("ENABLE_CREATE_TIDB_SERVERLESS_TASK", False)
+ENABLE_UPDATE_TIDB_SERVERLESS_STATUS_TASK = env_bool("ENABLE_UPDATE_TIDB_SERVERLESS_STATUS_TASK", False)
+ENABLE_WORKFLOW_RUN_CLEANUP_TASK = env_bool("ENABLE_WORKFLOW_RUN_CLEANUP_TASK", False)
+ENABLE_HUMAN_INPUT_TIMEOUT_TASK = env_bool("ENABLE_HUMAN_INPUT_TIMEOUT_TASK", True)
+HUMAN_INPUT_TIMEOUT_TASK_INTERVAL = env_int("HUMAN_INPUT_TIMEOUT_TASK_INTERVAL", 1)
+ENABLE_APPLICATION_TRACE_RECONCILE_TASK = env_bool("ENABLE_APPLICATION_TRACE_RECONCILE_TASK", False)
+ENABLE_TRACE_PAYLOAD_SWEEP_TASK = env_bool("ENABLE_TRACE_PAYLOAD_SWEEP_TASK", True)
+ENABLE_EVALUATION_RUN_RECONCILER = env_bool("ENABLE_EVALUATION_RUN_RECONCILER", True)
+ENABLE_LICENSE_EXPIRY_NOTICE = env_bool("ENABLE_LICENSE_EXPIRY_NOTICE", False)
+ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK = env_bool("ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK", True)
+OAUTH_ACCESS_TOKEN_RETENTION_DAYS = env_int("OAUTH_ACCESS_TOKEN_RETENTION_DAYS", 30)
 ENABLE_CONVERSATION_CLEANUP_TASK = env_bool("ENABLE_CONVERSATION_CLEANUP_TASK", True)
 CONVERSATION_CLEANUP_TASK_INTERVAL = env_int("CONVERSATION_CLEANUP_TASK_INTERVAL", 5)
 CONVERSATION_CLEANUP_BATCH_SIZE = env_int("CONVERSATION_CLEANUP_BATCH_SIZE", 100)
 ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK = env_bool("ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK", True)
 API_TOKEN_LAST_USED_UPDATE_INTERVAL = env_int("API_TOKEN_LAST_USED_UPDATE_INTERVAL", 30)
+TELEMETRY_HEARTBEAT_INTERVAL_MINUTES = env_int("TELEMETRY_HEARTBEAT_INTERVAL_MINUTES", 30)
+TELEMETRY_ENDPOINT = env_str("TELEMETRY_ENDPOINT", "https://otel.dify.ai/v1/events")
+TELEMETRY_FALLBACK_ENDPOINT = env_str("TELEMETRY_FALLBACK_ENDPOINT", "https://otel.dify.cn/v1/events")
+TELEMETRY_TIMEOUT_SECONDS = env_int("TELEMETRY_TIMEOUT_SECONDS", 3)
+DISABLE_TELEMETRY = env_bool("DISABLE_TELEMETRY", False)
+DO_NOT_TRACK = env_bool("DO_NOT_TRACK", False)
+# trace delivery (ops traces) and agent application traces
+OPS_TRACE_QUEUE = env_str("OPS_TRACE_QUEUE", "ops_trace_v2")
+OPS_TRACE_EXPORT_MAX_ATTEMPTS = env_int("OPS_TRACE_EXPORT_MAX_ATTEMPTS", 6)
+OPS_AGENT_TRACE_ENABLED = env_bool("OPS_AGENT_TRACE_ENABLED", False)
+OPS_AGENT_TRACE_BATCH_MAX_BYTES = env_int("OPS_AGENT_TRACE_BATCH_MAX_BYTES", 2097152)
+OPS_AGENT_TRACE_COLLECTION_TIMEOUT = env_int("OPS_AGENT_TRACE_COLLECTION_TIMEOUT", 180)
+OPS_AGENT_TRACE_EXPORT_LEASE_SECONDS = env_int("OPS_AGENT_TRACE_EXPORT_LEASE_SECONDS", 120)
+OPS_AGENT_TRACE_MAX_ATTEMPTS = env_int("OPS_AGENT_TRACE_MAX_ATTEMPTS", 8)
+OPS_AGENT_TRACE_MAX_BYTES = env_int("OPS_AGENT_TRACE_MAX_BYTES", 16777216)
+OPS_AGENT_TRACE_MAX_SPANS = env_int("OPS_AGENT_TRACE_MAX_SPANS", 4096)
+OPS_AGENT_TRACE_RETENTION_DAYS = env_int("OPS_AGENT_TRACE_RETENTION_DAYS", 7)
+CI = env_bool("CI", False)
+# the backend's own OpenTelemetry export (traces and metrics of requests and tasks)
+ENABLE_OTEL = env_bool("ENABLE_OTEL", False)
+OTEL_EXPORTER_TYPE = env_str("OTEL_EXPORTER_TYPE", "otlp")
+OTEL_EXPORTER_OTLP_PROTOCOL = env_str("OTEL_EXPORTER_OTLP_PROTOCOL", "http")
+OTLP_BASE_ENDPOINT = env_str("OTLP_BASE_ENDPOINT", "http://localhost:4318")
+OTLP_TRACE_ENDPOINT = env_str("OTLP_TRACE_ENDPOINT", "")
+OTLP_METRIC_ENDPOINT = env_str("OTLP_METRIC_ENDPOINT", "")
+OTLP_API_KEY = env_str("OTLP_API_KEY", "")
+OTEL_SAMPLING_RATE = env_float("OTEL_SAMPLING_RATE", 0.1)
+OTEL_BATCH_EXPORT_SCHEDULE_DELAY = env_int("OTEL_BATCH_EXPORT_SCHEDULE_DELAY", 5000)
+OTEL_MAX_QUEUE_SIZE = env_int("OTEL_MAX_QUEUE_SIZE", 2048)
+OTEL_MAX_EXPORT_BATCH_SIZE = env_int("OTEL_MAX_EXPORT_BATCH_SIZE", 512)
+OTEL_BATCH_EXPORT_TIMEOUT = env_int("OTEL_BATCH_EXPORT_TIMEOUT", 10000)
+OTEL_METRIC_EXPORT_INTERVAL = env_int("OTEL_METRIC_EXPORT_INTERVAL", 60000)
+OTEL_METRIC_EXPORT_TIMEOUT = env_int("OTEL_METRIC_EXPORT_TIMEOUT", 30000)
+# enterprise telemetry, RBAC and services of the Enterprise edition (the Community edition does not call them)
+ENTERPRISE_TELEMETRY_ENABLED = env_bool("ENTERPRISE_TELEMETRY_ENABLED", False)
+ENTERPRISE_INCLUDE_CONTENT = env_bool("ENTERPRISE_INCLUDE_CONTENT", False)
+ENTERPRISE_OTLP_ENDPOINT = env_str("ENTERPRISE_OTLP_ENDPOINT", "")
+ENTERPRISE_OTLP_HEADERS = env_str("ENTERPRISE_OTLP_HEADERS", "")
+ENTERPRISE_OTLP_PROTOCOL = env_str("ENTERPRISE_OTLP_PROTOCOL", "http")
+ENTERPRISE_OTLP_API_KEY = env_str("ENTERPRISE_OTLP_API_KEY", "")
+ENTERPRISE_OTEL_SAMPLING_RATE = env_float("ENTERPRISE_OTEL_SAMPLING_RATE", 1.0)
+ENTERPRISE_REQUEST_TIMEOUT = env_int("ENTERPRISE_REQUEST_TIMEOUT", 5)
+ENTERPRISE_RBAC_REQUEST_TIMEOUT = env_int("ENTERPRISE_RBAC_REQUEST_TIMEOUT", 30)
+ENTERPRISE_DISABLE_RUNTIME_CREDENTIAL_CHECK = env_bool("ENTERPRISE_DISABLE_RUNTIME_CREDENTIAL_CHECK", False)
+RBAC_ENABLED = env_bool("RBAC_ENABLED", False)
+CAN_REPLACE_LOGO = env_bool("CAN_REPLACE_LOGO", False)
+WEBAPP_PUBLIC_ACCESS_ENABLED = env_bool("WEBAPP_PUBLIC_ACCESS_ENABLED", True)
+# evaluation, file scanning and the workflow run archive (Cloud and Enterprise services)
+EVALUATION_MAX_CONCURRENT_RUNS = env_int("EVALUATION_MAX_CONCURRENT_RUNS", 3)
+EVALUATION_MAX_DATASET_ROWS = env_int("EVALUATION_MAX_DATASET_ROWS", 500)
+EVALUATION_MAX_PARALLEL_TARGETS = env_int("EVALUATION_MAX_PARALLEL_TARGETS", 5)
+EVALUATION_RUN_HEARTBEAT_INTERVAL = env_int("EVALUATION_RUN_HEARTBEAT_INTERVAL", 30)
+EVALUATION_RUN_LEASE_TIMEOUT = env_int("EVALUATION_RUN_LEASE_TIMEOUT", 180)
+EVALUATION_RUN_MAX_RETRIES = env_int("EVALUATION_RUN_MAX_RETRIES", 3)
+EVALUATION_RUN_RETRY_DELAY = env_int("EVALUATION_RUN_RETRY_DELAY", 30)
+FILE_SCAN_ENABLED = env_bool("FILE_SCAN_ENABLED", False)
+FILE_SCAN_MAX_ATTEMPTS = env_int("FILE_SCAN_MAX_ATTEMPTS", 3)
+FILE_SCAN_REQUEST_TIMEOUT_SECONDS = env_int("FILE_SCAN_REQUEST_TIMEOUT_SECONDS", 300)
+FILE_SCAN_CLEAN_VERDICT_TTL_HOURS = env_int("FILE_SCAN_CLEAN_VERDICT_TTL_HOURS", 24)
+ARCHIVE_STORAGE_ENABLED = env_bool("ARCHIVE_STORAGE_ENABLED", False)
+ARCHIVE_STORAGE_ENDPOINT = env_str("ARCHIVE_STORAGE_ENDPOINT", None)
+ARCHIVE_STORAGE_ARCHIVE_BUCKET = env_str("ARCHIVE_STORAGE_ARCHIVE_BUCKET", None)
+ARCHIVE_STORAGE_EXPORT_BUCKET = env_str("ARCHIVE_STORAGE_EXPORT_BUCKET", None)
+ARCHIVE_STORAGE_ACCESS_KEY = env_str("ARCHIVE_STORAGE_ACCESS_KEY", None)
+ARCHIVE_STORAGE_SECRET_KEY = env_str("ARCHIVE_STORAGE_SECRET_KEY", None)
+ARCHIVE_STORAGE_REGION = env_str("ARCHIVE_STORAGE_REGION", "auto")
+ARCHIVE_STORAGE_ADDRESS_STYLE = env_str("ARCHIVE_STORAGE_ADDRESS_STYLE", "path")
+LOGSTORE_DUAL_WRITE_ENABLED = env_bool("LOGSTORE_DUAL_WRITE_ENABLED", False)
+LOGSTORE_ENABLE_PUT_GRAPH_FIELD = env_bool("LOGSTORE_ENABLE_PUT_GRAPH_FIELD", True)
+CREATORS_PLATFORM_FEATURES_ENABLED = env_bool("CREATORS_PLATFORM_FEATURES_ENABLED", True)
+CREATORS_PLATFORM_API_URL = env_str("CREATORS_PLATFORM_API_URL", "https://creators.dify.ai/")
+CREATORS_PLATFORM_OAUTH_CLIENT_ID = env_str("CREATORS_PLATFORM_OAUTH_CLIENT_ID", "")
+TRIGGER_PROVIDER_REFRESH_BATCH_SIZE = env_int("TRIGGER_PROVIDER_REFRESH_BATCH_SIZE", 200)
+TRIGGER_PROVIDER_CREDENTIAL_THRESHOLD_SECONDS = env_int("TRIGGER_PROVIDER_CREDENTIAL_THRESHOLD_SECONDS", 3600)
+TRIGGER_PROVIDER_SUBSCRIPTION_THRESHOLD_SECONDS = env_int("TRIGGER_PROVIDER_SUBSCRIPTION_THRESHOLD_SECONDS", 3600)
 
 
-def _apps_beat() -> dict:
+def _beat_schedule() -> dict:
     from datetime import timedelta
 
     from celery.schedules import crontab
 
-    entries = {}
-    if ENABLE_CLEAN_MESSAGES:
-        entries["clean_messages"] = {"task": "schedule.clean_messages.clean_messages",
-                                     "schedule": crontab(minute="0", hour="4", day_of_month=f"*/{CELERY_BEAT_SCHEDULER_TIME}")}
-    if ENABLE_CONVERSATION_CLEANUP_TASK:
-        entries["conversation_cleanup_sweeper"] = {"task": "tasks.delete_conversation_task.sweep_deleted_conversations",
-                                                   "schedule": timedelta(minutes=CONVERSATION_CLEANUP_TASK_INTERVAL)}
-    if ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK:
-        entries["batch_update_api_token_last_used"] = {"task": "schedule.update_api_token_last_used_task.batch_update_api_token_last_used",
-                                                       "schedule": timedelta(minutes=API_TOKEN_LAST_USED_UPDATE_INTERVAL)}
-    if ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK:
-        entries["workflow_schedule_task"] = {"task": "schedule.workflow_schedule_task.poll_workflow_schedules",
-                                             "schedule": timedelta(minutes=WORKFLOW_SCHEDULE_POLLER_INTERVAL)}
-    if ENABLE_TRIGGER_PROVIDER_REFRESH_TASK:
-        entries["trigger_provider_refresh"] = {"task": "schedule.trigger_provider_refresh_task.trigger_provider_refresh",
-                                               "schedule": timedelta(minutes=TRIGGER_PROVIDER_REFRESH_INTERVAL)}
+    day = f"*/{CELERY_BEAT_SCHEDULER_TIME}"
+    entries: dict = {}
+
+    def add(switch: bool, name: str, task: str, schedule):
+        if switch:
+            entries[name] = {"task": task, "schedule": schedule}
+
+    add(ENABLE_CLEAN_EMBEDDING_CACHE_TASK, "clean_embedding_cache_task", "schedule.clean_embedding_cache_task.clean_embedding_cache_task",
+        crontab(minute="0", hour="2", day_of_month=day))
+    add(ENABLE_CLEAN_UNUSED_DATASETS_TASK, "clean_unused_datasets_task", "schedule.clean_unused_datasets_task.clean_unused_datasets_task",
+        crontab(minute="0", hour="3", day_of_month=day))
+    add(ENABLE_CREATE_TIDB_SERVERLESS_TASK, "create_tidb_serverless_task",
+        "schedule.create_tidb_serverless_task.create_tidb_serverless_task", crontab(minute="0", hour="*"))
+    add(ENABLE_UPDATE_TIDB_SERVERLESS_STATUS_TASK, "update_tidb_serverless_status_task",
+        "schedule.update_tidb_serverless_status_task.update_tidb_serverless_status_task", timedelta(minutes=10))
+    add(ENABLE_CLEAN_MESSAGES, "clean_messages", "schedule.clean_messages.clean_messages", crontab(minute="0", hour="4", day_of_month=day))
+    add(ENABLE_MAIL_CLEAN_DOCUMENT_NOTIFY_TASK, "mail_clean_document_notify_task",
+        "schedule.mail_clean_document_notify_task.mail_clean_document_notify_task", crontab(minute="0", hour="10", day_of_week="1"))
+    add(ENABLE_DATASETS_QUEUE_MONITOR, "datasets-queue-monitor", "schedule.queue_monitor_task.queue_monitor_task",
+        timedelta(minutes=QUEUE_MONITOR_INTERVAL or 30))
+    add(ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK and MARKETPLACE_ENABLED, "check_upgradable_plugin_task",
+        "schedule.check_upgradable_plugin_task.check_upgradable_plugin_task", crontab(minute="*/15"))
+    add(WORKFLOW_LOG_CLEANUP_ENABLED, "clean_workflow_runlogs_precise",
+        "schedule.clean_workflow_runlogs_precise.clean_workflow_runlogs_precise", crontab(minute="0", hour="2"))
+    add(ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK, "workflow_schedule_task", "schedule.workflow_schedule_task.poll_workflow_schedules",
+        timedelta(minutes=WORKFLOW_SCHEDULE_POLLER_INTERVAL))
+    add(ENABLE_TRIGGER_PROVIDER_REFRESH_TASK, "trigger_provider_refresh", "schedule.trigger_provider_refresh_task.trigger_provider_refresh",
+        timedelta(minutes=TRIGGER_PROVIDER_REFRESH_INTERVAL))
+    add(ENABLE_HUMAN_INPUT_TIMEOUT_TASK, "human_input_form_timeout", "human_input_form_timeout.check_and_resume",
+        timedelta(minutes=HUMAN_INPUT_TIMEOUT_TASK_INTERVAL))
+    add(ENABLE_API_TOKEN_LAST_USED_UPDATE_TASK, "batch_update_api_token_last_used",
+        "schedule.update_api_token_last_used_task.batch_update_api_token_last_used", timedelta(minutes=API_TOKEN_LAST_USED_UPDATE_INTERVAL))
+    add(ENABLE_WORKFLOW_RUN_CLEANUP_TASK, "clean_workflow_runs_task", "schedule.clean_workflow_runs_task.clean_workflow_runs_task",
+        crontab(minute="0", hour="0"))
+    add(ENABLE_CONVERSATION_CLEANUP_TASK, "conversation_cleanup_sweeper", "tasks.delete_conversation_task.sweep_deleted_conversations",
+        timedelta(minutes=CONVERSATION_CLEANUP_TASK_INTERVAL))
+    add(ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK, "clean_oauth_access_tokens_task",
+        "schedule.clean_oauth_access_tokens_task.clean_oauth_access_tokens_task", crontab(minute="0", hour="5", day_of_month=day))
+    add(ENABLE_TRACE_PAYLOAD_SWEEP_TASK, "sweep_trace_payloads", "tasks.trace_delivery_task.sweep_trace_payloads",
+        crontab(minute="30", hour="3"))
+    add(ENABLE_EVALUATION_RUN_RECONCILER, "evaluation-run-reconciler", "tasks.evaluation_task.reconcile_stale_evaluation_runs",
+        timedelta(minutes=1))
+    # The community telemetry heartbeat has no switch of its own (DISABLE_TELEMETRY, DO_NOT_TRACK and CI are read when it runs).
+    add(True, "community_telemetry_heartbeat", "community_telemetry.send_heartbeat",
+        timedelta(minutes=TELEMETRY_HEARTBEAT_INTERVAL_MINUTES))
     return entries
 
 
-CELERY_BEAT_SCHEDULE.update(_apps_beat())
-if WORKFLOW_LOG_CLEANUP_ENABLED:
-    from celery.schedules import crontab
-
-    CELERY_BEAT_SCHEDULE["clean_workflow_runlogs_precise"] = {
-        "task": "schedule.clean_workflow_runlogs_precise.clean_workflow_runlogs_precise", "schedule": crontab(minute="0", hour="2")}
-if ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK and MARKETPLACE_ENABLED:
-    from celery.schedules import crontab
-
-    CELERY_BEAT_SCHEDULE["check_upgradable_plugin_task"] = {"task": "plugins.check_upgradable_plugins", "schedule": crontab(minute="*/15")}
+CELERY_BEAT_SCHEDULE: dict = _beat_schedule()
 
 # --------------------------------------------------------------------------- logging and sentry
 LOG_LEVEL = env_str("LOG_LEVEL", "INFO")
@@ -781,6 +863,13 @@ INSTALLED_APPS = [
     "apps.agent_apps",
     "apps.skills",
     "apps.agents",
+    "apps.collaboration",
+    "apps.openapi",
+    "apps.extensions",
+    "apps.community",
+    "apps.explore",
+    "apps.snippets",
+    "apps.tracing",
 ]
 MIDDLEWARE = [
     "core.middleware.ApiResponseMiddleware",

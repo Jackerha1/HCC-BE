@@ -51,6 +51,63 @@ class ChatContext:
         self.query, self.dialogue_count, self.new = query, dialogue_count, new
         self.account_id, self.end_user, self.invoke_from = account_id, end_user, invoke_from
         self.answer: list[str] = []
+        self.pending: list[str] = []  # moderated answer: text received since the last piece was judged
+
+    # ------------------------------------------------------------ moderation (feature sensitive_word_avoidance)
+    # [Hợp đồng: flow zw] An input the moderation answers ends the chat before the workflow runs: the stream only
+    # closes the message (no message event, usage all zero). With output moderation on, the answer is sent in judged
+    # pieces of MODERATION_BUFFER_SIZE characters (the rest at the end); a piece an extension overrides goes on as its
+    # new text, a flagged piece replaces the whole answer (message_replace) and stops the run ("Stopped by output
+    # moderation.").
+    def moderation_feature(self) -> dict | None:
+        return json.loads(self.workflow.features or "{}").get("sensitive_word_avoidance")
+
+    def moderate_input(self, inputs: dict):
+        from apps.moderation import service as moderation
+
+        verdict = moderation.check_input(self.app.tenant_id, self.app.id, self.moderation_feature(), inputs, self.query)
+        if verdict.preset is None:
+            self.query = verdict.query
+        return verdict
+
+    def blocked(self, stream, answer: str):
+        self.answer = [answer]
+        message = self.message
+        message.answer, message.message_tokens, message.answer_tokens = answer, 0, 0
+        message.total_price, message.provider_response_latency, message.status = Decimal(0), 0.0, "normal"
+        usage = stream.llm_usage()
+        message.message_metadata = json.dumps({"annotation_reply": None, "retriever_resources": [], "usage": usage, "reasoning": {}},
+                                              ensure_ascii=False)
+        message.updated_at = utcnow().replace(microsecond=0)
+        message.save()
+        metadata = {"annotation_reply": None, "retriever_resources": [], "usage": usage, "reasoning": {}}
+        if self.invoke_from in ("web-app", "explore"):
+            metadata = {"retriever_resources": [], "reasoning": {}}
+        yield {"event": "message_end", "id": str(message.id), "metadata": metadata, "files": [], **self.base(stream)}
+
+    def _judge(self, stream, text: str, selector: list | None = None):
+        """The event for a judged piece: the piece itself, or the replacement of the whole answer (the run stops)."""
+        from apps.moderation import service as moderation
+
+        hit = moderation.check_output(self.app.tenant_id, self.app.id, self.moderation_feature(), text)
+        if hit is not None and hit.overridden:  # the piece goes on as its new text
+            whole = "".join(self.answer)
+            self.answer = [whole[:len(whole) - len(text)] + hit.text]
+            text = hit.text
+        if hit is None or hit.overridden:
+            # a piece judged mid-stream names the answer's variable; the rest judged at the end names none (zw)
+            return {"event": "message", "id": str(self.message.id), "answer": text, "from_variable_selector": list(selector or []),
+                    **self.base(stream)}
+        self.answer = [hit.text]
+        stream.stop_by_moderation()
+        return {"event": "message_replace", "answer": hit.text, "reason": "", **self.base(stream)}
+
+    def flush(self, stream):
+        """The last judged piece of a moderated answer, when some text is still held back."""
+        if self.pending and stream.status != "stopped":
+            text = "".join(self.pending)
+            self.pending.clear()
+            yield self._judge(stream, text)
 
     @classmethod
     def start(cls, app, workflow, *, account_id=None, end_user=None, query: str, inputs: dict, conversation_id=None,
@@ -111,10 +168,21 @@ class ChatContext:
         return {"task_id": stream.task_id, "message_id": str(self.message.id), "conversation_id": str(self.conversation.id),
                 "created_at": epoch(self.message.created_at)}
 
-    def chunk(self, stream, event) -> dict:
+    def chunk(self, stream, event) -> dict | None:
+        from django.conf import settings
+
+        from apps.moderation import service as moderation
+
         self.answer.append(event.chunk)
-        return {"event": "message", "id": str(self.message.id), "answer": event.chunk, "from_variable_selector": list(event.selector),
-                **self.base(stream)}
+        if not moderation.holds_output(self.moderation_feature()):
+            return {"event": "message", "id": str(self.message.id), "answer": event.chunk, "from_variable_selector": list(event.selector),
+                    **self.base(stream)}
+        self.pending.append(event.chunk)
+        if sum(map(len, self.pending)) < settings.MODERATION_BUFFER_SIZE:
+            return None
+        text = "".join(self.pending)
+        self.pending.clear()
+        return self._judge(stream, text, list(event.selector))
 
     def keep_variables(self, pool_values: dict):
         for item in wvars.conversation_variables(self.workflow):
@@ -127,6 +195,7 @@ class ChatContext:
                 conversation_id=self.conversation.id, defaults={"app_id": self.app.id, "data": data, "updated_at": utcnow()})
 
     def finish(self, stream):
+        yield from self.flush(stream)
         usage = stream.llm_usage()
         message = self.message
         message.answer = "".join(self.answer)
@@ -149,8 +218,8 @@ class ChatContext:
         self.keep_variables(stream.conversation_values())
         self.keep_citations(resources)
         metadata = {"annotation_reply": None, "retriever_resources": resources, "usage": usage, "reasoning": {}}
-        if self.invoke_from == "web-app":
-            metadata = {"retriever_resources": resources, "reasoning": {}}  # the web app's stream carries no usage (flow v)
+        if self.invoke_from in ("web-app", "explore"):
+            metadata = {"retriever_resources": resources, "reasoning": {}}  # their streams carry no usage (flows v, zq)
         yield {"event": "message_end", "id": str(message.id), "metadata": metadata, "files": [], **self.base(stream)}
 
     def shows_citations(self) -> bool:

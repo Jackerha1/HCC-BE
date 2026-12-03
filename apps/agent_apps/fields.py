@@ -135,10 +135,14 @@ def agent_list_item(agent: Agent, app: App, account_id, authors: dict) -> dict:
 
 
 def node_references(agent: Agent) -> int:
-    """Workflow nodes of draft workflows bound to the agent."""
+    """Workflow nodes of apps' draft workflows bound to the agent (a snippet's node is no reference, zr: 0)."""
+    from apps.applications.models import App
+
     from .models import WorkflowAgentNodeBinding
 
-    return WorkflowAgentNodeBinding.objects.filter(tenant_id=agent.tenant_id, agent_id=agent.id, workflow_version="draft").count()
+    apps = App.objects.filter(tenant_id=agent.tenant_id).values("id")
+    return WorkflowAgentNodeBinding.objects.filter(tenant_id=agent.tenant_id, agent_id=agent.id, workflow_version="draft",
+                                                   app_id__in=apps).count()
 
 
 def authors_of(agents) -> dict:

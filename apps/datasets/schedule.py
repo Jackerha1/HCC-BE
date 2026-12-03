@@ -10,7 +10,7 @@ from django.conf import settings
 from django.db import transaction
 
 from core import kv, mail
-from core.timefmt import utcnow, utcnow_seconds
+from core.timefmt import utcnow
 
 from .models import Dataset, DatasetAutoDisableLog, DatasetQuery, Document, Embedding
 
@@ -34,31 +34,33 @@ def clean_embedding_cache_task():
 
 
 def _unused(cutoff) -> list[Dataset]:
+    """Knowledge bases older than the cutoff, not queried since, whose enabled documents were all last changed before it."""
     recent = set(DatasetQuery.objects.filter(created_at__gte=cutoff).values_list("dataset_id", flat=True))
     out = []
     for dataset in Dataset.objects.filter(created_at__lt=cutoff).exclude(id__in=recent):
-        if Document.objects.filter(dataset_id=dataset.id, enabled=True, archived=False, indexing_status="completed",
-                                   updated_at__lt=cutoff).exists():
+        enabled = Document.objects.filter(dataset_id=dataset.id, enabled=True, archived=False)
+        if enabled.exists() and not enabled.filter(updated_at__gte=cutoff).exists():
             out.append(dataset)
     return out
 
 
 @shared_task(name="schedule.clean_unused_datasets_task.clean_unused_datasets_task")
 def clean_unused_datasets_task():
-    """Disable the documents of knowledge bases nobody queried for PLAN_SANDBOX_CLEAN_DAY_SETTING days;
-    their vectors are removed and the disabled documents are logged for the weekly notice."""
-    from . import tasks
+    """Disable the documents of knowledge bases nobody queried for PLAN_SANDBOX_CLEAN_DAY_SETTING days: every enabled
+    document (whatever its indexing state) is turned off and logged for the weekly notice, and the dataset's vector
+    index is dropped (flow zo)."""
+    from apps.vdb import weaviate
 
     cutoff = utcnow() - timedelta(days=settings.PLAN_SANDBOX_CLEAN_DAY_SETTING)
     disabled = 0
     for dataset in _unused(cutoff):
-        documents = list(Document.objects.filter(dataset_id=dataset.id, enabled=True, archived=False, indexing_status="completed"))
+        documents = list(Document.objects.filter(dataset_id=dataset.id, enabled=True, archived=False))
         with transaction.atomic():
             for document in documents:
-                Document.objects.filter(id=document.id).update(enabled=False, disabled_at=utcnow_seconds(), disabled_by=None)
+                Document.objects.filter(id=document.id).update(enabled=False)
                 DatasetAutoDisableLog.objects.create(tenant_id=dataset.tenant_id, dataset_id=dataset.id, document_id=document.id)
-        for document in documents:
-            tasks.remove_document_from_index_task(str(document.id))
+        if dataset.indexing_technique == "high_quality":
+            weaviate.drop_class(weaviate.class_name(dataset))
         disabled += len(documents)
     logger.info("clean unused datasets: %d documents disabled", disabled)
     return disabled
@@ -66,7 +68,11 @@ def clean_unused_datasets_task():
 
 @shared_task(name="schedule.mail_clean_document_notify_task.mail_clean_document_notify_task")
 def mail_clean_document_notify_task():
-    """Tell each workspace owner which knowledge base documents were disabled since the last notice."""
+    """Mark the documents disabled since the last notice as notified. The notice mail goes to workspaces on a
+    billing plan only: the Community edition (billing off) sends none (flow zo)."""
+    if not settings.BILLING_ENABLED:
+        updated = DatasetAutoDisableLog.objects.filter(notified=False).update(notified=True)
+        return updated
     from apps.accounts.models import Account
     from apps.workspaces.models import TenantAccountJoin
 
@@ -90,9 +96,10 @@ def mail_clean_document_notify_task():
 
 @shared_task(name="schedule.queue_monitor_task.queue_monitor_task")
 def queue_monitor_task():
-    """Alert QUEUE_MONITOR_ALERT_EMAILS when the indexing queue holds more than QUEUE_MONITOR_THRESHOLD tasks."""
+    """Alert QUEUE_MONITOR_ALERT_EMAILS when the indexing queue holds QUEUE_MONITOR_THRESHOLD tasks or more (zo: a
+    threshold of 0 alerts on an empty queue)."""
     size = int(kv.client().llen(INDEXING_QUEUE) or 0)
-    threshold = settings.QUEUE_MONITOR_THRESHOLD or 200
+    threshold = settings.QUEUE_MONITOR_THRESHOLD
     if size < threshold:
         return size
     for address in [a.strip() for a in (settings.QUEUE_MONITOR_ALERT_EMAILS or "").split(",") if a.strip()]:

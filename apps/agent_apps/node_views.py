@@ -1,5 +1,7 @@
 """Console routes of workflow agent nodes and of the agent configuration of an app's node [Hợp đồng: Dify 1.20.0, flow zf]."""
 
+from typing import TYPE_CHECKING
+
 from pydantic import BaseModel
 
 from apps.applications.models import App
@@ -11,10 +13,19 @@ from . import candidates, schemas
 from . import config_package as package
 from . import node_composer as nodes
 
+if TYPE_CHECKING:
+    from apps.snippets.models import CustomizedSnippet
+
 NO_NODE_BINDING = ("no_active_binding", "this Workflow Agent node execution has no active Workspace Binding")
 
 
-def _app(ctx, app_id) -> App:
+def _app(ctx, app_id) -> "App | CustomizedSnippet":
+    from apps.workflows.views import SNIPPET_ROUTE
+
+    if SNIPPET_ROUTE.get():  # a snippet's composer routes (zr): the snippet stands in for the app
+        from apps.snippets.service import snippet_of
+
+        return snippet_of(ctx, app_id)
     app = App.objects.filter(id=app_id, tenant_id=ctx.tenant.id, status="normal").first()
     if app is None:
         raise not_found("App not found")
@@ -270,8 +281,13 @@ def app_trace_run(request, ctx, app_id, source_kind, source_id):
     app = App.objects.filter(id=app_id, tenant_id=ctx.tenant.id).first()
     if app is None:
         raise ApiError(404, "app_not_found", "App not found.")
-    if source_kind != "message" or not Message.objects.filter(id=source_id, app_id=app.id).exists():
+    from apps.workflows.models import WorkflowRun
+
+    # a chat's message or a workflow run (zs: trace-runs/workflow/<run id> of the workflow app)
+    sources = {"message": Message.objects.filter(id=source_id, app_id=app.id),
+               "workflow": WorkflowRun.objects.filter(id=source_id, app_id=app.id)}
+    if source_kind not in sources or not sources[source_kind].exists():
         raise ApiError(404, "tracing_source_not_found", "The tracing source does not exist in this application.")
     if request.method == "POST":
         tracing.retry(app, source_id)
-    return ok({**tracing.run_state(app, source_id), "source_kind": source_kind})
+    return ok(tracing.run_state(app, source_id, source_kind))

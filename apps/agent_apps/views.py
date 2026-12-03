@@ -753,19 +753,34 @@ def app_trace_capabilities(request, ctx, app_id):
 
 @console
 def trace_config(request, ctx, agent_id):
+    agent, app = _backing(ctx, agent_id)
+    return _trace_config(request, ctx, app)
+
+
+@console
+def app_trace_config(request, ctx, app_id):
+    """The tracing configuration of an app (same contract as an agent's, flow zs)."""
+    from apps.applications.views import get_app
+
+    return _trace_config(request, ctx, get_app(ctx, app_id), app_route=True)
+
+
+def _trace_config(request, ctx, app, app_route: bool = False):
     from . import tracing
 
-    agent, app = _backing(ctx, agent_id)
+    # the app route answers a missing provider with the fields-style 422 (zs); the agent route with pydantic's 400 (zc)
+    style = "fields" if app_route else "pydantic"
     if request.method == "GET":
-        return ok(tracing.get_config(app, query(request, tracing.TraceProviderQuery, style="pydantic").tracing_provider))
+        provider = query(request, tracing.TraceProviderQuery, style=style).tracing_provider
+        return ok(tracing.get_app_config(app, provider) if app_route else tracing.get_config(app, provider))
     _editor(ctx)
     if request.method == "DELETE":
-        tracing.delete_config(app, query(request, tracing.TraceProviderQuery, style="pydantic").tracing_provider)
+        tracing.delete_config(app, query(request, tracing.TraceProviderQuery, style=style).tracing_provider)
         return no_content()
     payload = body(request, schemas.TraceConfigPayload)
     if request.method == "POST":
-        return ok(tracing.create_config(app, payload), status=201)
-    return ok(tracing.update_config(app, payload))
+        return ok(tracing.create_config(app, payload, app_route=app_route), status=201)
+    return ok(tracing.update_config(app, payload, app_route=app_route))
 
 
 @console

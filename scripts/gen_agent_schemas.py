@@ -20,6 +20,9 @@ import sys
 ENUM_ORDER = {
     # The order Dify's validation messages list (the API description sorts enum values).
     "ComposerSaveStrategy": ["node_job_only", "save_to_current_version", "save_as_new_version", "save_as_new_agent", "save_to_roster"],
+    "ComposerVariant": ["workflow", "agent_app"],
+    "FileScanFallbackAction": ["block", "allow"],
+    "RBACResourceType": ["app", "dataset", "agent"],
 }
 
 # Field names the answers use where a property's name is reserved by pydantic (the property stays the alias
@@ -150,8 +153,11 @@ lines = ['"""Request payloads of the agent and skill routes [Hợp đồng: API 
 for name in sorted(enums):
     values = ENUM_ORDER.get(name) or schemas[name]["enum"]
     lines += ["", f"class {name}(StrEnum):"]
+    symbols = {"<": "LT", "=": "EQ", ">": "GT", "≠": "NE", "≤": "LE", "≥": "GE"}
     for v in values:
-        member = re.sub(r"\W", "_", str(v)).upper() or "EMPTY"
+        member = symbols.get(str(v)) or re.sub(r"\W", "_", str(v)).upper() or "EMPTY"
+        if member.strip("_") == "":
+            member = "V_" + str(abs(hash(v)) % 10000)
         if member[0].isdigit():
             member = "V_" + member
         lines.append(f"    {member} = {v!r}")
@@ -212,5 +218,15 @@ for name in sorted(objects):
 lines += ["", "for _model in list(globals().values()):",
           "    if isinstance(_model, type) and issubclass(_model, BaseModel) and _model is not BaseModel:",
           "        _model.model_rebuild()", ""]
+# imports the models use, and only those (a file of a few roots may need no ConfigDict or uuid)
+body = "\n".join(line for line in lines if not line.startswith(("import ", "from ")))
+for index, line in enumerate(lines):
+    if line.startswith("import uuid"):
+        lines[index] = line if re.search(r"\buuid\b", body) else None
+    elif line.startswith("from ") and line != "from __future__ import annotations":
+        source, names = line.split(" import ")
+        used = [n for n in names.split(", ") if re.search(rf"\b{n}\b", body)]
+        lines[index] = f"{source} import {', '.join(used)}" if used else None
+lines = [line for line in lines if line is not None]
 open(out_path, "w").write("\n".join(lines))
 print(len(enums), "enums", len(objects), "objects ->", out_path)

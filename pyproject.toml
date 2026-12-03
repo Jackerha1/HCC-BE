@@ -36,6 +36,17 @@ dependencies = [
     # session; 2.52-2.54 are the releases whose message fields are the ones Dify 1.20.0 records (zd-agent-runtime).
     "pydantic-ai-slim==2.54.0",
     "starlette>=0.47",  # the agent backend's HTTP app
+    "python-socketio>=5.11",
+    "opentelemetry-proto>=1.45.3",
+    "grpcio>=1.86.0",
+    "opentelemetry-sdk~=1.45.2",
+    "opentelemetry-exporter-otlp-proto-http~=1.45.2",
+    "opentelemetry-exporter-otlp-proto-grpc~=1.45.2",
+    "opentelemetry-instrumentation-django>=0.66b3",
+    "opentelemetry-instrumentation-psycopg>=0.66b3",
+    "opentelemetry-instrumentation-redis>=0.66b3",
+    "opentelemetry-instrumentation-celery>=0.66b3",
+    "opentelemetry-instrumentation-asgi>=0.66b3",
 ]
 
 [dependency-groups]
