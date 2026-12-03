@@ -75,7 +75,12 @@ def test_a_workflow_app_through_the_cli(cli):
 
 
 @pytest.mark.django_db
-def test_workspace_lists_through_the_cli(cli):
+def test_workspace_lists_through_the_cli(cli, monkeypatch):
+    from apps.tools import providers
+
+    # no plugin daemon in CI: builtin tools only, and a provider name the daemon does not know
+    monkeypatch.setattr(providers, "plugin_providers", lambda tenant_id: [])
+    monkeypatch.setattr(providers, "plugin_provider", lambda tenant_id, provider: None)
     W = f"/workspaces/{cli.workspace}"
     members = cli.call("GET", f"{W}/members").json()
     assert [m["role"] for m in members["data"]] == ["owner"]
