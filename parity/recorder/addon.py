@@ -196,6 +196,10 @@ class ParityRecorder:
             return
         if not self.active:
             return
+        if flow.request.path.startswith("/socket.io/"):
+            # Socket.io (realtime collaboration) passes through unrecorded: a socket step of the flow records what each
+            # socket sent and received (paritylib/sockets.py).
+            return
         headers = flow.request.headers
         flow.metadata["parity"] = {
             "recording": self.active,

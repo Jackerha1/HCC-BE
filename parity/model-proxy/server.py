@@ -20,6 +20,11 @@ milliseconds), and the long markers for an answer longer than Dify's output mode
 TICK_MARKER and SILENT_MARKER answers last over 20 s (keep-alive pings): five chunks 6 s apart, never
 10 s without a chunk, and two chunks 22 s apart.
 
+The OpenAI plugin's credential check (model gpt-4o-mini) gets a one-word synthetic answer (CHECK_MODELS), and
+POST /v1/moderations answers synthetically too (OpenRouter has no moderation endpoint): each input is
+flagged, in category "harassment", when it contains the blocked keyword "cấm". The OpenAI plugin's
+moderation model (Phase 9, content moderation of an app) reaches it through `openai_api_base`.
+
 Run:   uv run python model-proxy/server.py --mode record --port 8091
 Admin: GET /__proxy__/stats, POST /__proxy__/mode {"mode": "replay"}
 """
@@ -140,13 +145,21 @@ async def _forward(request: Request, path: str, body: bytes, normalized: dict, k
     return Response(data, status_code=resp.status_code, headers={"content-type": content_type})
 
 
+# Chat models of the OpenAI plugin's credential check (its validate_model): OpenRouter names them differently
+# ("openai/gpt-4o-mini"), so the check gets a synthetic one-word answer instead of a cache entry or an upstream call.
+CHECK_MODELS = {"gpt-4o-mini": ["pong"]}
+
+
 def _synthetic(path: str, body: bytes) -> tuple[list[str], float] | None:
     if not path.rstrip("/").endswith("chat/completions"):
         return None
     try:
-        messages = json.loads(body).get("messages") or []
+        request = json.loads(body)
+        messages = request.get("messages") or []
     except (ValueError, AttributeError):
         return None
+    if request.get("model") in CHECK_MODELS:
+        return CHECK_MODELS[request["model"]], 0.0
     last = json.dumps(messages[-1].get("content") if messages and isinstance(messages[-1], dict) else "", ensure_ascii=False)
     return next((answer for marker, answer in SYNTHETIC.items() if marker in last), None)
 
@@ -182,9 +195,35 @@ def _slow_answer(body: bytes, chunks: list[str] = SLOW_CHUNKS, pause: float = SL
     return StreamingResponse(gen(), status_code=200, headers={"content-type": "text/event-stream"})
 
 
+MODERATION_CATEGORIES = ("harassment", "harassment/threatening", "hate", "hate/threatening", "illicit", "illicit/violent",
+                         "self-harm", "self-harm/instructions", "self-harm/intent", "sexual", "sexual/minors", "violence",
+                         "violence/graphic")
+
+
+def _moderation(body: bytes) -> JSONResponse:
+    try:
+        payload = json.loads(body or b"{}")
+    except ValueError:
+        payload = {}
+    items = payload.get("input")
+    items = items if isinstance(items, list) else [items]
+    results = []
+    for item in items:
+        text = item if isinstance(item, str) else json.dumps(item, ensure_ascii=False)
+        flagged = "cấm" in (text or "")
+        categories = {name: flagged and name == "harassment" for name in MODERATION_CATEGORIES}
+        scores = {name: (0.97 if categories[name] else 0.0001) for name in MODERATION_CATEGORIES}
+        results.append({"flagged": flagged, "categories": categories, "category_scores": scores,
+                        "category_applied_input_types": {name: ["text"] for name in MODERATION_CATEGORIES}})
+    STATE.stats["moderations"] = STATE.stats.get("moderations", 0) + 1
+    return JSONResponse({"id": "modr-parity", "model": payload.get("model") or "omni-moderation-latest", "results": results})
+
+
 async def proxy(request: Request):
     path = request.path_params["path"]
     body = await request.body()
+    if request.method == "POST" and path.rstrip("/") == "moderations":
+        return _moderation(body)
     synthetic = _synthetic(path, body)
     if synthetic is not None:
         STATE.stats["slow"] = STATE.stats.get("slow", 0) + 1

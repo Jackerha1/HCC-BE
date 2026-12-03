@@ -12,7 +12,9 @@ from paritylib.flowsteps import OAI_ID, OAI_UID, OPENROUTER_ID, OPENROUTER_UID, 
 def run(c, ctx):
     c.console_login(ctx.secret("console_email"), ctx.secret("console_password"))
     present = {p["plugin_id"] for p in plugins(c)}
-    for plugin_id, uid in ((OAI_ID, OAI_UID), (OPENROUTER_ID, OPENROUTER_UID)):
+    # in Dify's install order (OpenRouter on 2026-11-28, then OpenAI-API-compatible): the daemon lists a workspace's
+    # providers in that order, and the console's model lists follow it
+    for plugin_id, uid in ((OPENROUTER_ID, OPENROUTER_UID), (OAI_ID, OAI_UID)):
         if plugin_id in present:
             ctx.log(f"{plugin_id} already installed")
             continue

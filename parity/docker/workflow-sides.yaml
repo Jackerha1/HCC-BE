@@ -24,6 +24,14 @@ x-parity-mail: &parity-mail
 #                 tmpl.dify.ai (the default `remote` mode downloads them)
 x-parity-templates: &parity-templates
   HOSTED_FETCH_PIPELINE_TEMPLATES_MODE: builtin
+  # the recommended apps of Explore, likewise from the built-in copy (Phase 9)
+  HOSTED_FETCH_APP_TEMPLATES_MODE: builtin
+  # where workflow runs and node runs are stored (Phase 9 records the Celery repositories with PARITY_<NAME>);
+  # the defaults are Dify's own
+  CORE_WORKFLOW_EXECUTION_REPOSITORY: ${PARITY_CORE_WORKFLOW_EXECUTION_REPOSITORY:-core.repositories.sqlalchemy_workflow_execution_repository.SQLAlchemyWorkflowExecutionRepository}
+  CORE_WORKFLOW_NODE_EXECUTION_REPOSITORY: ${PARITY_CORE_WORKFLOW_NODE_EXECUTION_REPOSITORY:-core.repositories.sqlalchemy_workflow_node_execution_repository.SQLAlchemyWorkflowNodeExecutionRepository}
+  API_WORKFLOW_RUN_REPOSITORY: ${PARITY_API_WORKFLOW_RUN_REPOSITORY:-repositories.sqlalchemy_api_workflow_run_repository.DifyAPISQLAlchemyWorkflowRunRepository}
+  API_WORKFLOW_NODE_EXECUTION_REPOSITORY: ${PARITY_API_WORKFLOW_NODE_EXECUTION_REPOSITORY:-repositories.sqlalchemy_api_workflow_node_execution_repository.DifyAPISQLAlchemyWorkflowNodeExecutionRepository}
   AGENT_BACKEND_BASE_URL: http://host.docker.internal:5020
   # switches of agent apps a flow records with a value other than Dify's default (set for one `parity sides up`,
   # for example PARITY_AGENT_SHELL_ENABLED=false); the defaults are Dify's own
@@ -31,24 +39,48 @@ x-parity-templates: &parity-templates
   ENABLE_SKILL: ${PARITY_ENABLE_SKILL:-true}
   AGENT_BACKEND_USE_FAKE: ${PARITY_AGENT_BACKEND_USE_FAKE:-false}
   AGENT_BACKEND_FAKE_SCENARIO: ${PARITY_AGENT_BACKEND_FAKE_SCENARIO:-success}
+  # the backend's own OpenTelemetry export (Phase 9 records it with PARITY_ENABLE_OTEL=true and an endpoint on the fake
+  # HTTP server); the defaults are Dify's own
+  ENABLE_OTEL: ${PARITY_ENABLE_OTEL:-false}
+  OTLP_BASE_ENDPOINT: ${PARITY_OTLP_BASE_ENDPOINT:-http://localhost:4318}
+  OTEL_EXPORTER_OTLP_PROTOCOL: ${PARITY_OTEL_EXPORTER_OTLP_PROTOCOL:-http}
+  OTEL_SAMPLING_RATE: ${PARITY_OTEL_SAMPLING_RATE:-0.1}
+  OTEL_BATCH_EXPORT_SCHEDULE_DELAY: ${PARITY_OTEL_BATCH_EXPORT_SCHEDULE_DELAY:-5000}
+  OTEL_METRIC_EXPORT_INTERVAL: ${PARITY_OTEL_METRIC_EXPORT_INTERVAL:-60000}
+  OTLP_TRACE_ENDPOINT: ${PARITY_OTLP_TRACE_ENDPOINT:-}
+  OTLP_METRIC_ENDPOINT: ${PARITY_OTLP_METRIC_ENDPOINT:-}
+  OTLP_API_KEY: ${PARITY_OTLP_API_KEY:-}
+  # feature switches of the console a flag flow records (zz-otel-endpoints); the defaults are Dify's own
+  CAN_REPLACE_LOGO: ${PARITY_CAN_REPLACE_LOGO:-false}
+  WEBAPP_PUBLIC_ACCESS_ENABLED: ${PARITY_WEBAPP_PUBLIC_ACCESS_ENABLED:-true}
 #   agent_backend the agent backend calls the inner API and /files (5021 `agent->api`), drives the local
 #                 sandbox (5022 `agent->sandbox`) and the plugin daemon (5023 `agent->daemon`), and tells
 #                 the agent runtime in the sandbox to reach its /agent-stub routes and the API's files
 #                 through 5024 (`sandbox->agent`) and 5021
 #   agent_ssrf_proxy  the sandbox's only way out may reach host.docker.internal (the recorder ports)
 
+#   api, worker   trust the harness's CA (parity/.state/tls, made by `parity up parity-fakes`): the fake tracing providers
+#                 that only accept https endpoints answer at <provider>.parity.internal:443 (docker/parity-fakes)
+x-parity-tls: &parity-tls
+  SSL_CERT_FILE: /parity-tls/bundle.pem
+  REQUESTS_CA_BUNDLE: /parity-tls/bundle.pem
+
 services:
   api:
     environment:
       CODE_EXECUTION_ENDPOINT: http://host.docker.internal:5017
-      <<: [*parity-mail, *parity-templates]
+      <<: [*parity-mail, *parity-templates, *parity-tls]
+    volumes:
+      - ../../HCC-BE/parity/.state/tls:/parity-tls:ro
   worker:
     environment:
       CODE_EXECUTION_ENDPOINT: http://host.docker.internal:5017
-      <<: [*parity-mail, *parity-templates]
+      <<: [*parity-mail, *parity-templates, *parity-tls]
+    volumes:
+      - ../../HCC-BE/parity/.state/tls:/parity-tls:ro
   ssrf_proxy:
     environment:
-      SSRF_PROXY_ALLOW_PRIVATE_DOMAINS: host.docker.internal
+      SSRF_PROXY_ALLOW_PRIVATE_DOMAINS: host.docker.internal,.parity.internal
   plugin_daemon:
     environment:
       THIRD_PARTY_SIGNATURE_VERIFICATION_ENABLED: "true"

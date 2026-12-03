@@ -32,3 +32,10 @@ deviations:
       HCC-BE neither reads nor writes tool_published_apps (no route of Dify 1.20.0 that the parity
       flows exercise uses it; workflow tools live in tool_workflow_providers). With no rows, the missing
       foreign key changes nothing.
+
+  - table: "workflow_comment_*"
+    kind: constraint-name
+    item: "*_fkey"
+    reason: >-
+      Django generates foreign key constraint names. The definitions (columns, referenced table, ON DELETE CASCADE)
+      are identical.

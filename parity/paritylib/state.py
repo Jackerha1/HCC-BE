@@ -27,9 +27,9 @@ import time
 from pathlib import Path
 
 PROFILES = {
-    "dify": {"pg_container": "docker-db_postgres-1", "pg_database": "dify",
+    "dify": {"pg_container": "docker-db_postgres-1", "pg_database": "dify", "redis_container": "docker-redis-1",
              "weaviate": {"exec": "docker-api-1", "url": "http://weaviate:8080", "key_env": "WEAVIATE_API_KEY", "key": ""}},
-    "hcc": {"pg_container": "hcc-dev-postgres-1", "pg_database": "",
+    "hcc": {"pg_container": "hcc-dev-postgres-1", "pg_database": "", "redis_container": "hcc-dev-redis-1",
             "weaviate": {"url": os.environ.get("PARITY_HCC_WEAVIATE", "http://127.0.0.1:8089"), "key_env": "WEAVIATE_API_KEY",
                          "key": os.environ.get("WEAVIATE_API_KEY", "hcc-dev-weaviate")}},
 }
@@ -202,6 +202,35 @@ def _keyword_table(row: dict) -> dict:
     return row
 
 
+def clear_keys(profile_name: str, patterns: list[str]) -> int:
+    """Delete the target's Redis keys matching the patterns (test setup: rate-limit windows a flow starts from), in
+    whatever key prefix the backend uses (a pattern is matched anywhere in the key)."""
+    container = PROFILES[profile_name]["redis_container"]
+    cli = 'redis-cli ${REDIS_PASSWORD:+-a "$REDIS_PASSWORD"} --no-auth-warning'
+    script = (f'for p in "$@"; do {cli} --scan --pattern "*$p" '
+              f'| while read k; do {cli} del "$k" >/dev/null; echo "$k"; done; done')
+    auth = _redis_password(container)
+    extra = ["-e", f"REDISCLI_AUTH={auth}"] if auth else []
+    done = subprocess.run(["docker", "exec", *extra, container, "sh", "-c", script, "sh", *patterns], capture_output=True, text=True,
+                          check=True)
+    # the pipeline's status is the loop's: a refused scan (a password the call lacks) only shows on stderr
+    if "NOAUTH" in done.stderr or "ERR" in done.stderr:
+        raise RuntimeError(f"clearing Redis keys on {container} failed: {done.stderr.strip()[:200]}")
+    return len(done.stdout.split())
+
+
+def _redis_password(container: str) -> str | None:
+    """The password a Redis container was started with on its command line (`--requirepass <password>`), for a
+    container that does not also hold it as REDIS_PASSWORD (HCC-BE's dev stack)."""
+    found = subprocess.run(["docker", "inspect", container, "--format", "{{json .Config.Env}}\t{{json .Config.Cmd}}"],
+                           capture_output=True, text=True, check=True).stdout
+    env, _, cmd = found.partition("\t")
+    if any(item.startswith("REDIS_PASSWORD=") for item in json.loads(env or "[]")):
+        return None
+    words = " ".join(json.loads(cmd or "[]") or []).split()
+    return words[words.index("--requirepass") + 1] if "--requirepass" in words[:-1] else None
+
+
 def execute(profile_name: str, statement: str) -> str:
     """Run a SQL statement on the target's database (data preparation for a job step)."""
     return _psql(PROFILES[profile_name], statement.rstrip().rstrip(";") + ";\n")
@@ -258,15 +287,117 @@ def _rows(profile, selectors: list[dict]) -> list[dict]:
     return out
 
 
-def _mail(recipients) -> list[dict]:
-    """Scope `mail`: messages the fake SMTP server caught (all, or those to one of the recipients)."""
+def _mail(recipients, values=None) -> list[dict]:
+    """Scope `mail`: messages the fake SMTP server caught (all, or those to one of the recipients).
+
+    Scope `mail_values` (a list of strings): the mail text is each backend's own wording (Dify's HTML
+    templates, HCC-BE's own templates), so a message is reduced to its sender, recipients and which of
+    the given values (the code, token, names the job was called with) it carries, in its subject or body.
+    """
+    import html as html_mod
+
     import httpx
 
     messages = httpx.get(f"{MAIL_API}/messages", timeout=10).json()
     if isinstance(recipients, list):
         wanted = {r.lower() for r in recipients}
         messages = [m for m in messages if wanted & {t.lower() for t in m.get("to") or []}]
+    if values is not None:
+        reduced = []
+        for m in messages:
+            text = html_mod.unescape(" ".join(str(m.get(k) or "") for k in ("subject", "text", "html")))
+            reduced.append({"from": m.get("from"), "to": m.get("to"), "values": [v for v in values if str(v) in text]})
+        messages = reduced
     return sorted(messages, key=_row_key)
+
+
+TRACES_API = os.environ.get("PARITY_TRACES_API", "http://127.0.0.1:8093")
+TRACE_ID_KEYS = {"trace_id", "span_id", "parent_span_id", "traceId", "spanId", "parentSpanId", "id", "observation_id", "run_id",
+                 "parent_run_id", "dotted_order", "trace_id_hex"}
+TIME_KEYS = {"start_time_unix_nano", "end_time_unix_nano", "time_unix_nano", "startTimeUnixNano", "endTimeUnixNano", "timestamp",
+             "start_time", "end_time", "startTime", "endTime", "created_at", "updated_at", "completion_start_time"}
+
+
+def _strip_trace_values(value):
+    """Ids and times of a trace export differ on every run: kept as whether they are set."""
+    if isinstance(value, dict):
+        return {k: (bool(v) if (k in TRACE_ID_KEYS or k in TIME_KEYS) and not isinstance(v, (dict, list)) else _strip_trace_values(v))
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [_strip_trace_values(v) for v in value]
+    return value
+
+
+def _traces(providers) -> list[dict]:
+    """Scope `traces`: the calls the fake tracing providers received (fake-http/tracing.py), of the given providers
+    (or all), ids and times reduced, sorted by provider, method and path."""
+    import httpx
+
+    calls = httpx.get(f"{TRACES_API}/__traces__", timeout=10).json()
+    if isinstance(providers, list):
+        calls = [c for c in calls if c.get("provider") in providers]
+    calls = [_strip_trace_values(c) for c in calls]
+    return sorted(calls, key=lambda c: (c.get("provider"), c.get("method"), c.get("path"), json.dumps(c.get("body"), sort_keys=True)))
+
+
+OTEL_METRICS = ("http.server.active_requests", "http.server.duration", "http.server.response.count")
+
+
+def _otel(spec: dict) -> dict:
+    """Scope `otel`: what a backend's own OpenTelemetry export (OTLP over HTTP to the fake provider spec["provider"])
+    says about the requests under spec["prefix"]. The web framework and its database layer differ between backends, so
+    only what both state is kept: the resource's keys and its service and environment names, one entry per server span
+    (name, method, route, status, whether the tenant and user are named) and per counted response, and the names of the
+    HTTP metrics."""
+    import httpx
+
+    def values(attributes) -> dict:
+        return {a["key"]: next(iter(a["value"].values()), None) for a in attributes or []}
+
+    calls = [c for c in httpx.get(f"{TRACES_API}/__traces__", timeout=10).json() if c.get("provider") == spec["provider"]]
+    prefix = spec.get("prefix", "/")
+    resource_keys, resource_names, spans, metric_names, responses = set(), {}, set(), set(), set()
+    for call in calls:
+        otlp = (call.get("body") or {}).get("otlp") or {}
+        for group in otlp.get("resource_spans", []) + otlp.get("resource_metrics", []):
+            attrs = values((group.get("resource") or {}).get("attributes"))
+            resource_keys.update(attrs)
+            resource_names.update({k: attrs[k] for k in ("service.name", "deployment.environment.name") if k in attrs})
+        for group in otlp.get("resource_spans", []):
+            for scope_spans in group.get("scope_spans", []):
+                for span in scope_spans.get("spans", []):
+                    attrs = values(span.get("attributes"))
+                    if span.get("kind") != "SPAN_KIND_SERVER" or not str(attrs.get("http.target", "")).startswith(prefix):
+                        continue
+                    spans.add((span.get("name"), attrs.get("http.method"), attrs.get("http.route"), str(attrs.get("http.status_code")),
+                               "dify.tenant_id" in attrs, "gen_ai.user.id" in attrs))
+        for group in otlp.get("resource_metrics", []):
+            for scope_metrics in group.get("scope_metrics", []):
+                for metric in scope_metrics.get("metrics", []):
+                    if metric.get("name") not in OTEL_METRICS:
+                        continue
+                    metric_names.add(metric["name"])
+                    if metric["name"] != "http.server.response.count":
+                        continue
+                    for point in (metric.get("sum") or {}).get("data_points", []):
+                        attrs = values(point.get("attributes"))
+                        if str(attrs.get("http.route", "")).startswith(prefix):
+                            responses.add((attrs.get("http.route"), attrs.get("http.request.method"), attrs.get("status_code"),
+                                           attrs.get("status_class")))
+    out = {"resource_keys": sorted(resource_keys), "resource": resource_names,
+           "server_spans": [list(s) for s in sorted(spans, key=str)], "metrics": sorted(metric_names),
+           "responses": [list(r) for r in sorted(responses, key=str)]}
+    if spec.get("transport"):
+        # where the exports went and with which credentials (OTLP_TRACE_ENDPOINT, OTLP_METRIC_ENDPOINT, OTLP_API_KEY)
+        out["paths"] = sorted({c.get("path") for c in calls})
+        out["authorization"] = sorted({(c.get("headers") or {}).get("authorization", "") for c in calls})
+    return out
+
+
+def reset_traces():
+    import httpx
+
+    httpx.post(f"{TRACES_API}/__traces__/reset", timeout=10)
 
 
 def reset_mail():
@@ -281,12 +412,16 @@ def snapshot(profile_name: str, scope: dict) -> dict:
 
         return services.snapshot(profile_name, scope)
     profile = PROFILES[profile_name]
-    if "datasets" not in scope and ("rows" in scope or "mail" in scope):
+    if "datasets" not in scope and ("rows" in scope or "mail" in scope or "traces" in scope or "otel" in scope):
         data: dict = {}
+        if "otel" in scope:
+            data["otel"] = _otel(scope["otel"])
         if scope.get("rows"):
             data["rows"] = _rows(profile, scope["rows"])
         if "mail" in scope:
-            data["mail"] = _mail(scope["mail"])
+            data["mail"] = _mail(scope["mail"], scope.get("mail_values"))
+        if "traces" in scope:
+            data["traces"] = _traces(scope["traces"])
         return data
     dataset_ids = [str(i) for i in scope.get("datasets") or []]
     data = _query(profile, dataset_ids)
@@ -309,6 +444,11 @@ def snapshot(profile_name: str, scope: dict) -> dict:
         vectors.append({"dataset": dataset_id, "class": classes[dataset_id], "exists": True, "schema": info["schema"],
                         "count": len(objects), "objects": objects})
     data["weaviate"] = vectors
+    # Rows and mail may come with a knowledge scope (a scheduled job that disables documents and mails the owner).
+    if scope.get("rows"):
+        data["rows"] = _rows(profile, scope["rows"])
+    if "mail" in scope:
+        data["mail"] = _mail(scope["mail"], scope.get("mail_values"))
     return data
 
 
@@ -381,4 +521,4 @@ def profile_for(target: str) -> str:
     return "hcc" if ":8000" in target else "dify"
 
 
-__all__ = ["PROFILES", "snapshot", "settled_snapshot", "canonical", "profile_for", "execute", "reset_mail", "Path"]
+__all__ = ["PROFILES", "snapshot", "settled_snapshot", "canonical", "profile_for", "execute", "reset_mail", "reset_traces", "Path"]

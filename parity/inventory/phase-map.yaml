@@ -213,8 +213,12 @@ remove_later:
 out_of_scope:
   # only Weaviate is built; the other vector databases are not
   - {module: '^vdb$', reason: other-vector-dbs}
+  # TiDB serverless clusters are the TiDB vector database's (its two beat jobs)
+  - {path: 'tidb_serverless', reason: other-vector-dbs}
   # KnowledgeFS is Cloud/Enterprise-only in Dify (Community needs a dev flag); not built
   - {module: '^knowledge-fs$', reason: knowledge-fs}
+  # routes of other modules under a knowledge space (the file-scan policy of a space, the CLI's fs:* operations)
+  - {path: '/knowledge-fs/', reason: knowledge-fs}
   # the Agent Knowledge Base an agent browses with `dify-agent knowledge` is KnowledgeFS data (Dify 1.20.0 Community
   # answers its commands with KNOWLEDGE_SESSION_EXPIRED / KNOWLEDGE_INVALID_COMMAND, flow zh); not built
   - {path: '(^/inner/api/agent/knowledge/|/agent-stub/knowledge/)', reason: knowledge-fs}

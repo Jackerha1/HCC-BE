@@ -74,7 +74,9 @@ class FlowClient:
             hdrs["X-Parity-Poll"] = "1"
         if wait:
             hdrs["X-Parity-Wait"] = wait
-        if csrf and path.startswith("/console/api") and (token := self._csrf()):
+        # The console session's routes check the CSRF token: the console API and the device approval of the CLI API
+        # (zu rec-1: approve without it -> 401 "CSRF token is missing or invalid.").
+        if csrf and path.startswith(("/console/api", "/openapi/v1/oauth/device/")) and (token := self._csrf()):
             hdrs["X-CSRF-Token"] = token
         hdrs.update(extra or {})
         return hdrs

@@ -276,6 +276,55 @@ bin/parity replay zc-agent-apps,zd-agent-runtime,ze-skills,zf-agent-node,zg-agen
 # zk, zl, zm: HCC-BE started with AGENT_SHELL_ENABLED=false, ENABLE_SKILL=false, AGENT_BACKEND_USE_FAKE=true in turn
 ```
 
+## Module còn lại, tracing (Phase 9)
+
+| Luồng | Nội dung |
+|---|---|
+| `zo-backlog-jobs` | Job tồn từ Phase 2–4 chạy theo tên (job kho tri thức, 14 job thư, job plugin với `MARKETPLACE_ENABLED=false`, `delete_account_task`), lịch beat theo từng bộ cờ |
+| `zp-console-extras` | Onboarding, API extension, các route bản Community trả 404 (notification, billing, file scan, evaluation, network access, archive), RBAC khi tắt `RBAC_ENABLED` |
+| `zq-explore` | Installed apps (chat, completion, workflow), app gợi ý (`HOSTED_FETCH_APP_TEMPLATES_MODE=builtin`), trial apps |
+| `zr-snippets` | Snippet: CRUD, bản nháp, chạy, biến, iteration/loop, xuất bản, DSL 0.2.0, composer của node `agent_v2` |
+| `zs-tracing` | Cấu hình tracing và dữ liệu gửi tới từng nhà cung cấp (giả), job tracing, heartbeat telemetry |
+| `zt-collaboration` | Bình luận workflow (kèm thư nhắc tên), socket.io |
+| `zu-openapi` | `/openapi/v1` và OAuth device flow của CLI |
+| `zv-api-docs`, `zy-oauth-enterprise` | Tài liệu API, inner API enterprise, OAuth provider, dọn token: ghi thẳng vào api qua recorder thứ hai (`--via http://localhost:8096`) |
+| `zw-moderation` | Kiểm duyệt qua API extension và plugin OpenAI, external data tool |
+| `zx-celery-repositories` | Lưu lượt chạy qua Celery: ghi với `PARITY_CORE_WORKFLOW_EXECUTION_REPOSITORY` và `PARITY_CORE_WORKFLOW_NODE_EXECUTION_REPOSITORY` |
+| `zz-telemetry` | Heartbeat cộng đồng: install, theo ngày UTC, opt-out, endpoint dự phòng, hết giờ chờ (endpoint `telemetry-slow` của fake-http trả lời sau 3 giây). Replay vào HCC-BE cần `--rewrite host.docker.internal=127.0.0.1` |
+| `zz-otel`, `zz-otel-endpoints`, `zz-otel-grpc` | OpenTelemetry của chính backend: `OTLP_BASE_ENDPOINT` qua HTTP; endpoint riêng của trace và metric có `OTLP_API_KEY`, kèm `CAN_REPLACE_LOGO` và `WEBAPP_PUBLIC_ACCESS_ENABLED`; gRPC. Ghi với `PARITY_<CỜ>` (xem docstring của driver), HCC-BE khởi động với cùng cờ. Không dọn workspace trước khi replay: metric đếm mọi request từ lúc tiến trình chạy |
+| `zz-jobs` | Job không route nào của bản Community gọi: evaluation, lưu trữ lượt chạy, đồng bộ danh bạ IM, trace, enterprise telemetry, trên hàng chèn sẵn ở workspace B |
+
+Công cụ mới:
+- **Bước `beat`** (`jobs.beat(c, env)`): so lịch beat của hai bên (tên mục, task, chu kỳ) với một bộ biến môi trường.
+- **Task chỉ được producer import** (job beat sau cờ, task API gửi bằng import): bước "chạy job" import module theo tên task trước khi gọi.
+- **Thư so theo giá trị** (`c.state(..., mail=[...], mail_values=[...])`): câu chữ thư là của mỗi bên, nên mỗi thư chỉ còn người gửi, người nhận và các giá trị job truyền vào có trong thư.
+- **Bước socket.io** (`paritylib/sockets.py`, `sockets.script(c, nhãn, thao_tác, {"": c})`): mỗi socket dùng cookie console của một actor; ghi mọi sự kiện nhận được và mọi ack, so theo thao tác và actor; sid, UUID, mốc thời gian đánh số theo lần xuất hiện. Recorder cho `/socket.io/` đi qua mà không ghi.
+- **Tài liệu OpenAPI** (luật `openapi_contract_requests`): so đường dẫn và phương thức; trang Swagger, ReDoc và tài nguyên tĩnh là của mỗi bên (`own_body_requests`).
+- **Nhà cung cấp tracing giả** (`fake-http/tracing.py`): trả lời bước kiểm credential của từng nhà cung cấp, giữ mọi lời gọi (OTLP protobuf được giải mã), `GET /__traces__`; collector gRPC ở cổng 4317. `c.state(nhãn, traces=[...])` so lời gọi sau khi bỏ id và thời điểm; action `traces-reset`.
+- **`bin/parity fakes up|down`**: container `parity-fakes` (nginx, `docker/parity-fakes/nginx.conf`) trên mạng của Dify và của HCC-BE, tên `<nhà cung cấp>.parity.internal`: https cổng 443 (LangSmith, Weave, Databricks chỉ nhận endpoint https), OTLP HTTP 4318 và gRPC 4317. Chứng chỉ do CA của bộ đối chiếu ký (`.state/tls`, không đưa lên git); `docker/workflow-sides.yaml` cho api và worker của Dify tin CA này (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`) và cho SSRF proxy đi tới `.parity.internal`. HCC-BE chạy với `SSL_CERT_FILE=parity/.state/tls/bundle.pem`.
+- **model-proxy**: `/v1/moderations` trả lời tổng hợp (cờ khi có chữ "cấm"); model kiểm credential `gpt-4o-mini` của plugin OpenAI nhận câu trả lời tổng hợp.
+- **fake-http**: endpoint API extension `/extension` (khóa `parity-ext-key`, giao thức extension của Dify), `/extension-bad`, `/extension-500`.
+- **Action `kv-reset`** (xóa khóa Redis theo mẫu ở bên đang chạy) và **action `pause`** của driver (`zz-otel-endpoints`): thời gian chờ được ghi lại để replay cũng chờ.
+- **Phạm vi `otel`** của `c.state`: tài nguyên, server span, metric HTTP; `transport: true` thêm đường dẫn nhận và `Authorization` của từng lời gọi.
+- **`PARITY_DUMP_STATE=<thư mục>`** khi replay: lưu ảnh trạng thái và câu trả lời của bên đích ở exchange lệch.
+- **Một job đổi trạng thái chung thì luồng phải trả lại**: `zo` chạy `configure_default_models_task` rồi xóa model mặc định job thêm vào, nếu không mọi luồng sau đó của workspace A gọi model thật.
+- **`seed-daemon`** cài OpenRouter trước OpenAI-API-compatible như Dify: daemon trả nhà cung cấp theo thứ tự cài, và danh sách model của console theo thứ tự đó.
+
+Tạo CA và chứng chỉ (một lần, lưu ở `.state/tls`):
+
+```sh
+cd .state/tls
+# Python 3.13 (api của Dify) kiểm chứng chỉ chặt: CA cần subjectKeyIdentifier, chứng chỉ máy chủ cần authorityKeyIdentifier.
+# ca.cnf: [ca_ext] basicConstraints=critical,CA:TRUE; keyUsage=critical,keyCertSign,cRLSign; subjectKeyIdentifier=hash
+openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 3650 -config ca.cnf
+# san.cnf: [req_ext] subjectAltName = DNS:<nhà cung cấp>.parity.internal cho langsmith, weave, databricks, tencent, arize, aliyun
+#          [ext] cùng subjectAltName + basicConstraints=CA:FALSE, keyUsage, extendedKeyUsage=serverAuth,
+#                subjectKeyIdentifier=hash, authorityKeyIdentifier=keyid (chỉ ở phần ký, CSR không mang được)
+openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -config san.cnf
+openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out server.pem -days 3650 -extensions ext -extfile san.cnf
+cat "$(uv run python -m certifi)" ca.pem > bundle.pem
+```
+
 ## Kiểm kê (ma trận đối chiếu)
 
 - `inventory/extract-routes.py`:

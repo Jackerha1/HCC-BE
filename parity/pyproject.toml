@@ -12,6 +12,10 @@ dependencies = [
     "python-docx>=1.2.0",
     "openpyxl>=3.1.5",
     "fpdf2>=2.9.0",
+    "python-socketio[client]>=5.11",
+    "opentelemetry-proto>=1.27",
+    "protobuf>=5",
+    "grpcio>=1.66",
 ]
 
 [project.scripts]

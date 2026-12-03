@@ -107,13 +107,19 @@ class Bindings:
             return {self.apply(k): self.apply(v) for k, v in value.items()}
         return value
 
-    def _score(self, recorded: dict, actual: dict) -> int:
-        """How many scalar fields agree once known values are translated (used to align lists)."""
+    def _score(self, recorded, actual, depth: int = 0) -> int:
+        """How many scalar fields agree once known values are translated (used to align lists), at any depth: two
+        calls to the same endpoint differ only inside their bodies (zs: a message trace and a workflow trace)."""
         score = 0
-        for key in recorded.keys() & actual.keys():
-            r, a = recorded[key], actual[key]
-            if isinstance(r, (str, int, float)) and not isinstance(r, bool) and self.apply(r) == a:
-                score += 1
+        if isinstance(recorded, dict) and isinstance(actual, dict):
+            for key in recorded.keys() & actual.keys():
+                r, a = recorded[key], actual[key]
+                if isinstance(r, (str, int, float)) and not isinstance(r, bool):
+                    score += self.apply(r) == a
+                elif depth < 8:
+                    score += self._score(r, a, depth + 1)
+        elif isinstance(recorded, list) and isinstance(actual, list) and depth < 8:
+            score += sum(self._score(r, a, depth + 1) for r, a in zip(recorded, actual))
         return score
 
     def learn(self, recorded, actual):
@@ -374,7 +380,9 @@ class Replayer:
         # rules for one state check are matched as the request "STATE <label>"
         rules = normalize.for_request(self.rules, "STATE", record.get("label", ""), record.get("step", "")) if record else self.rules
         rec = normalize.normalize_body({"kind": "json", "value": expected}, rec_canon, rules)
-        act = normalize.normalize_body({"kind": "json", "value": actual}, act_canon, rules)
+        # the recorded snapshot was redacted as the recorder redacts traffic (keys like authorization, x-api-key):
+        # the target's snapshot gets the same placeholders before the two are compared
+        act = normalize.normalize_body({"kind": "json", "value": self.redactor.json(actual)}, act_canon, rules)
         return normalize.diff(rec, act, path="$state", limit=40)
 
     def _check_state(self, record) -> "ExchangeResult":
@@ -405,6 +413,14 @@ class Replayer:
                 result.sides = services.checks(expected, actual, result.diffs)
             if __import__("os").environ.get("PARITY_VERBOSE") and result.diffs:
                 print("    state diffs:", result.diffs[:3], flush=True)
+            dump = __import__("os").environ.get("PARITY_DUMP_STATE")  # a folder: the target's snapshot of a failed state
+            if dump and result.diffs:
+                import pathlib
+
+                folder = pathlib.Path(dump)
+                folder.mkdir(parents=True, exist_ok=True)
+                name = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in record.get("label", "state"))
+                (folder / f"{record['seq']}-{name}.json").write_text(json.dumps(actual, ensure_ascii=False, indent=1, default=str))
             result.ok = not result.diffs
             if result.ok:
                 self.bindings.learn(expected, actual)
@@ -605,6 +621,7 @@ class Replayer:
         if resp.status_code == final["response"]["status"]:
             self.bindings.learn_body(final["response"]["body"], raw_body)
         result.diffs = self._compare(final, redacted)
+        self._dump_exchange(final, redacted, result.diffs)
         if self.recorder and not final.get("disconnect"):  # the answer goes on after the client left: sides settle later
             sides = self._control("collect", {"seq": final["seq"], "attempt": 1})["sides"]
             rules = self._rules_for(final)
@@ -640,6 +657,19 @@ class Replayer:
 
     def _rules_for(self, exchange):
         return normalize.for_request(self.rules, exchange["request"]["method"], exchange["request"]["path"], exchange.get("step", ""))
+
+    def _dump_exchange(self, exchange, redacted, diffs):
+        """PARITY_DUMP_STATE (a folder): the target's answer to a failed exchange, as redacted, beside the recording's."""
+        import os
+        import pathlib
+
+        dump = os.environ.get("PARITY_DUMP_STATE")
+        if not dump or not diffs:
+            return
+        folder = pathlib.Path(dump)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{exchange['seq']}-exchange.json").write_text(json.dumps(
+            {"recorded": exchange["response"], "actual": redacted}, ensure_ascii=False, indent=1, default=str))
 
     def _compare(self, exchange, redacted):
         rules = self._rules_for(exchange)
@@ -722,12 +752,14 @@ class Replayer:
                 # with a success body without binding unrelated values.
                 if resp.status_code == final["response"]["status"]:
                     self.bindings.learn_body(final["response"]["body"], raw_body)
-                    for name in ("location",):
+                    # location: a redirect target; x-dify-catalog: the CLI API catalog's hash, sent back by every CLI call
+                    for name in ("location", "x-dify-catalog"):
                         if name in final["response"]["headers"] and name in redacted["headers"]:
                             self.bindings.learn(final["response"]["headers"][name], redacted["headers"][name])
                     self._learn_cookies(final, resp)
                 self._track_csrf(final)
                 result.diffs = self._compare(final, redacted)
+                self._dump_exchange(final, redacted, result.diffs)
                 self._dump(final, redacted)
                 if self.recorder:
                     rules = self._rules_for(final)

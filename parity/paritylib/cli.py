@@ -28,7 +28,7 @@ FLOWS = ["a-auth-workspace", "b-knowledge-gplx", "c-chatflow", "d-dsl-export-imp
          "yg-forms-timeouts", "za-rag-pipeline", "zb-datasources", "zc-agent-apps",
          "zd-agent-runtime", "ze-skills", "zf-agent-node", "zg-agent-jobs", "zh-agent-cli", "zi-agent-console",
          "zj-agent-services", "zk-agent-no-shell", "zl-skills-off", "zm-agent-fake",
-         "zn-appdeploy-files"]
+         "zn-appdeploy-files", "zo-backlog-jobs", "zp-console-extras", "zq-explore", "zr-snippets", "zt-collaboration", "zu-openapi", "zv-api-docs", "zw-moderation", "zx-celery-repositories", "zy-oauth-enterprise", "zs-tracing", "zz-telemetry", "zz-otel", "zz-jobs", "zz-otel-endpoints", "zz-otel-grpc"]
 EXTRA_FLOWS = ["z-smoke-public", "g-root-endpoints"]  # not part of `all`: checks the harness itself without credentials
 RECORDER_PORT, PROXY_PORT, EXTERNAL_KB_PORT, FAKE_HTTP_PORT = 8090, 8091, 8092, 8093
 FAKE_MCP_PORT, FAKE_SMTP_PORT, FAKE_SMTP_HTTP_PORT = 8094, 8025, 8095
@@ -62,6 +62,12 @@ BRIDGE = {"name": "parity-bridge", "image": "alpine/socat:1.8.0.3", "network": "
                     15004: "local_sandbox:5004"},
           # the code sandbox is only on Dify's SSRF proxy network, the agent sandbox only on the agent network
           "extra_networks": ["docker_ssrf_proxy_network", "docker_agent_sandbox_network"]}
+# TLS / gRPC entry points of fake providers (docker/parity-fakes/nginx.conf): one nginx container on the backends'
+# networks, under the names <provider>.parity.internal, handing everything to fake-http on the host.
+FAKES = {"name": "parity-fakes", "image": "nginx:latest",
+         "aliases": [f"{p}.parity.internal" for p in ("langsmith", "weave", "databricks", "tencent", "arize", "aliyun")],
+         # Dify's SSRF proxy resolves names on its own network; HCC-BE's dev stack uses hcc-dev_default
+         "networks": ["docker_default", "docker_ssrf_proxy_network", "hcc-dev_default"]}
 # Compose override `sides up` adds: Dify's backend runs code through the recorder and its SSRF proxy may
 # reach the host (recorder node->http port, fake HTTP server, external knowledge server).
 SIDES_OVERRIDE = ROOT / "docker" / "workflow-sides.yaml"
@@ -83,7 +89,8 @@ SERVICES = {
                                  "--upstream", args.upstream],
     "recorder": _recorder_cmd,
     "external-kb": lambda args: [sys.executable, str(ROOT / "external-kb" / "server.py"), "--port", str(EXTERNAL_KB_PORT)],
-    "fake-http": lambda args: [sys.executable, str(ROOT / "fake-http" / "server.py"), "--port", str(FAKE_HTTP_PORT)],
+    # fake-http also runs the OTLP gRPC collector (4317) the tracing flow (zs) points Arize and Tencent at.
+    "fake-http": lambda args: [sys.executable, str(ROOT / "fake-http" / "server.py"), "--port", str(FAKE_HTTP_PORT), "--grpc-port", "4317"],
     "fake-mcp": lambda args: [sys.executable, str(ROOT / "fake-mcp" / "server.py"), "--port", str(FAKE_MCP_PORT)],
     "fake-smtp": lambda args: [sys.executable, str(ROOT / "fake-smtp" / "server.py"), "--port", str(FAKE_SMTP_PORT),
                                "--http-port", str(FAKE_SMTP_HTTP_PORT)],
@@ -170,6 +177,31 @@ def cmd_down(args):
                 time.sleep(0.25)
             print(f"{name}: stopped pid {pid}")
         pidfile.unlink()
+
+
+def cmd_fakes(args):
+    """Start (up) or remove (down) the parity-fakes container; `up` makes the harness CA and certificate first when
+    parity/.state/tls has none, and joins every backend network that exists."""
+    subprocess.run(["docker", "rm", "-f", FAKES["name"]], capture_output=True)
+    if args.action == "down":
+        print(f"{FAKES['name']}: removed")
+        return 0
+    tls = config.STATE / "tls"
+    if not (tls / "server.pem").exists() or not (tls / "bundle.pem").exists():
+        raise SystemExit(f"{tls}: make the CA, server certificate and bundle first (see README, tracing)")
+    networks = [n for n in FAKES["networks"] if subprocess.run(["docker", "network", "inspect", n], capture_output=True).returncode == 0]
+    if not networks:
+        raise SystemExit("no backend network is up")
+    conf = ROOT / "docker" / "parity-fakes" / "nginx.conf"
+    aliases = [x for a in FAKES["aliases"] for x in ("--network-alias", a)]
+    subprocess.run(["docker", "run", "-d", "--name", FAKES["name"], "--network", networks[0], *aliases, "--add-host",
+                    "host.docker.internal:host-gateway", "-v", f"{conf}:/etc/nginx/nginx.conf:ro", "-v", f"{tls}:/tls:ro", FAKES["image"]],
+                   check=True, stdout=subprocess.DEVNULL)
+    for network in networks[1:]:
+        subprocess.run(["docker", "network", "connect", *[x for a in FAKES["aliases"] for x in ("--alias", a)], network, FAKES["name"]],
+                       check=True)
+    print(f"{FAKES['name']}: on {', '.join(networks)} as {', '.join(FAKES['aliases'])}")
+    return 0
 
 
 def cmd_sides(args):
@@ -354,7 +386,8 @@ def mark_matrix(phase: str, collected):
                     verdicts.setdefault(side_key, []).append(ok)
     changed, untouched = 0, []
     for row in rows:
-        if row["phase"] != phase or row["surface"] != "http":
+        # an out-of-scope row stays so whatever a flow probed of it (KnowledgeFS routes of the file scan module)
+        if row["phase"] != phase or row["surface"] != "http" or row["status"] == "out-of-scope":
             continue
         seen = verdicts.get(row["id"])
         if not seen:
@@ -613,6 +646,9 @@ def main(argv=None):
     p.set_defaults(func=cmd_up)
     p.add_argument("--profile", default="dify", choices=list(PROFILES), help="recorder: forward to Dify (default) or HCC-BE")
     p.add_argument("--no-sides", dest="sides", action="store_false", help="recorder: client port only")
+    p = sub.add_parser("fakes", help="start (up) or remove (down) the TLS/gRPC entry points of fake providers (parity-fakes)")
+    p.add_argument("action", choices=["up", "down"])
+    p.set_defaults(func=cmd_fakes)
     p = sub.add_parser("sides", help="route Dify's backend <-> plugin daemon traffic through the recorder (up) or back (down)")
     p.add_argument("action", choices=["up", "down"])
     p.set_defaults(func=cmd_sides)

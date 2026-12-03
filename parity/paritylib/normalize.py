@@ -29,6 +29,9 @@ Rules come from normalize-rules.yaml:
                    the distinct shapes of list items and SSE events, plus the values of the `keep` keys.
                    For answers a model writes from a prompt HCC-BE words in its own way. Only 2xx answers.
                    {"request": "<METHOD> <path glob>", "steps"?: [<step glob>], "keep"?: [<key glob>]}, each with its reason
+  openapi_contract_requests  OpenAPI documents (glob list of "<METHOD> <path>"): compared as their contract only,
+                   the version and each path with its methods. Titles, descriptions and schema names are each backend's
+                   own wording; paths of the parts this plan leaves out (KnowledgeFS, the marketplace) are dropped.
   flows.<flow>     per-flow additions to the lists above
 
 A Python set of strings written into a message ("{'chat', 'agent', 'agent-chat'}") lists its items in
@@ -48,7 +51,7 @@ from . import config
 LIST_KEYS = ("ignore_keys", "variables", "volatile", "set_compare", "sse_drop_events", "compare_headers", "side_optional",
              "set_compare_requests", "ignore_requests", "sse_unordered_requests", "shape_requests", "sse_keep_requests",
              "side_unordered_requests",
-             "own_content", "own_body_requests")
+             "own_content", "own_body_requests", "openapi_contract_requests", "kv_lists")
 
 
 def load_rules(flow: str | None = None) -> dict:
@@ -137,8 +140,15 @@ def _walk(value, canon: Canon, rules, path="", own: frozenset = frozenset()):
             out[canon.text(key)] = "<own-content>" if key in own else _walk(item, canon, rules, child, own)
         return out
     if isinstance(value, list):
+        unordered = any(fnmatch.fnmatchcase(path, glob) for glob in rules["set_compare"])
+        if unordered:
+            # Walk the items in an order of their own content, so the <name:N> numbers given while walking do not
+            # depend on the order the server listed them in (zp members: owner, invitee, other). The content is the
+            # item normalized on a throwaway numbering, numbers left out: ids, random hex, times and ignored keys do
+            # not decide the order (zs: two exports whose span ids are random).
+            value = sorted(value, key=lambda x: _content_key(x, canon, rules, f"{path}[]"))
         items = [_walk(item, canon, rules, f"{path}[]", own) for item in value]
-        if any(fnmatch.fnmatchcase(path, glob) for glob in rules["set_compare"]):
+        if unordered:
             items.sort(key=lambda x: json.dumps(x, sort_keys=True, ensure_ascii=False))
         return items
     if isinstance(value, str):
@@ -147,6 +157,12 @@ def _walk(value, canon: Canon, rules, path="", own: frozenset = frozenset()):
 
 
 _ID_LIKE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+_MARKER_NUMBER = re.compile(r"<([A-Za-z0-9_]+):\d+>")
+
+
+def _content_key(item, canon: "Canon", rules, path: str) -> str:
+    probe = _walk(item, canon.fork(), rules, path)
+    return _MARKER_NUMBER.sub(r"<\1>", json.dumps(probe, sort_keys=True, ensure_ascii=False, default=str))
 
 
 def _shape(value, keep, key=""):
@@ -171,9 +187,22 @@ def _unordered_key(event) -> str:
     return "|".join(head) + _ID_LIKE.sub("", json.dumps(event, sort_keys=True, ensure_ascii=False))
 
 
+def _kv_mappings(value):
+    """Lists of {"key", "value"} items (OTLP attributes) as mappings, so rules can name an attribute by its key."""
+    if isinstance(value, list):
+        if value and all(isinstance(v, dict) and set(v) == {"key", "value"} and isinstance(v["key"], str) for v in value):
+            return {v["key"]: _kv_mappings(v["value"]) for v in value}
+        return [_kv_mappings(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _kv_mappings(v) for k, v in value.items()}
+    return value
+
+
 def normalize_body(body: dict, canon: Canon, rules) -> dict:
     body = copy.deepcopy(body)
     kind = body.get("kind")
+    if rules.get("kv_lists") and kind in ("json", "form") and "value" in body:
+        body["value"] = _kv_mappings(body["value"])
     if rules.get("shape") is not None:
         keep = rules["shape"]
         # Values only one side has (the ids of a model's extra steps) must not shift the numbering of what follows.
@@ -214,6 +243,7 @@ def for_request(rules, method: str, path: str, step: str = "") -> dict:
         return fnmatch.fnmatchcase(line, rule["request"]) and any(fnmatch.fnmatchcase(step or "", s) for s in rule.get("steps") or ["*"])
 
     own_body = any(fnmatch.fnmatchcase(line, glob) for glob in rules.get("own_body_requests") or [])
+    contract = any(fnmatch.fnmatchcase(line, glob) for glob in rules.get("openapi_contract_requests") or [])
     own_root = frozenset(k for rule in rules.get("own_content") or [] if "request" in rule and applies(rule) for k in rule["keys"])
     extra = [p for rule in rules["set_compare_requests"] if applies(rule) for p in rule["paths"]]
     ignored = [k for rule in rules["ignore_requests"] if applies(rule) for k in rule["keys"]]
@@ -222,12 +252,27 @@ def for_request(rules, method: str, path: str, step: str = "") -> dict:
     shaped = [rule for rule in rules["shape_requests"] if applies(rule)]
     keep_all = any(applies(rule) for rule in rules["sse_keep_requests"])
     if not extra and not ignored and not unordered and not side_unordered and not shaped and not keep_all and not own_body \
-            and not own_root:
+            and not own_root and not contract:
         return rules
     shape = [k for rule in shaped for k in rule.get("keep") or []] if shaped else None
     return {**rules, "set_compare": rules["set_compare"] + extra, "ignore_keys": rules["ignore_keys"] + ignored, "sse_unordered": unordered,
             "shape": shape, "sse_drop_events": [] if keep_all else rules["sse_drop_events"], "own_body": own_body,
-            "own_root": own_root, "side_unordered": side_unordered}
+            "own_root": own_root, "side_unordered": side_unordered, "openapi_contract": contract}
+
+
+# Paths of parts this plan does not build: KnowledgeFS (with the agent backend's knowledge commands), the marketplace,
+# and the agent backend's E2B usage metering (untestable, Phase 8: AGENT_SANDBOX_METERING_*).
+OUT_OF_PLAN_PATHS = ("knowledge-fs", "/marketplace", "/agent-stub/knowledge/", "/internal/e2b/")
+
+
+def openapi_contract(document):
+    """An OpenAPI document as its contract: version and each path with its methods (see openapi_contract_requests)."""
+    if not isinstance(document, dict) or "paths" not in document:
+        return document
+    methods = ("get", "post", "put", "patch", "delete")
+    return {"openapi": document.get("openapi"),
+            "paths": {path: sorted(m for m in ops if m in methods) for path, ops in sorted(document["paths"].items())
+                      if not any(part in path for part in OUT_OF_PLAN_PATHS)}}
 
 
 def normalize_response(response: dict, canon: Canon, rules) -> dict:
@@ -245,6 +290,8 @@ def normalize_response(response: dict, canon: Canon, rules) -> dict:
         headers[name] = value
     if rules.get("shape") is not None and not 200 <= int(response["status"]) < 300:
         rules = {**rules, "shape": None}  # errors keep their exact message
+    if rules.get("openapi_contract") and response["body"].get("kind") == "json":
+        response = {**response, "body": {**response["body"], "value": openapi_contract(response["body"].get("value"))}}
     if rules.get("own_body") and 200 <= int(response["status"]) < 300:
         # A body that is each backend's own content (the icon of a built-in tool): only its kind is compared.
         return {"status": response["status"], "headers": headers, "body": {"kind": response["body"].get("kind"), "own": True}}

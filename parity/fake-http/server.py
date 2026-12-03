@@ -19,6 +19,11 @@ The node reaches it through the backend's SSRF proxy and the recorder side port 
   POST /api/sum              200 JSON {"sum": a + b} for a JSON body {a, b} (operation sumNumbers)
   The /api/* answers include the Authorization and X-Parity-Key headers the call carried.
   /firecrawl/*, /gitlab/*, /azure/*   fake third-party APIs of the datasource flow (datasources.py)
+  /trace/<provider>/*, /__traces__     fake tracing providers of flow zs (tracing.py)
+  POST /extension            an API-based extension (Dify's documented extension protocol): Bearer key
+                             parity-ext-key; point ping -> pong; app.moderation.input / output flag text
+                             with "cấm" (direct output) or "sửa" (overridden); app.external_data_tool.query
+                             answers a fixed sentence. /extension-bad answers ping wrongly, /extension-500 fails
 
 Run:   uv run python fake-http/server.py --port 8093     (or `bin/parity up fake-http`)
 """
@@ -34,6 +39,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
 from datasources import ROUTES as DATASOURCE_ROUTES
+from tracing import ROUTES as TRACING_ROUTES
 
 PIXEL = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 ECHO_HEADERS = ("content-type", "authorization")
@@ -151,6 +157,45 @@ async def total(request: Request):
     return JSONResponse({"sum": int(value) if value.is_integer() else value, "auth": _auth(request)})
 
 
+EXTENSION_KEY = "parity-ext-key"
+
+
+async def extension(request: Request):
+    if request.headers.get("authorization") != f"Bearer {EXTENSION_KEY}":
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    body = await request.json()
+    point, params = body.get("point"), body.get("params") or {}
+    if point == "ping":
+        return JSONResponse({"result": "pong"})
+    if point == "app.moderation.input":
+        query, inputs = params.get("query") or "", params.get("inputs") or {}
+        text = query + " " + " ".join(str(v) for v in inputs.values())
+        if "cấm" in text:
+            return JSONResponse({"flagged": True, "action": "direct_output", "preset_response": "API chặn câu hỏi này."})
+        if "sửa" in text:
+            return JSONResponse({"flagged": True, "action": "overridden", "inputs": {k: str(v).replace("sửa", "đã sửa") for k, v in inputs.items()},
+                                 "query": query.replace("sửa", "đã sửa")})
+        return JSONResponse({"flagged": False, "action": "direct_output", "preset_response": ""})
+    if point == "app.moderation.output":
+        text = params.get("text") or ""
+        if "cấm" in text:
+            return JSONResponse({"flagged": True, "action": "direct_output", "preset_response": "API chặn câu trả lời này."})
+        if "sửa" in text:
+            return JSONResponse({"flagged": True, "action": "overridden", "text": text.replace("sửa", "đã sửa")})
+        return JSONResponse({"flagged": False, "action": "direct_output", "preset_response": ""})
+    if point == "app.external_data_tool.query":
+        return JSONResponse({"result": f"Dữ liệu ngoài ({params.get('tool_variable')}): {params.get('query') or ''}"})
+    return JSONResponse({"error": f"unknown point {point}"}, status_code=400)
+
+
+async def extension_bad(request: Request):
+    return JSONResponse({"result": "not pong"})
+
+
+async def extension_failing(request: Request):
+    return JSONResponse({"error": "boom"}, status_code=500)
+
+
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 app = Starlette(routes=[
     Route("/echo/{rest:path}", echo, methods=METHODS),
@@ -163,12 +208,21 @@ app = Starlette(routes=[
     Route("/openapi/{name}", openapi),
     Route("/api/weather", weather),
     Route("/api/sum", total, methods=["POST"]),
+    Route("/extension", extension, methods=["POST"]),
+    Route("/extension-bad", extension_bad, methods=["POST"]),
+    Route("/extension-500", extension_failing, methods=["POST"]),
     *DATASOURCE_ROUTES,
+    *TRACING_ROUTES,
 ])
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8093)
+    ap.add_argument("--grpc-port", type=int, default=4317, help="OTLP gRPC collector of the fake tracing providers (0: off)")
     args = ap.parse_args()
+    if args.grpc_port:
+        from tracing import start_grpc
+
+        collector = start_grpc(args.grpc_port)  # kept: a gRPC server nothing refers to is collected and stops
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")

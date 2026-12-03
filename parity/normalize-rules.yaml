@@ -18,6 +18,7 @@ ignore_keys:
   - "loop_duration_map"        # seconds each loop round took (q containers:loop-run 0.057638 / 0.054279)
   - "raw_http_request"         # hex of the whole OAuth callback request Dify hands a plugin (oauth/get_credentials): it carries the session cookies and CSRF token of that login (zb auth:gitlab-callback rec-1 / self-replay)
   - "time_consuming"           # seconds a website crawl took, as text (zb crawl:status rec-1 "1.53"); the poll waited for it to match
+  - "*details.request_id"      # random id each structured error carries (zq installed apps 404: rec-1 13a529087a / self-replay b686c7c1bd)
 
 # Values replaced by <name:N> (numbered by first appearance in the flow). Recorded and replayed
 # sides are numbered independently, so equal numbers mean the same cross references.
@@ -47,12 +48,21 @@ variables:
     # learned, so the replayed callback carries the target's own state. The fake authorization server
     # hands the state back as the code as well.
     pattern: '(?<=[?&]state=)[A-Za-z0-9_\-]{16,}'
+  - name: devicecode
+    # OAuth device flow (/openapi/v1/oauth/device/code): a random device code and the user code typed in the console;
+    # learned, so the replayed poll, lookup, approve and deny carry the target's own codes (zu rec-1 YRJ7-5GUN /
+    # self-replay XC4X-QDDA).
+    pattern: '\bdc_[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])|\b[A-Z0-9]{4}-[A-Z0-9]{4}\b'
   - name: pkce
     # PKCE code challenge in an authorization URL: S256 of a random verifier (yb oauth:start).
     pattern: '(?<=[?&]code_challenge=)[A-Za-z0-9_\-]{16,}'
 
 # Values replaced by a fixed marker and never compared.
 volatile:
+  # A stopped run's reason: Dify words the same stop two ways depending on whether the stop flag or the abort
+  # command reaches the run first (zq rec-1 "Stopped by user." / rec-2 "Aborted: User requested stop", same events).
+  - name: stopreason
+    pattern: '^(?:Stopped by user\.|Aborted: User requested stop)$'
   - name: datetime
     pattern: '\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?'
   - name: epoch
@@ -108,6 +118,10 @@ set_compare: []
 set_compare_requests:
   - request: "GET /console/api/datasets/*/batch/*/indexing-status"
     paths: ["data"]       # documents of a batch: Dify queries them without ORDER BY (k-knowledge-crud rec-1 replay: other order each poll)
+  - request: "GET /console/api/files/support-type"
+    # the upload extensions come from a Python set: their order changes with each start of Dify's API process (string
+    # hashing), the same Dify gave ODT, xlsx, XLSX, ... in e's recording of 2026-12-03 and docx, pdf, xls, ... before
+    paths: ["allowed_extensions"]
   - request: "GET /v1/datasets/*/documents/*/indexing-status"
     paths: ["data"]       # same query behind the Service API route
   - request: "GET /console/api/datasets/*/indexing-status"
@@ -120,6 +134,15 @@ set_compare_requests:
     paths: ["result", "result[].credentials_list"]
   - request: "GET /v1/datasets/*/pipeline/datasource-plugins"
     paths: ["[].credentials"]
+  # Members of a workspace: Dify lists them without ORDER BY (zo rec-2 self-replay: the owner and an invited member
+  # swapped places between runs).
+  - request: "GET /console/api/workspaces/current/members"
+    paths: ["accounts"]
+  - request: "GET /console/api/apps/*/workflow/comments/mention-users"
+    paths: ["users"]
+  # The CLI's member list: the same unordered query (zu rec-2 self-replay: the owner and the invitee swapped places).
+  - request: "GET /openapi/v1/workspaces/*/members"
+    paths: ["data"]
 
 # SSE events dropped before comparing.
 sse_drop_events:
@@ -187,11 +210,37 @@ own_content:
   - request: "GET /console/api/rag/pipelines/*/workflows/*"
     steps: ["transform"]
     keys: [graph, hash, rag_pipeline_variables, id, version]
+  # The CLI catalog (`_catalog`): ops, their inputs, types, required fields and forms are the contract; the summaries,
+  # titles, descriptions and the illustrative examples are each backend's own wording (as the built-in tool texts).
+  - request: "GET /openapi/v1/_catalog"
+    keys: [summary, title, description, examples]
+  # The CLI's tool provider (`describe.tool_provider`): a built-in provider's label, as in the console's lists above.
+  - request: "GET /openapi/v1/workspaces/*/tool-providers/*"
+    keys: [label]
+  # The CLI's tool list (`get.tool`): the built-in tools' labels and descriptions, as in the console's lists above.
+  - request: "GET /openapi/v1/workspaces/*/tools"
+    keys: [label, description, provider_label, title, tool_label, llm_description, human_description, placeholder]
 own_body_requests:
   - "GET /console/api/workspaces/current/tool-provider/builtin/audio/icon"
   - "GET /console/api/workspaces/current/tool-provider/builtin/code/icon"
   - "GET /console/api/workspaces/current/tool-provider/builtin/time/icon"
   - "GET /console/api/workspaces/current/tool-provider/builtin/webscraper/icon"
+  # API documentation pages (Swagger UI, ReDoc) and their stylesheets, scripts and pictures are each backend's own
+  # page (Dify's are its framework's bundled assets): their status and content type are compared (flows zu, zv).
+  - "GET */swagger-ui.html"
+  - "GET /swaggerui/*"
+  - "GET /static/*"
+  - "GET /fastopenapi/docs"
+  - "GET /fastopenapi/redoc"
+# Parts of the CLI catalog this plan does not build: the marketplace's plugin search and the KnowledgeFS commands (both
+# out of scope); every other op of Dify's catalog is served (zu: 101 of 109, the 8 left are these).
+ignore_requests:
+  - request: "GET /openapi/v1/_catalog"
+    # op names are flat keys with dots ("knowledge_fs.cat"), matched as paths under `ops`
+    keys: ["ops.knowledge_fs.*", "ops.get.marketplace.*"]
+# An OpenAPI document is generated from each backend's own route declarations, with its own titles, descriptions and
+# schema names; its contract (each path with its methods) is what both serve (Phase 9, flows zu, zv).
+openapi_contract_requests: ["GET */openapi.json"]
 
 # Per-flow additions.
 flows:
@@ -283,7 +332,8 @@ flows:
         # HCC-BE on 2026-12-01). The counts per day are still compared.
         keys: ["data[].date"]
     side_optional:
-      # The plugin list behind a DSL export is cached by Dify (t rec-1: no daemon call); HCC-BE asks.
+      # A DSL export asks the daemon for the installations of the graph's plugins (installation/fetch/batch, as both
+      # sides do since 2026-12-03, zu); HCC-BE used to list every plugin instead, which this rule let pass.
       - step: "export"
         request: "GET /plugin/*/management/list"
       # A new chat, completion or agent app takes the first predefined LLM of the workspace (flow s), read
@@ -700,6 +750,147 @@ flows:
 # Rerank (model-proxy/server.py, not configurable): requests are keyed on the sorted document list,
 # and exact score ties are broken by 1e-6 steps in that order. Dify orders tied chunks differently
 # between runs, which changed the LLM prompt of question 8 in flow c (report parity-261129-1606).
+  zp-console-extras:
+    # The dataset list reads the model list from the daemon or from the Redis cache, depending on earlier calls (zp rec-1
+    # self-replay of 2026-12-03: the recording asked the daemon, the replay found it cached).
+    side_optional:
+      - step: ""
+        request: "GET /plugin/*/management/models"
+  zv-api-docs:
+    # API documentation (Phase 9; the document and page rules are global). Routes of the agent backend this plan does not build: KnowledgeFS commands (out of scope) and E2B usage metering
+    # (untestable, Phase 8). Snapshots recorded before paritylib's OUT_OF_PLAN_PATHS listed them still hold them.
+    ignore_keys: ["/agent-stub/knowledge/*", "/internal/e2b/*"]
+  zq-explore:
+    # Model schemas and the installed-plugin list are cached in Redis (as in flows t, u, v): whether a model
+    # configuration or a run reaches the daemon for them depends on earlier runs.
+    side_optional:
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+      - step: ""
+        request: "POST /plugin/*/management/installation/fetch/batch"
+      - step: ""
+        request: "GET /plugin/*/management/models"
+    # The recommended apps built into each backend are its own content (Dify's built-in set is Dify-authored; HCC-BE
+    # ships its own 8 Vietnamese templates, plan Phase 9): the lists and a template are compared for presence only. The
+    # category keys stay compared.
+    own_content:
+      - request: "GET /console/api/explore/apps"
+        keys: [recommended_apps]
+      - request: "GET /console/api/explore/apps/learn-dify"
+        keys: [recommended_apps]
+      - request: "GET /console/api/explore/apps/*"
+        keys: [export_data, name, icon, icon_background, icon_type, mode, can_trial, id]
+      # Follow-up suggestions ask the workspace's default model (workspace A: a real OpenRouter model, not the model
+      # proxy) with each backend's own prompt (HCC-BE words its prompts itself, Phase 6): the call to the daemon's LLM
+      # route is compared, not its prompt, credential or the live model's answer. The step has no other model call.
+      - request: "POST /plugin/*/dispatch/llm/invoke"
+        steps: ["chat:messages"]
+        keys: [data]
+  zx-celery-repositories:
+    # Rows that differ only in their ids (the node runs of two runs) come back in database order, which the worker's
+    # writes leave random (zx rec-1 self-replay: two draft runs' node rows swapped); compared as a multiset, ordered
+    # after the ids are numbered.
+    set_compare: ["rows*rows"]
+    # The run's node runs as the worker saved them: Dify's Celery repositories save each one several times through
+    # tasks that finish in any order, so a node run read back may still show an earlier save (zx rec-1 self-replay:
+    # "running" with no inputs where the recording had the final save).
+    ignore_requests:
+      - request: "GET /console/api/apps/*/workflow-runs/*/node-executions"
+        keys: ["status", "inputs", "outputs", "process_data", "elapsed_time", "execution_metadata", "finished_at", "error"]
+    volatile:
+      # The Service API's run detail gives its inputs as JSON text, so the run's start time sits inside a string
+      # (zx rec-1 self-replay: 1796223671 / 1796223817).
+      - name: runclock
+        pattern: '(?<="sys.timestamp": )\d{10}'
+  zu-openapi:
+    # The knowledge-base list reads the model list from the daemon or from the Redis cache, depending on earlier calls
+    # (zu rec-1 self-replay: one management/models call that the recording did not make).
+    side_optional:
+      - step: ""
+        request: "GET /plugin/*/management/models"
+      # The model provider describe reads the provider catalog (models list, then the installations of their plugins)
+      # from the daemon or from the cache of the current plugin generation, depending on earlier calls of either side.
+      - step: "plugins:cli"
+        request: "POST /plugin/*/management/installation/fetch/batch"
+      # model schemas are cached in Redis for an hour: the CLI model list asks the daemon or not, depending on earlier
+      # calls (zu rec-1 self-replay of 2026-12-03, as flows t, i, zs)
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+  zz-telemetry:
+    # The heartbeat names the operating system the backend runs on: Dify's API runs in a Linux container, HCC-BE on the
+    # host (macOS here); the field must be there, its value is the machine's.
+    ignore_keys: ["*body.os"]
+  zs-tracing:
+    # OTLP attributes are lists of {key, value}: compared as mappings, so the rules below can name an attribute.
+    kv_lists: ["otlp attributes"]
+    variables:
+      # Span ids a trace carries as text (dify_span_id, dify.span.id): 8 random bytes per span (zs rec-2 self-replay:
+      # 67b57c648bda032c / 7fccf8b85cebc2ba); numbered, so the links between spans are still compared.
+      - name: spanid
+        pattern: '\b[0-9a-f]{16}\b'
+    # Durations of a run and of its model call, under the providers' own key names (zs rec-2 self-replay: elapsed_time
+    # 0.0822 / 0.1348, opik ttft 35.0 / 24.0, gen_ai.response.time_to_first_token 37000000 / 22000000, databricks
+    # execution_duration 0.090s / 0.081s).
+    ignore_keys: ["*elapsed_time", "*time_to_first_token", "ttft", "execution_duration"]
+    volatile:
+      # The same durations and the run's start time inside JSON text (the run's inputs and outputs as an attribute
+      # value or a preview: "sys.timestamp": 1796227327 / 1796227389, "latency": 0.05 / 0.047).
+      - name: jsonclock
+        pattern: '(?<="sys\.timestamp": )\d{10}|(?<="elapsed_time": )[0-9.e-]+|(?<="latency": )[0-9.e-]+|(?<="time_to_first_token": )[0-9.e-]+|(?<="time_to_generate": )[0-9.e-]+'
+    # A provider's exports arrive in the order its worker tasks finish (zs rec-2 self-replay: Tencent got the workflow
+    # trace before the message trace); compared as a multiset.
+    set_compare: ["traces"]
+    # Whether a run reads the installed plugins and the model list from the daemon or from the Redis cache depends on
+    # earlier runs (zs rec-1 self-replay: three management/list calls recorded, none replayed).
+    side_optional:
+      # model schemas are cached in Redis for an hour: the first run after a restart asks the daemon (as flows t, i)
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+      - step: ""
+        request: "GET /plugin/*/management/list"
+      - step: ""
+        request: "GET /plugin/*/management/models"
+  zr-snippets:
+    # The slow http-request node answers through squid (as in flows q, u): date, via and cache-status come from the
+    # proxy and the clock (zr rec-1 self-replay: date 14:38:17 / 14:38:53, cache-status mismatch / fwd=stale).
+    ignore_keys: ["*headers.date", "*headers.via", "*headers.cache-status"]
+    # Snippets imported within the same second tie on their creation time, which is all the list orders by (zr rec-1
+    # self-replay: the three imported snippets came back in another order); compared as a multiset.
+    set_compare_requests:
+      - request: "GET /console/api/workspaces/current/customized-snippets"
+        paths: ["data"]
+      # The run's if-else true branch starts two nodes at once (the aggregator and the slow http-request): their node
+      # executions are listed in the order they started, which is timing (as the parallel branches of flow q).
+      - request: "GET /console/api/snippets/*/workflow-runs/*/node-executions"
+        steps: ["runs"]
+        paths: ["data"]
+    # The same two branches in the run's stream: their node and text events and their order numbers (index) follow
+    # timing (Dify started the aggregator first; HCC-BE may start the http-request node first).
+    sse_unordered_requests:
+      - request: "POST /console/api/snippets/*/workflows/draft/run"
+        steps: ["run", "run:stop"]
+    ignore_requests:
+      - request: "* /console/api/snippets/*"
+        steps: ["run", "run:stop", "runs"]
+        keys: ["index"]
+    # Whether the model list is read from the daemon or from the Redis cache depends on earlier runs (as in flows zq, zw:
+    # zr rec-1 self-replay read it from the cache).
+    side_optional:
+      - step: ""
+        request: "GET /plugin/*/management/models"
+  zw-moderation:
+    # Model schemas and the installed-plugin list are cached in Redis (as in flows t, u, v, zq): whether a new app, a
+    # run or a model read reaches the daemon for them depends on earlier runs (zw rec-1 self-replay: #14, #39, #74).
+    side_optional:
+      - step: ""
+        request: "POST /plugin/*/dispatch/model/schema"
+      - step: ""
+        request: "POST /plugin/*/management/installation/fetch/batch"
+      - step: ""
+        request: "GET /plugin/*/management/models"
+    # delta.index: chunk counter of the model stream the daemon frames by timing (as in yc; zw rec-1 self-replay
+    # 12 / 14 for the same cached answer).
+    ignore_keys: ["*delta.index"]
 model_proxy:
   drop_fields: [user, stream_options, request_id, x-request-id, metadata]
   placeholders:

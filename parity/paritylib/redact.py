@@ -54,6 +54,9 @@ class Redactor:
         if self._vault is not None and placeholder not in self._vault:
             self._vault[placeholder] = value
             VAULT.parent.mkdir(parents=True, exist_ok=True)
+            # merged with what the file holds now: several recorder processes (the recorder and a direct recorder)
+            # write the same vault, and a copy loaded at start would drop the others' entries (zy: "sai" lost)
+            self._vault = {**load_vault(), **self._vault}
             VAULT.write_text(json.dumps(self._vault))
             VAULT.chmod(0o600)
         return placeholder

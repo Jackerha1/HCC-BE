@@ -140,7 +140,25 @@ def run_events(calls: Calls):
     calls.call(ab, "POST", "/runs/{run_id}/cancel", f"/runs/{run_id}/cancel", body={"reason": None, "message": None})
 
 
-PROBES = {"sandbox-jobs": sandbox_jobs, "sandbox-snapshot": sandbox_snapshot, "run-events": run_events}
+def openapi_contract(body):
+    """An OpenAPI document reduced to its contract: version and each path with its methods. Titles, descriptions and
+    schema names are each backend's own wording."""
+    if not isinstance(body, dict) or "paths" not in body:
+        return body
+    return {"openapi": body.get("openapi"),
+            "paths": {path: sorted(m for m in ops if m in ("get", "post", "put", "patch", "delete")) for path, ops in sorted(body["paths"].items())}}
+
+
+def agent_docs(calls: Calls):
+    """The agent backend's API documentation pages: the OpenAPI document (compared as its contract) and the pages
+    that render it (compared by type)."""
+    ab = "agent-backend"
+    calls.call(ab, "GET", "/openapi.json", keep=openapi_contract)
+    for page in ("/docs", "/docs/oauth2-redirect", "/redoc"):
+        calls.call(ab, "GET", page)
+
+
+PROBES = {"sandbox-jobs": sandbox_jobs, "sandbox-snapshot": sandbox_snapshot, "run-events": run_events, "agent-docs": agent_docs}
 
 
 def snapshot(profile: str, scope: dict) -> dict:
