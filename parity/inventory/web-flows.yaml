@@ -1,0 +1,67 @@
+# Browser UI flows of the Dify web console (Phase 10 step 0). Each flow is one `web` row of matrix.csv
+# (build-matrix.py), recorded from Dify web with Playwright by drivers/web-<flow>.py and described for the
+# HCC-FE implementer in plans/261129-0826-hcc-clean-room-spec/spec-05-giao-dien.md.
+# phase 10 = console screens, phase 11 = canvas, app editors, public web app, widget.
+# A row is parity-pass once HCC-FE's E2E test of the flow sends the recorded request sequence
+# (`parity web-check <flow> --actual <capture>`).
+
+flows:
+  # ---- phase 10: console
+  - {name: web-setup, phase: 10, module: auth, title: "Thiết lập lần đầu (tạo tài khoản quản trị)"}
+  - {name: web-signin, phase: 10, module: auth, title: "Đăng nhập, sai mật khẩu, đăng xuất"}
+  - {name: web-mail-auth, phase: 10, module: auth, title: "Quên mật khẩu, đặt lại mật khẩu, đăng nhập bằng mã email (có mail)"}
+  - {name: web-home-search, phase: 10, module: home, title: "Trang chủ console, mẫu ứng dụng, tìm kiếm nhanh, menu trợ giúp"}
+  - {name: web-account, phase: 10, module: account, title: "Tài khoản, tùy chọn (ngôn ngữ, múi giờ), giao diện sáng tối, đổi mật khẩu"}
+  - {name: web-workspace-members, phase: 10, module: workspace, title: "Workspace: chuyển, cài đặt, thành viên (mời, đổi vai trò, xóa)"}
+  - {name: web-studio-apps, phase: 10, module: apps, title: "Studio: lọc, tìm, nhãn, tạo app, nhập DSL, nhân bản, xuất, sửa, xóa"}
+  - {name: web-app-access-point, phase: 10, module: apps, title: "Điểm truy cập của app: web app, Service API key, MCP server của app"}
+  - {name: web-app-logs, phase: 10, module: apps, title: "Log hội thoại và log chạy workflow"}
+  - {name: web-app-annotations, phase: 10, module: apps, title: "Annotation: thêm, sửa, xóa, nhập CSV, xuất, cài đặt trả lời"}
+  - {name: web-app-monitoring, phase: 10, module: apps, title: "Thống kê của app và cấu hình tracing"}
+  - {name: web-knowledge-list, phase: 10, module: knowledge, title: "Danh sách kho tri thức, nhãn, Service API key của kho"}
+  - {name: web-knowledge-create, phase: 10, module: knowledge, title: "Wizard tạo kho: tải file, cắt đoạn, xem trước, xử lý"}
+  - {name: web-knowledge-documents, phase: 10, module: knowledge, title: "Tài liệu: danh sách, bật tắt, lưu trữ, xóa, đổi tên, cài đặt, thêm"}
+  - {name: web-knowledge-chunks, phase: 10, module: knowledge, title: "Đoạn của tài liệu: thêm, sửa, xóa, bật tắt, đoạn con, metadata tài liệu"}
+  - {name: web-knowledge-retrieval-test, phase: 10, module: knowledge, title: "Kiểm thử truy xuất (hit testing)"}
+  - {name: web-knowledge-metadata, phase: 10, module: knowledge, title: "Metadata của kho: trường dựng sẵn, trường riêng, sửa hàng loạt"}
+  - {name: web-knowledge-settings, phase: 10, module: knowledge, title: "Cài đặt kho: tên, quyền, truy xuất, model embedding"}
+  - {name: web-knowledge-external, phase: 10, module: knowledge, title: "External Knowledge API và kho ngoài"}
+  - {name: web-knowledge-pipeline-console, phase: 10, module: knowledge, title: "Mẫu pipeline, tạo kho từ pipeline, chuyển kho cũ sang pipeline"}
+  - {name: web-plugins, phase: 10, module: plugins, title: "Plugin: cài bằng gói, danh sách, chi tiết, quyền, tự cập nhật, cập nhật, gỡ"}
+  - {name: web-model-providers, phase: 10, module: models, title: "Model provider: cấu hình, thêm model, credential, model mặc định, cân bằng tải"}
+  - {name: web-tools, phase: 10, module: tools, title: "Tools: dựng sẵn, API (nhập OpenAPI), workflow, MCP (thêm, OAuth, header), nhãn"}
+  - {name: web-datasource-integrations, phase: 10, module: datasource, title: "Nguồn dữ liệu và credential của datasource"}
+  - {name: web-trigger-integrations, phase: 10, module: triggers, title: "Trigger plugin và subscription"}
+  - {name: web-extensions-endpoints, phase: 10, module: extensions, title: "Agent strategy, API extension, endpoint của plugin"}
+  - {name: web-agents, phase: 10, module: agents, title: "App agent: roster, composer, bản nháp build, phiên bản, file, skill"}
+  - {name: web-agent-access, phase: 10, module: agents, title: "App agent: điểm truy cập, Service API key, log hội thoại, monitoring, tracing"}
+  - {name: web-skills, phase: 10, module: skills, title: "Skill của workspace: tạo, file, phiên bản, xuất bản, nhập và xuất, trợ lý soạn"}
+  - {name: web-contacts, phase: 10, module: human-input, title: "Danh bạ human input: thêm liên hệ ngoài, xóa"}
+  - {name: web-snippets, phase: 10, module: snippets, title: "Snippet: danh sách, tạo, nhập và xuất DSL 0.2.0"}
+  - {name: web-explore-installed, phase: 10, module: explore, title: "Web app đã cài, explore, trial app"}
+  - {name: web-app-features, phase: 10, module: apps, title: "Kiểm duyệt nội dung, external data tool, API extension trong app"}
+  - {name: web-oauth-device, phase: 10, module: oauth-provider, title: "OAuth provider và trang duyệt đăng nhập của CLI (device flow)"}
+  - {name: web-community-404, phase: 10, module: system, title: "Onboarding và các trang bản Community trả 404"}
+  # ---- phase 11: canvas, app editors, web app, widget
+  - {name: web-canvas-basics, phase: 11, module: canvas, title: "Canvas: thêm, nối, xóa, chèn node, chép dán, hoàn tác, sắp xếp, minimap, sticky, tự lưu, 409"}
+  - {name: web-canvas-nodes-core, phase: 11, module: canvas, title: "Panel node: start, llm, answer, end, knowledge, if-else, code, template, http"}
+  - {name: web-canvas-nodes-logic, phase: 11, module: canvas, title: "Panel node: iteration, loop, aggregator, assigner, extractor, classifier, doc, list"}
+  - {name: web-canvas-run-debug, phase: 11, module: canvas, title: "Chạy thử luồng và một node, lịch sử chạy, biến"}
+  - {name: web-canvas-publish-versions, phase: 11, module: canvas, title: "Checklist xuất bản, phiên bản, khôi phục, nhập và xuất DSL"}
+  - {name: web-canvas-comments, phase: 11, module: canvas, title: "Bình luận trên canvas, nhắc tên, cộng tác realtime"}
+  - {name: web-canvas-tools-agents, phase: 11, module: canvas, title: "Node tool, MCP, agent, agent_v2"}
+  - {name: web-canvas-triggers-human-input, phase: 11, module: canvas, title: "Node trigger và human input"}
+  - {name: web-canvas-chatflow, phase: 11, module: canvas, title: "Chatflow: xem trước chat, biến hội thoại, bộ nhớ"}
+  - {name: web-canvas-rag-pipeline, phase: 11, module: canvas, title: "Canvas RAG pipeline: datasource, knowledge-index, chạy thử, xuất bản"}
+  - {name: web-canvas-snippet, phase: 11, module: canvas, title: "Canvas snippet, đưa snippet vào workflow"}
+  - {name: web-editor-chat, phase: 11, module: app-editor, title: "Trình chỉnh app chat"}
+  - {name: web-editor-completion, phase: 11, module: app-editor, title: "Trình chỉnh app completion"}
+  - {name: web-editor-agent-chat, phase: 11, module: app-editor, title: "Trình chỉnh app agent-chat"}
+  - {name: web-editor-agent, phase: 11, module: app-editor, title: "Trình chỉnh app agent"}
+  - {name: web-webapp-chat, phase: 11, module: webapp, title: "Web app chat công khai"}
+  - {name: web-webapp-completion, phase: 11, module: webapp, title: "Web app completion công khai"}
+  - {name: web-webapp-workflow, phase: 11, module: webapp, title: "Web app workflow công khai, chạy hàng loạt"}
+  - {name: web-webapp-chatflow, phase: 11, module: webapp, title: "Web app chatflow: trích dẫn, đánh giá, dừng, gợi ý, hội thoại cũ, file, giọng nói"}
+  - {name: web-widget-embed, phase: 11, module: webapp, title: "Widget nhúng chatbot"}
+  - {name: web-human-input-form, phase: 11, module: webapp, title: "Trang form human input theo token (v1, v2)"}
+  - {name: web-mcp-oauth-callback, phase: 11, module: webapp, title: "Trang callback OAuth của MCP"}

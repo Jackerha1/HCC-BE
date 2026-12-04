@@ -17,6 +17,8 @@ uses (default http://host.docker.internal:5019); metadata documents carry it.
   GET  /.well-known/oauth-authorization-server              RFC 8414 metadata
   POST /register                dynamic client registration
   GET  /authorize               approves at once: 302 to redirect_uri?code=&state=
+  GET  /app/authorize           consent page of a third-party OAuth app (the auth probe plugin's tool
+                                credentials): any client, approves at once with a fixed code
   POST /token                   authorization_code (PKCE S256 checked) and refresh_token grants
   GET  /__fake__/log            what the server received (harness inspection), POST /__fake__/reset
 
@@ -254,6 +256,19 @@ async def authorize(request: Request):
     return RedirectResponse(f"{redirect}{sep}code={code}&state={q.get('state', '')}", status_code=302)
 
 
+async def app_authorize(request: Request):
+    """The consent page of a plugin's OAuth app: no client registration, the plugin itself turns the code
+    into its credentials (probe-auth-plugin). The code is fixed so every run sends the same callback."""
+    q = request.query_params
+    _log(request, dict(q))
+    redirect = q.get("redirect_uri", "")
+    if not redirect:
+        return JSONResponse({"error": "invalid_request"}, status_code=400)
+    sep = "&" if "?" in redirect else "?"
+    state = f"&state={urllib.parse.quote(q['state'])}" if q.get("state") else ""
+    return RedirectResponse(f"{redirect}{sep}code=parity-app-code{state}", status_code=302)
+
+
 def _tokens() -> dict:
     access, refresh = str(uuid.uuid4()), str(uuid.uuid4())
     STATE["tokens"][access] = True
@@ -301,6 +316,7 @@ app = Starlette(routes=[
     Route("/.well-known/oauth-authorization-server/oauth/mcp", authorization_server, methods=["GET"]),
     Route("/register", register, methods=["POST"]),
     Route("/authorize", authorize, methods=["GET"]),
+    Route("/app/authorize", app_authorize, methods=["GET"]),
     Route("/token", token, methods=["POST"]),
     Route("/__fake__/log", fake_log, methods=["GET"]),
     Route("/__fake__/reset", fake_log, methods=["POST"]),

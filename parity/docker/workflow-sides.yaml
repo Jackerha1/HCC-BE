@@ -53,6 +53,9 @@ x-parity-templates: &parity-templates
   # feature switches of the console a flag flow records (zz-otel-endpoints); the defaults are Dify's own
   CAN_REPLACE_LOGO: ${PARITY_CAN_REPLACE_LOGO:-false}
   WEBAPP_PUBLIC_ACCESS_ENABLED: ${PARITY_WEBAPP_PUBLIC_ACCESS_ENABLED:-true}
+  # sign-in with a code mailed to the account (the browser UI flows `web-*` record with PARITY_ENABLE_EMAIL_CODE_LOGIN=true);
+  # the default is Dify's own
+  ENABLE_EMAIL_CODE_LOGIN: ${PARITY_ENABLE_EMAIL_CODE_LOGIN:-false}
 #   agent_backend the agent backend calls the inner API and /files (5021 `agent->api`), drives the local
 #                 sandbox (5022 `agent->sandbox`) and the plugin daemon (5023 `agent->daemon`), and tells
 #                 the agent runtime in the sandbox to reach its /agent-stub routes and the API's files

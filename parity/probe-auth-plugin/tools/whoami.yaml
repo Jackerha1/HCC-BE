@@ -1,0 +1,22 @@
+identity:
+  name: whoami
+  author: parity
+  label:
+    en_US: Who am I
+description:
+  human:
+    en_US: Says which kind of credential the call used.
+  llm: Says which kind of credential the call used.
+parameters:
+  - name: note
+    type: string
+    required: false
+    label:
+      en_US: Note
+    human_description:
+      en_US: Any text, returned as is
+    llm_description: Any text, returned as is
+    form: llm
+extra:
+  python:
+    source: tools/whoami.py

@@ -281,5 +281,27 @@ class ModelProxyLoopbackTest(unittest.TestCase):
         httpx.post(f"http://127.0.0.1:{self.proxy_port}/__proxy__/mode", json={"mode": "record"})
 
 
+class WebShapeTest(unittest.TestCase):
+    """Request counting inside one step of a browser flow."""
+
+    @staticmethod
+    def _request(seq: int, method: str, path: str, field: str) -> dict:
+        return {"type": "request", "seq": seq, "step": "update", "method": method, "path": path, "query": [],
+                "body": {"kind": "json", "fields": [field]}}
+
+    def test_reads_by_post_count_once_and_writes_keep_their_count(self):
+        from paritylib import webshape
+
+        lookup = "/console/api/workspaces/current/plugin/list/installations/ids"
+        install = "/console/api/workspaces/current/plugin/install/pkg"
+        three = [self._request(i, "POST", lookup, "plugin_ids") for i in range(3)]
+        four = [self._request(i, "POST", lookup, "plugin_ids") for i in range(4)]
+        self.assertEqual(webshape.compare(three, four, "web-plugins"), [])
+        one = [self._request(9, "POST", install, "plugin_unique_identifiers")]
+        two = one + [self._request(10, "POST", install, "plugin_unique_identifiers")]
+        self.assertEqual(webshape.compare(three + one, three + two, "web-plugins"),
+                         ["[update] extra x1: POST /console/api/workspaces/current/plugin/install/pkg [json] plugin_unique_identifiers"])
+
+
 if __name__ == "__main__":
     unittest.main()

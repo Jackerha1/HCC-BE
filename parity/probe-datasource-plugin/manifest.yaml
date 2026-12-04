@@ -1,0 +1,30 @@
+# Datasource probe of the parity harness (own code, not a Dify plugin). An online-document datasource
+# whose provider needs credentials, an API key or OAuth, so the console's data source screens can be
+# recorded offline: the datasource plugins in the daemon's store check their credentials against real
+# services (Notion, Firecrawl, GitLab, Azure), and the browser has no marketplace. It runs on the host
+# through the daemon's remote debugging port. Nothing here calls the network: the API key is checked
+# against a fixed value, the OAuth consent page is the fake MCP server's /app/authorize, the code is
+# turned into a token here, and its one page is fixed text.
+version: 0.0.1
+type: plugin
+author: parity
+name: probe_datasource
+label:
+  en_US: Parity datasource probe
+description:
+  en_US: An online-document datasource with API key and OAuth credentials (parity harness).
+created_at: "2026-12-04T00:00:00Z"
+icon: icon.svg
+resource:
+  memory: 268435456
+  permission: {}
+plugins:
+  datasources:
+    - provider/datasource.yaml
+meta:
+  version: 0.0.1
+  arch: [amd64, arm64]
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main

@@ -20,10 +20,19 @@ milliseconds), and the long markers for an answer longer than Dify's output mode
 TICK_MARKER and SILENT_MARKER answers last over 20 s (keep-alive pings): five chunks 6 s apart, never
 10 s without a chunk, and two chunks 22 s apart.
 
-The OpenAI plugin's credential check (model gpt-4o-mini) gets a one-word synthetic answer (CHECK_MODELS), and
+AGENT_MODEL (web-agents) is a scripted agent: asked to change the prompt, it calls the sandbox's shell tool once to
+replace the prompt through the dify-agent CLI, then reports it; other messages get a fixed reply. It never reaches the
+upstream. As the console's Skill Authoring assistant (web-skills) it answers one fixed SKILL.md draft.
+
+The credential checks of CHECK_MODELS (the OpenAI plugin's gpt-4o-mini, the OpenRouter plugin's openrouter/auto, a model
+the browser flows add) get a one-word synthetic answer, never reaching the upstream, and
 POST /v1/moderations answers synthetically too (OpenRouter has no moderation endpoint): each input is
 flagged, in category "harassment", when it contains the blocked keyword "cấm". The OpenAI plugin's
 moderation model (Phase 9, content moderation of an app) reaches it through `openai_api_base`.
+
+Speech never reaches the upstream either (OpenRouter has no audio endpoints): POST /v1/audio/speech (text to speech,
+the OpenAI-API-compatible plugin's TTS models) answers SPEECH_FILE, a 0.4 s tone in MP3, and POST
+/v1/audio/transcriptions (its speech-to-text models) answers TRANSCRIPT, whatever the audio (web-explore-installed).
 
 Run:   uv run python model-proxy/server.py --mode record --port 8091
 Admin: GET /__proxy__/stats, POST /__proxy__/mode {"mode": "replay"}
@@ -62,6 +71,8 @@ SYNTHETIC = {  # checked in this order: the flagged markers contain the clean on
     "[[parity:long-stream]]": (LONG_CHUNKS, 0.5),
     SLOW_MARKER: (SLOW_CHUNKS, SLOW_PAUSE),
 }
+SPEECH_FILE = Path(__file__).with_name("speech-answer.mp3")
+TRANSCRIPT = "Hạng A1 là gì?"
 FORWARD_HEADERS = ("authorization", "content-type", "accept", "http-referer", "x-title")
 
 
@@ -147,7 +158,91 @@ async def _forward(request: Request, path: str, body: bytes, normalized: dict, k
 
 # Chat models of the OpenAI plugin's credential check (its validate_model): OpenRouter names them differently
 # ("openai/gpt-4o-mini"), so the check gets a synthetic one-word answer instead of a cache entry or an upstream call.
-CHECK_MODELS = {"gpt-4o-mini": ["pong"]}
+CHECK_MODELS = {
+    "gpt-4o-mini": ["pong"],
+    "openrouter/auto": ["pong"],  # the OpenRouter plugin's credential check, when its API base URL is this proxy (web-model-providers)
+    "parity/kiem-tra-web": ["pong"],  # a model added in the browser to the OpenAI-API-compatible provider (web-model-providers)
+}
+
+
+AGENT_MODEL = "parity/agent-web"  # the model of the agent the browser flow builds (web-agents): scripted, never upstream
+AGENT_PROMPT = ("Bạn là trợ lý tra cứu thủ tục hành chính. Trả lời ngắn gọn bằng tiếng Việt.\n"
+                "Luôn hỏi người dùng đang ở tỉnh nào trước khi trả lời.")
+AGENT_DONE = "Đã cập nhật prompt: trợ lý sẽ hỏi tỉnh của người dùng trước khi trả lời."
+AGENT_REPLY = "Bạn đang ở tỉnh nào? Tôi sẽ hướng dẫn hồ sơ cấp đổi GPLX theo nơi bạn ở."
+SKILL_DRAFT = ("---\nname: tra-cuu-gplx\ndescription: Tra cứu hồ sơ và lệ phí cấp đổi giấy phép lái xe.\n"
+               "metadata:\n  display-name: Tra cứu GPLX\n---\n\n# Tra cứu GPLX\n\n"
+               "1. Hỏi người dùng đang ở tỉnh nào.\n2. Liệt kê hồ sơ: đơn đề nghị, giấy khám sức khỏe, bản sao GPLX cũ.\n")
+SKILL_ANSWER = json.dumps({  # the Skill Authoring assistant's JSON answer (web-skills)
+    "reply": "Đã soạn SKILL.md cho kỹ năng tra cứu GPLX.",
+    "suggested_name": "tra-cuu-gplx", "suggested_display_name": "Tra cứu GPLX",
+    "suggestions": ["Thêm tài liệu tham khảo", "Hoàn tất kỹ năng"],
+    "operations": [{"operation": "upsert_text", "path": "SKILL.md", "mime_type": "text/markdown", "content": SKILL_DRAFT}],
+}, ensure_ascii=False)
+
+
+def _agent_turn(request: dict) -> dict:
+    """The scripted agent of AGENT_MODEL, as one assistant message. Asked to change the prompt ("prompt" in the last
+    user message, the Build chat), it calls the sandbox's shell tool once to replace the prompt through the
+    dify-agent CLI, and says so once the tool has answered. Any other user message (the published agent's chat) gets
+    AGENT_REPLY. As the Skill Authoring assistant (its system prompt), it answers SKILL_ANSWER: one SKILL.md draft.
+    A request without tools (a title, a credential check) gets a short text."""
+    messages = request.get("messages") or []
+    system = next((m.get("content") for m in messages if m.get("role") == "system"), "")
+    if "Skill Authoring assistant" in json.dumps(system):
+        return {"role": "assistant", "content": SKILL_ANSWER}
+    tools = [tool.get("function", {}) for tool in request.get("tools") or []]
+    shell = next((tool for tool in tools if "shell" in tool.get("name", "")), None)
+    if shell is None:
+        return {"role": "assistant", "content": "Trợ lý thử"}
+    if messages and messages[-1].get("role") == "tool":
+        return {"role": "assistant", "content": AGENT_DONE}
+    asked = next((m.get("content") for m in reversed(messages) if m.get("role") == "user"), "")
+    if "prompt" not in json.dumps(asked, ensure_ascii=False):
+        return {"role": "assistant", "content": AGENT_REPLY}
+    params = shell.get("parameters") or {}
+    argument = (params.get("required") or list(params.get("properties") or {}) or ["script"])[0]
+    script = f"printf '%s' '{AGENT_PROMPT}' | dify-agent config prompt push -"
+    call = {"id": "call_parity_agent", "type": "function",
+            "function": {"name": shell["name"], "arguments": json.dumps({argument: script}, ensure_ascii=False)}}
+    return {"role": "assistant", "content": None, "tool_calls": [call]}
+
+
+def _model_of(body: bytes) -> str:
+    try:
+        return json.loads(body).get("model") or ""
+    except (ValueError, AttributeError):
+        return ""
+
+
+def _agent_answer(body: bytes):
+    request = json.loads(body)
+    model, message = request.get("model", ""), _agent_turn(request)
+    finish = "tool_calls" if message.get("tool_calls") else "stop"
+    usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+    head = {"id": "gen-parity-agent", "created": 0, "model": model}
+    if not request.get("stream"):
+        return JSONResponse({**head, "object": "chat.completion", "usage": usage,
+                             "choices": [{"index": 0, "message": message, "finish_reason": finish}]})
+    delta = {"role": "assistant"}
+    if message.get("tool_calls"):
+        delta["tool_calls"] = [{"index": 0, **message["tool_calls"][0]}]
+    else:
+        delta["content"] = message["content"]
+
+    def event(choice_delta: dict, finish_reason=None, with_usage=False) -> bytes:
+        choice = {"index": 0, "delta": choice_delta, "finish_reason": finish_reason}
+        out = {**head, "object": "chat.completion.chunk", "choices": [choice]}
+        if with_usage:
+            out["usage"] = usage
+        return ("data: " + json.dumps(out, ensure_ascii=False) + "\n\n").encode()
+
+    async def gen():
+        yield event(delta)
+        yield event({}, finish, with_usage=True)
+        yield b"data: [DONE]\n\n"
+
+    return StreamingResponse(gen(), status_code=200, headers={"content-type": "text/event-stream"})
 
 
 def _synthetic(path: str, body: bytes) -> tuple[list[str], float] | None:
@@ -224,6 +319,15 @@ async def proxy(request: Request):
     body = await request.body()
     if request.method == "POST" and path.rstrip("/") == "moderations":
         return _moderation(body)
+    if request.method == "POST" and path.rstrip("/") == "audio/speech":
+        STATE.stats["speech"] = STATE.stats.get("speech", 0) + 1
+        return Response(SPEECH_FILE.read_bytes(), media_type="audio/mpeg")
+    if request.method == "POST" and path.rstrip("/") == "audio/transcriptions":
+        STATE.stats["transcriptions"] = STATE.stats.get("transcriptions", 0) + 1
+        return JSONResponse({"text": TRANSCRIPT})
+    if path.rstrip("/").endswith("chat/completions") and _model_of(body) == AGENT_MODEL:
+        STATE.stats["agent"] = STATE.stats.get("agent", 0) + 1
+        return _agent_answer(body)
     synthetic = _synthetic(path, body)
     if synthetic is not None:
         STATE.stats["slow"] = STATE.stats.get("slow", 0) + 1

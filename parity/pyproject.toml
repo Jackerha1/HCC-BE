@@ -16,6 +16,7 @@ dependencies = [
     "opentelemetry-proto>=1.27",
     "protobuf>=5",
     "grpcio>=1.66",
+    "playwright>=1.50",
 ]
 
 [project.scripts]

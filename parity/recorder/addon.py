@@ -22,6 +22,7 @@ Control endpoints answered by the addon itself on the client port (never forward
     POST /__parity__/collect {"seq": N, "attempt": K}
          replay: the side exchanges of a background (async) client exchange, which is no longer the
          one in flight once the flow has moved on to the next request
+    POST /__parity__/step {"name": "..."}  browser flows: the step label of the requests that follow
 Per-request headers (stripped before forwarding):
     X-Parity-Step: <name>   groups requests into named steps of the flow
     X-Parity-Poll: 1        marks a status poll; replay repeats it until the final state matches
@@ -32,6 +33,11 @@ Without an active recording, set PARITY_FLOW (and optionally PARITY_RECORDING) t
 browser session; otherwise traffic passes through unrecorded.
 
 Server-sent events (and every side response) are streamed through while every chunk is kept.
+
+Browser UI flows (name `web-*`, Phase 10 step 0) keep only the request shapes of the API calls a page
+makes (paritylib/webshape.py): method, path, query parameter names, body field names, status. Pages,
+scripts and images pass through unrecorded; a browser cannot send X-Parity-Step, so the driver sets the
+step label with /__parity__/step.
 """
 
 import asyncio
@@ -44,7 +50,7 @@ from pathlib import Path
 from mitmproxy import ctx, http
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from paritylib import config, fixtures  # noqa: E402
+from paritylib import config, fixtures, webshape  # noqa: E402
 from paritylib.redact import Redactor  # noqa: E402
 
 DROP_REQUEST_HEADERS = {
@@ -92,6 +98,9 @@ class Recording:
         self.sides = []
         self.next_seq = 1
         self.last_end = None  # when the previous response finished, to record client think time
+        self.web = flow_name.startswith("web-")  # browser UI flow: request shapes only
+        self.step = ""  # step label set by /__parity__/step (browser flows)
+        self.t0 = time.time()
 
     def write(self):
         path = fixtures.fixture_path(self.flow, self.recording)
@@ -122,6 +131,7 @@ class ParityRecorder:
         if action == "begin":
             target = f"{flow.request.scheme}://{flow.request.host}:{flow.request.port}"
             self.active = Recording(body["flow"], body.get("recording", "rec-1"), body.get("run_nonce", ""), target)
+            self.active.meta.update(body.get("meta") or {})
             self.next_side = 1
             payload = {"result": "recording", "flow": body["flow"], "recording": self.active.recording}
         elif action == "end" and self.active:
@@ -142,6 +152,9 @@ class ParityRecorder:
             self.active.next_seq += 1
             self.active.exchanges.append(record)
             payload = {"result": "state", "seq": record["seq"]}
+        elif action == "step" and self.active:
+            self.active.step = body.get("name", "")
+            payload = {"result": "step", "name": self.active.step}
         elif action == "capture":
             self.capture = [] if body.get("on") else None
             self.inflight = None
@@ -200,11 +213,13 @@ class ParityRecorder:
             # Socket.io (realtime collaboration) passes through unrecorded: a socket step of the flow records what each
             # socket sent and received (paritylib/sockets.py).
             return
+        if self.active.web and not webshape.is_api(flow.request.path.split("?")[0]):
+            return  # a page, script, style or image of the UI itself
         headers = flow.request.headers
         flow.metadata["parity"] = {
             "recording": self.active,
             "seq": self.active.next_seq,
-            "step": headers.get("X-Parity-Step", ""),
+            "step": headers.get("X-Parity-Step", "") or self.active.step,
             "actor": headers.get("X-Parity-Actor", ""),
             "poll": headers.get("X-Parity-Poll", "") == "1",
             "async": headers.get("X-Parity-Async", ""),
@@ -265,6 +280,8 @@ class ParityRecorder:
             body = b"".join(info["chunks"])
         else:
             body = (resp.raw_content and resp.get_content(strict=False)) or b"" if resp else b""
+        if self.active and self.active.web and self.capture is None:
+            return  # browser flows keep only what the page sends
         record = {"type": "side", "parent": key[0], "attempt": key[1], "side_seq": self.next_side, "direction": info["direction"],
                   "elapsed_ms": round((time.time() - info["started"]) * 1000), **self._message(flow.request, resp, body)}
         if error:
@@ -286,6 +303,16 @@ class ParityRecorder:
 
     def _finish_exchange(self, flow: http.HTTPFlow, info: dict):
         resp = flow.response
+        if info["recording"].web:
+            req = flow.request
+            info["recording"].exchanges.append(webshape.request_record(
+                info["seq"], info["step"], req.method, self.redactor.text(req.path.partition("?")[0]),
+                req.query.keys(), req.get_content(strict=False) or b"", req.headers.get("content-type", ""),
+                resp.status_code if resp else 0, round((info["started"] - info["recording"].t0) * 1000),
+                round((time.time() - info["started"]) * 1000)))
+            if self.inflight and self.inflight["seq"] == info["seq"]:
+                self.inflight = None
+            return
         body = b"".join(info["chunks"]) if "chunks" in info else (resp.raw_content and resp.get_content(strict=False)) or b""
         exchange = {
             "type": "exchange",

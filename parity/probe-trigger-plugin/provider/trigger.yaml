@@ -1,0 +1,61 @@
+identity:
+  author: parity
+  # the console's Trigger page addresses a provider as <plugin id>/<plugin name>, so the names must match
+  name: probe_trigger
+  label:
+    en_US: Trigger probe
+  description:
+    en_US: Messages posted to a fake chat room (parity harness).
+  icon: icon.svg
+subscription_schema:
+  - name: webhook_secret
+    type: secret-input
+    required: false
+    label:
+      en_US: Webhook Secret
+    help:
+      en_US: Requests must carry it in the X-Parity-Secret header when it is set.
+subscription_constructor:
+  parameters:
+    - name: room
+      label:
+        en_US: Room
+      type: string
+      required: true
+      description:
+        en_US: The chat room to watch
+  credentials_schema:
+    api_key:
+      type: secret-input
+      required: true
+      label:
+        en_US: API Key
+      placeholder:
+        en_US: parity-trigger-key
+      help:
+        en_US: The only accepted key is parity-trigger-key.
+  oauth_schema:
+    client_schema:
+      - name: client_id
+        type: text-input
+        required: true
+        label:
+          en_US: Client ID
+      - name: client_secret
+        type: secret-input
+        required: true
+        label:
+          en_US: Client Secret
+    credentials_schema:
+      - name: access_token
+        type: secret-input
+        label:
+          en_US: Access Token
+  extra:
+    python:
+      source: provider/constructor.py
+events:
+  - events/message.yaml
+extra:
+  python:
+    source: provider/trigger.py

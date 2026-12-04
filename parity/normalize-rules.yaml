@@ -891,6 +891,19 @@ flows:
     # delta.index: chunk counter of the model stream the daemon frames by timing (as in yc; zw rec-1 self-replay
     # 12 / 14 for the same cached answer).
     ignore_keys: ["*delta.index"]
+  web-contacts:
+    web_optional:
+      - request: "GET /files/*/file-preview"
+        steps: ["filter:all", "search:clear"]
+        reason: "an avatar image of a list the page shows again from its cache: the browser loads it or serves it from
+          its own image cache (web-contacts rec-1 sent none in filter:all, rec-2 sent one)"
+  web-account:
+    web_timed:
+      - request: "GET /console/api/apps"
+        steps: ["prefs:close", "menu:appearance"]
+        reason: "the app list the console keeps under the account page asks again with its 10 s online-users poll; the
+          tick falls in prefs:close or menu:appearance (web-account rec-1 of 2026-12-04 in prefs:close, rec-2 and both
+          older recordings in menu:appearance)"
 model_proxy:
   drop_fields: [user, stream_options, request_id, x-request-id, metadata]
   placeholders:
@@ -920,3 +933,48 @@ model_proxy:
       replace: '<job>'
       when: 'isolated shell workspace'
       rebind: true
+
+# ---- browser UI flows (web-*, Phase 10 step 0; paritylib/webshape.py)
+# web_timed: requests a page sends on a timer (status polls, keep-alives), compared as a set over the whole flow.
+# web_optional: reads that race with a page change, left out of the steps named. Each with the run that showed it.
+# web_reads: POSTs that only read (a lookup with its ids in the body); like GETs they count once per step.
+# All take {"request": "<METHOD> <path glob after placeholders>", "steps"?: [<step glob>], "reason": ...}.
+web_timed:
+  - request: "POST /console/api/apps/workflows/online-users"
+    reason: "the app list asks every 10 s who is editing each app (web-studio-apps rec-1: at 5 s on open and 15 s while idle)"
+  - request: "GET /console/api/datasets/*/batch/*/indexing-status"
+    reason: "the creation wizard and the add-document page poll the indexing of a batch until it ends (web-knowledge-create)"
+  - request: "GET /console/api/datasets/*/documents/*/indexing-status"
+    reason: "a document page polls the indexing of a document it re-processes (web-knowledge-documents)"
+  - request: "GET /console/api/datasets/batch_import_status/*"
+    reason: "the batch-add dialog polls the import job of a CSV until it ends (web-knowledge-chunks)"
+  - request: "GET /console/api/workspaces/current/plugin/tasks"
+    reason: "the integrations pages poll the plugin install tasks every 5 s while one runs (web-plugins: the update installs in the background)"
+  - request: "GET /console/api/workspaces/current/plugin/tasks/*"
+    reason: "the install dialog and the task list poll a running install task every 10 s (web-plugins)"
+  - request: "GET /console/api/workspaces/current/trigger-provider/*/subscriptions/builder/logs/*"
+    reason: "the subscription dialogs poll the requests the new callback URL received, while they are open (web-trigger-integrations)"
+web_reads:
+  - request: "POST /console/api/workspaces/current/plugin/list/installations/ids"
+    reason: "looks up which of the given plugins are installed (PluginService.list_installations_from_ids); how often the install dialog and the plugin list ask depends on when the install task ends (web-plugins update: rec-1 x4, rec-2 x3)"
+web_optional:
+  - request: "GET /console/api/apps/recent"
+    steps: ["login"]
+    reason: "the home page after sign-in: the console's own server (Next.js) usually loads recents, templates, features,
+      permissions and the workspace summary before the page reaches the browser, so the browser does not ask (nginx sees
+      no explore/apps at all; web-home-search 2026-12-04 rec-1 and rec-2); on 2026-12-03 the browser asked for all five"
+  - request: "GET /console/api/explore/apps"
+    steps: ["login"]
+    reason: "see GET /console/api/apps/recent in login"
+  - request: "GET /console/api/features"
+    steps: ["login"]
+    reason: "see GET /console/api/apps/recent in login"
+  - request: "GET /console/api/workspaces/current/rbac/my-permissions"
+    steps: ["login"]
+    reason: "see GET /console/api/apps/recent in login"
+  - request: "GET /console/api/workspaces/current/summary"
+    steps: ["login"]
+    reason: "see GET /console/api/apps/recent in login"
+  - request: "GET /console/api/apps"
+    steps: ["duplicate"]
+    reason: "list refresh after the copy is made races with the jump to the copy's page (web-studio-apps rec-1 sent it, rec-2 did not)"

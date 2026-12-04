@@ -1,7 +1,7 @@
 """Build matrix.csv (the parity matrix) from routes.csv + features.csv + phase-map.yaml.
 
 Columns: id, surface, method, path, module, phase, flows, status, remove_later
-  surface       http | job | config | socket
+  surface       http | job | config | socket | web (a browser UI flow of the console, inventory/web-flows.yaml)
   method        HTTP verb, or the kind of a non-HTTP row (task, beat, setting, handle, emit)
   path          URL template, or the task/beat/setting/event name
   flows         recorded flows (fixtures/<flow>/) that exercise the row
@@ -10,6 +10,7 @@ Columns: id, surface, method, path, module, phase, flows, status, remove_later
 
 Re-running keeps the status of existing rows (matched by id) and refreshes `flows` from the
 fixtures on disk. Usage: uv run python inventory/build-matrix.py
+`--web-only` refreshes only the `web` rows (inventory/web-flows.yaml) and leaves every other row as it is.
 """
 
 import csv
@@ -69,6 +70,18 @@ def load_rows():
     return rows
 
 
+def web_rows() -> list[dict]:
+    """One row per browser UI flow (Phase 10 step 0); `flows` names the flow once it is recorded."""
+    data = yaml.safe_load((HERE / "web-flows.yaml").read_text()) or {}
+    rows = []
+    for flow in data.get("flows") or []:
+        recorded = (config.FIXTURES / flow["name"] / "rec-1.jsonl.gz").exists()
+        rows.append({"id": row_id("web", "flow", flow["name"]), "surface": "web", "method": "flow", "path": flow["name"],
+                     "module": flow["module"], "phase": str(flow["phase"]), "flows": flow["name"] if recorded else "",
+                     "remove_later": "no"})
+    return rows
+
+
 def flow_coverage(rows):
     index = RouteIndex((r["id"], r["method"], r["route"]) for r in rows if r["surface"] == "http" and r["service"] == "api")
     covered = {}
@@ -82,7 +95,36 @@ def flow_coverage(rows):
     return covered
 
 
+def _flows(row, coverage, previous) -> str:
+    """HTTP rows: the recorded flows that call the route. Job, config and socket rows: kept as marked from the
+    evidence of their flows (a job or setting does not show in the recorded routes)."""
+    if row["surface"] == "http":
+        return " ".join(sorted(coverage.get(row["id"], ())))
+    return previous.get(row["id"], {}).get("flows", "")
+
+
+def update_web_only() -> int:
+    matrix_path = ROOT / "matrix.csv"
+    with open(matrix_path) as fh:
+        rows = [r for r in csv.DictReader(fh)]
+    previous = {r["id"]: r for r in rows if r["surface"] == "web"}
+    out = [r for r in rows if r["surface"] != "web"]
+    for row in web_rows():
+        out.append({**row, "status": previous.get(row["id"], {}).get("status") or "not-started"})
+    out.sort(key=lambda r: (r["surface"], r["path"], r["method"]))
+    with open(matrix_path, "w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerows(out)
+    web = [r for r in out if r["surface"] == "web"]
+    print(f"web rows: {len(web)}, recorded: {sum(1 for r in web if r['flows'])}, "
+          + ", ".join(f"{k}={v}" for k, v in sorted(Counter(r["status"] for r in web).items())))
+    return 0
+
+
 def main():
+    if "--web-only" in sys.argv:
+        return update_web_only()
     rules = yaml.safe_load((HERE / "phase-map.yaml").read_text())
     rows = load_rows()
     unmapped = []
@@ -113,10 +155,13 @@ def main():
         seen.add(row["id"])
         out.append({
             "id": row["id"], "surface": row["surface"], "method": row["method"], "path": row["path"],
-            "module": row["module"], "phase": row["phase"], "flows": " ".join(sorted(coverage.get(row["id"], ()))),
+            "module": row["module"], "phase": row["phase"], "flows": _flows(row, coverage, previous),
             "status": "out-of-scope" if row["out_of_scope"] else (previous.get(row["id"], {}).get("status") or "not-started"),
             "remove_later": row["remove_later"],
         })
+    for row in web_rows():
+        out.append({**row, "status": previous.get(row["id"], {}).get("status") or "not-started"})
+    out.sort(key=lambda r: (r["surface"], r["path"], r["method"]))
     with open(matrix_path, "w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=FIELDS)
         writer.writeheader()

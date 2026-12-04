@@ -12,13 +12,8 @@ probe again with the debugging key the target hands out. Models are the three mo
 on the OpenAI-API-compatible provider, installed and removed by the flow like in flow i.
 """
 
-import os
-import signal
-import subprocess
-import time
-
-from paritylib.client import FlowError
-from paritylib.config import ROOT, STATE
+from paritylib import debugplugin
+from paritylib.config import ROOT
 from paritylib.flowsteps import (
     OAI_ID,
     OAI_PROVIDER,
@@ -38,7 +33,6 @@ from paritylib.flowsteps import (
 PROBE_DIR = ROOT / "probe-plugin"
 PROBE_ID = "parity/probe"
 PROBE_TOOL_PROVIDER = "parity/probe/probe"
-SDK = "dify-plugin==0.11.1"
 FILES_BASE = "http://localhost:5016"  # recorder side port in front of the backend's /files URL
 LLM, EMBED, RERANK = (m[0] for m in PROXY_MODELS)
 
@@ -47,46 +41,12 @@ LLM, EMBED, RERANK = (m[0] for m in PROXY_MODELS)
 
 
 def stop_probe(args=None, runner=None):
-    pidfile = STATE / "probe.pid"
-    if not pidfile.exists():
-        return
-    pid = int(pidfile.read_text())
-    try:
-        os.killpg(pid, signal.SIGTERM)
-        for _ in range(40):
-            os.killpg(pid, 0)
-            time.sleep(0.25)
-        os.killpg(pid, signal.SIGKILL)
-    except OSError:
-        pass
-    pidfile.unlink(missing_ok=True)
+    debugplugin.stop("probe")
 
 
 def start_probe(args, runner=None):
     """Attach the probe to the daemon's debugging port with the given key; wait until it registered."""
-    stop_probe()
-    STATE.mkdir(parents=True, exist_ok=True)
-    log_path = STATE / "probe.log"
-    env = dict(os.environ, INSTALL_METHOD="remote", REMOTE_INSTALL_URL=f"{args['host']}:{args['port']}", REMOTE_INSTALL_KEY=args["key"])
-    with open(log_path, "wb") as log:
-        proc = subprocess.Popen(
-            ["uv", "run", "--no-project", "--python", "3.12", "--with", SDK, "python", "-m", "main"],
-            cwd=PROBE_DIR,
-            env=env,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-    (STATE / "probe.pid").write_text(str(proc.pid))
-    deadline = time.time() + 180
-    while time.time() < deadline:
-        text = log_path.read_text(errors="replace")
-        if "Installed endpoint" in text:
-            return
-        if proc.poll() is not None:
-            raise FlowError(f"probe plugin exited: {text[-500:]}")
-        time.sleep(0.5)
-    raise FlowError("probe plugin did not register within 180 s (see .state/probe.log)")
+    debugplugin.start("probe", PROBE_DIR, args, "Installed endpoint")
 
 
 ACTIONS = {"start-probe": start_probe, "stop-probe": stop_probe}

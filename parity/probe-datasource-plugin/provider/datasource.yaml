@@ -1,0 +1,41 @@
+identity:
+  author: parity
+  name: datasource_probe
+  label:
+    en_US: Datasource probe
+  description:
+    en_US: Pages of a fake workspace (parity harness).
+  icon: icon.svg
+provider_type: online_document
+credentials_schema:
+  - name: api_key
+    type: secret-input
+    required: true
+    label:
+      en_US: API Key
+    placeholder:
+      en_US: parity-datasource-key
+    help:
+      en_US: The only accepted key is parity-datasource-key.
+oauth_schema:
+  client_schema:
+    - name: client_id
+      type: text-input
+      required: true
+      label:
+        en_US: Client ID
+    - name: client_secret
+      type: secret-input
+      required: true
+      label:
+        en_US: Client Secret
+  credentials_schema:
+    - name: access_token
+      type: secret-input
+      label:
+        en_US: Access Token
+datasources:
+  - datasources/pages.yaml
+extra:
+  python:
+    source: provider/datasource.py

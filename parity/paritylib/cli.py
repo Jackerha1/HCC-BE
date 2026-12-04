@@ -1,6 +1,7 @@
 """`parity` command line: one command per harness task. See README.md."""
 
 import argparse
+import contextlib
 import json
 import os
 import runpy
@@ -509,6 +510,142 @@ def cmd_offline_check(args):
     return 0 if stats["misses"] == 0 and stats["upstream_calls"] == 0 else 1
 
 
+# ---------------------------------------------------------------- browser UI flows (Phase 10 step 0)
+
+
+def web_flows() -> list[str]:
+    return sorted(p.stem for p in DRIVERS.glob("web-*.py"))
+
+
+def cmd_baseline(args):
+    from . import difybaseline
+
+    if args.action == "save":
+        difybaseline.save(args.name)
+    else:
+        difybaseline.restore(args.name, empty=args.name == "empty")
+
+
+def _sides_up() -> bool:
+    env = subprocess.run(["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", "docker-api-1"],
+                         capture_output=True, text=True).stdout.splitlines()
+    return "MAIL_TYPE=smtp" in env and "ENABLE_EMAIL_CODE_LOGIN=true" in env
+
+
+def _record_web(flow: str, recording: str, headed: bool, shots: bool, restore: bool) -> Path:
+    from playwright.sync_api import sync_playwright
+
+    from . import difybaseline, webdriver
+
+    module = _driver(flow)
+    # Every web flow is recorded in one Dify configuration: `PARITY_ENABLE_EMAIL_CODE_LOGIN=true parity sides up`
+    # (mail to the fake SMTP server, sign-in with a mailed code, the SSRF proxy may reach the harness's fake
+    # services, built-in templates) with fake-http running.
+    if not _sides_up():
+        raise FlowError("web flows are recorded with `PARITY_ENABLE_EMAIL_CODE_LOGIN=true parity sides up` "
+                        "(Dify's api lacks MAIL_TYPE=smtp or ENABLE_EMAIL_CODE_LOGIN=true)")
+    if httpx.get(f"http://localhost:{FAKE_HTTP_PORT}/json", timeout=5).status_code != 200:
+        raise FlowError("fake-http is not running (parity up fake-http)")
+    if restore:
+        difybaseline.restore(module.get("BASELINE", "web"), empty=module.get("BASELINE") == "empty")
+    control = httpx.Client(base_url=f"http://localhost:{RECORDER_PORT}", timeout=60)
+    print(f"recording {flow}/{recording}", flush=True)
+    clock = module.get("CLOCK", webdriver.CLOCK)
+    resp = control.post("/__parity__/begin", json={"flow": flow, "recording": recording, "run_nonce": "",
+                                                    "meta": {"clock": clock, "baseline": module.get("BASELINE", "web"), "sides": True}})
+    if resp.json().get("result") != "recording":
+        raise FlowError("recorder is not running (parity up recorder)")
+    ok = False
+    try:
+        with sync_playwright() as pw:
+            browser, context = webdriver.launch(pw, headed=headed, clock=clock)
+            page = context.new_page()
+            w = webdriver.WebFlow(context, page, flow, recording, config.load_secrets(), config.load_state(), shots)
+            try:
+                module["run"](w, _context())
+                w.settle()
+                ok = True
+            except Exception:
+                failed = config.STATE / "web-failures"
+                failed.mkdir(parents=True, exist_ok=True)
+                with contextlib.suppress(Exception):
+                    w.page.screenshot(path=str(failed / f"{flow}-{recording}.png"), full_page=True)
+                    (failed / f"{flow}-{recording}.aria.txt").write_text(w.page.locator("body").aria_snapshot())
+                print(f"flow failed at step '{w.step_name}' (url {w.page.url}); page saved in {failed}", flush=True)
+                raise
+            finally:
+                browser.close()
+    finally:
+        saved = control.post("/__parity__/end").json()
+        path = Path(saved.get("path", ""))
+        if not ok and path.exists():
+            path.replace(path.with_suffix(".gz.failed"))
+    print(f"saved {saved.get('exchanges')} requests -> {path}", flush=True)
+    return path
+
+
+def cmd_web_record(args):
+    flows = web_flows() if args.flow == "all" else args.flow.split(",")
+    failed = []
+    for flow in flows:
+        recordings = ["rec-1", "rec-2"] if args.recording == "both" else [args.recording]
+        try:
+            for recording in recordings:
+                _record_web(flow, recording, args.headed, shots=args.shots or (recording == "rec-1" and not args.no_shots),
+                            restore=not args.no_restore)
+        except Exception as exc:  # noqa: BLE001 - keep recording the other flows
+            print(f"FAILED {flow}: {exc}", flush=True)
+            failed.append(flow)
+            continue
+        if args.recording == "both" and cmd_web_check(argparse.Namespace(flow=flow, actual=None, show=False)):
+            failed.append(flow)
+    if failed:
+        print(f"failed: {', '.join(failed)}")
+        return 1
+    return 0
+
+
+def cmd_web_check(args):
+    """rec-1 against rec-2 of each flow (both recordings must agree), or rec-1 against --actual (HCC-FE run)."""
+    from . import webshape
+
+    worst = 0
+    flows = web_flows() if args.flow == "all" else args.flow.split(",")
+    for flow in flows:
+        expected_path = fixtures.fixture_path(flow, "rec-1")
+        actual_path = Path(args.actual) if args.actual else fixtures.fixture_path(flow, "rec-2")
+        if not expected_path.exists() or not actual_path.exists():
+            print(f"{flow}: MISSING {expected_path if not expected_path.exists() else actual_path}")
+            worst = 1
+            continue
+        expected = _web_records(expected_path)
+        actual = _web_records(actual_path)
+        diffs = webshape.compare(expected, actual, flow)
+        total = sum(1 for r in expected if r.get("type") == "request")
+        print(f"{flow}: {'PASS' if not diffs else 'FAIL'} ({total} requests, {len(diffs)} differences)")
+        for line in diffs[:60]:
+            print(f"    {line}")
+        if diffs:
+            worst = 1
+    return worst
+
+
+def _web_records(path: Path) -> list[dict]:
+    import gzip
+
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+def cmd_web_show(args):
+    from . import webshape
+
+    path = fixtures.fixture_path(args.flow, args.recording)
+    records = _web_records(path)
+    print(webshape.markdown_rows(records, args.flow) if args.markdown else webshape.describe(records, args.flow))
+
+
 # ---------------------------------------------------------------- inventory and schema
 
 
@@ -708,6 +845,29 @@ def main(argv=None):
     p = sub.add_parser("offline-check", help="8 acceptance questions with model-proxy in replay mode")
     p.add_argument("--target", default="http://localhost")
     p.set_defaults(func=cmd_offline_check)
+
+    p = sub.add_parser("baseline", help="save or restore a data baseline of the running Dify "
+                                        "(databases, Weaviate, storage, plugin and agent volumes)")
+    p.add_argument("action", choices=["save", "restore"])
+    p.add_argument("name", nargs="?", default="web", help="baseline name (default web); restore empty = a new installation")
+    p.set_defaults(func=cmd_baseline)
+    p = sub.add_parser("web-record", help="record browser UI flows (drivers/web-*.py) with Playwright through the recorder")
+    p.add_argument("flow", help="a web-* flow, several separated by commas, or all")
+    p.add_argument("--recording", default="both", help="rec-1, rec-2 or both (then compared, as the plan requires)")
+    p.add_argument("--headed", action="store_true", help="show the browser")
+    p.add_argument("--shots", action="store_true", help="take spec screenshots in every recording (default: rec-1 only)")
+    p.add_argument("--no-shots", action="store_true", help="take no screenshots")
+    p.add_argument("--no-restore", action="store_true", help="do not restore the Dify baseline first")
+    p.set_defaults(func=cmd_web_record)
+    p = sub.add_parser("web-check", help="compare the request sequences of a web flow: rec-1 vs rec-2, or rec-1 vs --actual")
+    p.add_argument("flow", help="a web-* flow, several separated by commas, or all")
+    p.add_argument("--actual", default=None, help="request shapes captured from HCC-FE (JSON lines, same format)")
+    p.set_defaults(func=cmd_web_check)
+    p = sub.add_parser("web-show", help="list the steps and request shapes of a web flow recording")
+    p.add_argument("flow")
+    p.add_argument("--recording", default="rec-1")
+    p.add_argument("--markdown", action="store_true", help="table rows for the spec (step, empty action, requests)")
+    p.set_defaults(func=cmd_web_show)
 
     p = sub.add_parser("inventory", help="regenerate routes.csv, features.csv and matrix.csv")
     p.set_defaults(func=cmd_inventory)

@@ -12,6 +12,7 @@ The node reaches it through the backend's SSRF proxy and the recorder side port 
   GET  /slow?seconds=N       waits N seconds (at most 30), then 200 JSON
   GET  /files/report.txt     200 text/plain with Content-Disposition (the node returns it as a file)
   GET  /files/pixel.png      200 image/png, a 1x1 picture
+  GET  /dsl/snippet.yml      200 a snippet DSL (version 0.2.0) for the snippet import "From URL"
   GET  /openapi/parity.json  an OpenAPI 3.0 document for `api` tool providers (servers: the recorder
                              side port as the backend reaches it); /openapi/swagger.json is the same
                              API as Swagger 2.0, /openapi/broken.json is not a valid document
@@ -84,6 +85,33 @@ async def report(request: Request):
 
 async def pixel(request: Request):
     return Response(PIXEL, media_type="image/png")
+
+
+# A snippet DSL (version 0.2.0, an empty graph) for the "From URL" tab of the snippet import (web-snippets).
+SNIPPET_DSL = """\
+version: 0.2.0
+kind: snippet
+dependencies: []
+snippet:
+  name: Tra cứu lệ phí
+  description: Snippet nhập từ địa chỉ URL
+  type: node
+  icon_info: {}
+  input_fields: []
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features: {}
+  rag_pipeline_variables: []
+  graph:
+    edges: []
+    nodes: []
+    viewport: {x: 0, y: 0, zoom: 1}
+"""
+
+
+async def snippet_dsl(request: Request):
+    return Response(SNIPPET_DSL, media_type="application/x-yaml; charset=utf-8")
 
 
 # The address the backend uses for the fake API (SSRF proxy -> recorder side port 5018 -> this server).
@@ -205,6 +233,7 @@ app = Starlette(routes=[
     Route("/slow", slow),
     Route("/files/report.txt", report),
     Route("/files/pixel.png", pixel),
+    Route("/dsl/snippet.yml", snippet_dsl),
     Route("/openapi/{name}", openapi),
     Route("/api/weather", weather),
     Route("/api/sum", total, methods=["POST"]),

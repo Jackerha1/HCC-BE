@@ -325,6 +325,33 @@ openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out s
 cat "$(uv run python -m certifi)" ca.pem > bundle.pem
 ```
 
+## Luồng giao diện của Dify web (Phase 10 bước 0)
+
+Các luồng `web-*` ghi lại những request mà **giao diện** Dify web gửi tới backend, để HCC-FE gửi đúng dãy đó. Playwright (gói `playwright` của Python, Chromium tải bằng `uv run playwright install chromium`) thao tác Dify web qua recorder ở `http://localhost:8090`. Driver: `drivers/web-<luồng>.py`, hàm `run(w, ctx)` với `w` là `paritylib.webdriver.WebFlow`. Danh sách luồng và phase: `inventory/web-flows.yaml`; đặc tả chức năng cho HCC-FE: `HCC/plans/261129-0826-hcc-clean-room-spec/spec-05-giao-dien.md`.
+
+- **Chỉ giữ dãy request** (`paritylib/webshape.py`): method, đường dẫn, tên tham số query, tên trường của body (đường dẫn khóa JSON, khóa form, tên phần multipart), kèm status để tham khảo. Recorder bỏ qua trang, script, ảnh, socket.io và lưu lượng phụ (daemon, sandbox) của luồng `web-*`.
+- **Bước:** trình duyệt không gửi được header `X-Parity-Step`, nên driver gọi `POST /__parity__/step {"name"}` rồi chờ trang hết request đang chạy (`w.step(...)`). Trang được coi là yên khi không có request API nào đang chạy trong `quiet` giây (mặc định 0,8) tính từ request cuối cùng bắt đầu hoặc kết thúc, kể cả request xong rất nhanh giữa hai lần kiểm. Trang hỏi lại sau 1, 2 và 4 giây khi gặp lỗi, nên bước có lần hỏi lại dùng `w.step(name, quiet=5)`.
+- **So:** bước đúng thứ tự và tên; trong một bước, request so như tập có đếm, GET lặp lại trong cùng bước tính một lần, POST chỉ đọc (`web_reads`, ví dụ tra plugin đã cài theo danh sách id) cũng vậy; request theo thời gian (`web_timed` trong `normalize-rules.yaml`) so theo tập trên cả luồng; request có lúc gửi có lúc không vì chạy đua với việc chuyển trang (`web_optional`) bị bỏ khỏi bước được nêu.
+- **Cấu hình Dify khi ghi:** mọi luồng `web-*` ghi với `PARITY_ENABLE_EMAIL_CODE_LOGIN=true bin/parity sides up` (mail tới fake SMTP, bật đăng nhập bằng mã email, SSRF proxy được tới các dịch vụ giả, mẫu dựng sẵn) và `fake-http`, `fake-smtp` đang chạy; `web-record` từ chối ghi nếu thiếu, meta ghi `sides: true`.
+- **Dữ liệu chuẩn bị:** driver tạo dữ liệu luồng cần (app workflow mẫu, API key, một lần chạy qua Service API) bằng `w.seed(...)` (`paritylib/webseed.py`), gọi thẳng nginx của Dify ở cổng 80, không qua recorder nên không thuộc bản ghi.
+- **Bản nền dữ liệu** (`paritylib/difybaseline.py`): `bin/parity baseline save web` dừng các container ghi dữ liệu, tạo bản sao template của database `dify` và `dify_plugin` ngay trong Postgres của Dify, `pg_dump` vào `HCC/backups/dify-baseline-web/`, sao Weaviate, storage, storage của plugin daemon và 2 volume của agent sandbox. `bin/parity baseline restore web` dựng lại tất cả (khoảng 85 giây) và làm trống Redis. `restore empty` chạy Dify trên database `dify` rỗng (container api tự migrate), dùng cho luồng thiết lập lần đầu.
+- **Trình duyệt:** chỉ phân giải `localhost` (không request nào ra internet), đồng hồ bắt đầu ở `webdriver.CLOCK` rồi chạy tiếp (ghi trong meta `clock`), cửa sổ 1440×900, `en-US`, múi giờ `Asia/Ho_Chi_Minh`. Ảnh chụp cho đặc tả lưu ở `spec-05-assets/` (chỉ lần ghi `rec-1`), email tài khoản được che.
+- Driver chỉ quan sát giao diện đang chạy (vai trò, nhãn, chữ trên trang). Không đọc source `dify/web`, `dify/packages` hay file JS đã build.
+
+```sh
+bin/parity up recorder model-proxy fake-http fake-smtp
+PARITY_ENABLE_EMAIL_CODE_LOGIN=true bin/parity sides up
+bin/parity baseline save web                 # một lần, khi Dify đang ở dữ liệu chuẩn
+bin/parity web-record web-signin             # khôi phục bản nền, ghi rec-1, khôi phục, ghi rec-2, so hai lần
+bin/parity web-record web-signin --recording dbg --no-restore --no-shots   # chạy thử driver, không khôi phục
+bin/parity web-check web-signin              # rec-1 so với rec-2
+bin/parity web-check web-signin --actual capture.jsonl   # rec-1 so với request HCC-FE gửi (cùng định dạng)
+bin/parity web-show web-signin               # liệt kê bước và request
+uv run python inventory/build-matrix.py --web-only        # cập nhật các dòng web của matrix.csv
+```
+
+Lỗi giữa chừng: ảnh trang và cây accessibility lúc lỗi ở `.state/web-failures/`, bản ghi dở thành `*.gz.failed`.
+
 ## Kiểm kê (ma trận đối chiếu)
 
 - `inventory/extract-routes.py`:
@@ -333,7 +360,7 @@ cat "$(uv run python -m certifi)" ca.pem > bundle.pem
   - Đối chiếu với phần quét AST các decorator route trong source ở tag `1.20.0`. Báo cáo đối chiếu: `inventory/routes-crosscheck.md`.
   - Chỉ xuất metadata: method, path, file:dòng, tên handler. Không xuất thân hàm.
 - `inventory/extract-features.py`: kiểm kê task Celery, lịch beat kèm cờ bật, biến cấu hình (tên, kiểu, mặc định khai báo; không lấy giá trị đang chạy), và sự kiện socket.io (nhận và phát).
-- `inventory/build-matrix.py` cùng `inventory/phase-map.yaml`: gán module, phase và `remove_later` cho mọi dòng. Cột `flows` được điền từ các fixture đã ghi. Dòng khớp luật `out_of_scope` (vector DB khác Weaviate, KnowledgeFS, các route marketplace) mang `status=out-of-scope` và không có phase: plan không làm phần này.
+- `inventory/build-matrix.py` cùng `inventory/phase-map.yaml`: gán module, phase và `remove_later` cho mọi dòng. Cột `flows` được điền từ các fixture đã ghi. Dòng khớp luật `out_of_scope` (vector DB khác Weaviate, KnowledgeFS, các route marketplace) mang `status=out-of-scope` và không có phase: plan không làm phần này. Dòng `job`, `config`, `socket` giữ cột `flows` đã đánh dấu từ bằng chứng của luồng. Dòng `web` lấy từ `inventory/web-flows.yaml`, mỗi luồng giao diện một dòng.
 
 ## Test
 

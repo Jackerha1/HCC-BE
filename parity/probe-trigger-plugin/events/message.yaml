@@ -1,0 +1,24 @@
+identity:
+  name: message
+  author: parity
+  label:
+    en_US: New message
+description:
+  en_US: A message was posted to the room
+parameters:
+  - name: keyword
+    label:
+      en_US: Keyword
+    type: string
+    required: false
+    description:
+      en_US: Only messages containing this word
+output_schema:
+  type: object
+  properties:
+    text:
+      type: string
+      description: The message text
+extra:
+  python:
+    source: events/message.py

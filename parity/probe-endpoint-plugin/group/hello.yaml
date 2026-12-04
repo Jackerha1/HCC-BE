@@ -1,0 +1,15 @@
+settings:
+  - name: greeting
+    type: text-input
+    required: true
+    label:
+      en_US: Greeting
+    placeholder:
+      en_US: Xin chào
+  - name: token
+    type: secret-input
+    required: false
+    label:
+      en_US: Token
+endpoints:
+  - endpoints/hello.yaml

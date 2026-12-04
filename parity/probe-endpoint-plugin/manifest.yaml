@@ -1,0 +1,29 @@
+# Endpoint probe of the parity harness (own code, not a Dify plugin). A plugin with endpoints only, so the
+# console lists it on the Extension page (a plugin with tools is a tool plugin): the baseline and the daemon's
+# store have no such plugin and the browser has no marketplace. It runs on the host through the daemon's remote
+# debugging port. Its one endpoint answers its own settings and calls nothing.
+version: 0.0.1
+type: plugin
+author: parity
+name: probe_endpoint
+label:
+  en_US: Parity endpoint probe
+description:
+  en_US: An endpoint that answers a fixed greeting (parity harness).
+created_at: "2026-12-04T00:00:00Z"
+icon: icon.svg
+resource:
+  memory: 268435456
+  permission:
+    endpoint:
+      enabled: true
+plugins:
+  endpoints:
+    - group/hello.yaml
+meta:
+  version: 0.0.1
+  arch: [amd64, arm64]
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main
