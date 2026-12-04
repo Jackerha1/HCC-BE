@@ -24,6 +24,12 @@ AGENT_MODEL (web-agents) is a scripted agent: asked to change the prompt, it cal
 replace the prompt through the dify-agent CLI, then reports it; other messages get a fixed reply. It never reaches the
 upstream. As the console's Skill Authoring assistant (web-skills) it answers one fixed SKILL.md draft.
 
+CANVAS_MODEL (Phase 11: canvas, app editors, web apps) is a scripted chat model that never reaches the upstream either:
+a fixed answer to any question, the first category to a question classifier, a tool call with sample values when
+given tools (a parameter extractor's function calling, an agent's tools) and the fixed answer once the tool's result
+came back, three fixed questions to the suggested-questions prompt and a fixed title to
+the conversation-title prompt. The SYNTHETIC markers keep working with it (a slow stream to stop, a long answer).
+
 The credential checks of CHECK_MODELS (the OpenAI plugin's gpt-4o-mini, the OpenRouter plugin's openrouter/auto, a model
 the browser flows add) get a one-word synthetic answer, never reaching the upstream, and
 POST /v1/moderations answers synthetically too (OpenRouter has no moderation endpoint): each input is
@@ -40,6 +46,7 @@ Admin: GET /__proxy__/stats, POST /__proxy__/mode {"mode": "replay"}
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -208,6 +215,60 @@ def _agent_turn(request: dict) -> dict:
     return {"role": "assistant", "content": None, "tool_calls": [call]}
 
 
+CANVAS_MODEL = "parity/canvas-web"  # the model of the canvas, app editor and web app flows (Phase 11): scripted
+CANVAS_ANSWER = "Hồ sơ cấp đổi giấy phép lái xe gồm đơn đề nghị, giấy khám sức khỏe và bản sao giấy phép lái xe cũ."
+CANVAS_SUGGESTIONS = ["Lệ phí bao nhiêu?", "Nộp hồ sơ ở đâu?", "Bao lâu thì có kết quả?"]
+CANVAS_TITLE = "Hồ sơ đổi giấy phép lái xe"
+_CATEGORY = re.compile(r'"category_id":\s*"([^"]+)",\s*"category_name":\s*"([^"]*)"')
+
+
+def _sample(schema: dict):
+    """A sample value of a JSON schema (the parameter extractor's tool parameters)."""
+    kind = schema.get("type")
+    if kind == "object":
+        return {name: _sample(sub) for name, sub in (schema.get("properties") or {}).items()}
+    if kind == "array":
+        return [_sample(schema.get("items") or {"type": "string"})]
+    if kind in ("number", "integer"):
+        return 2
+    if kind == "boolean":
+        return True
+    if schema.get("enum"):
+        return schema["enum"][0]
+    return "Hà Nội"
+
+
+def _content_text(message: dict) -> str:
+    content = message.get("content")
+    if isinstance(content, list):
+        return " ".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return content or ""
+
+
+def _canvas_turn(request: dict) -> dict:
+    """The scripted answer of CANVAS_MODEL, as one assistant message (see the module docstring)."""
+    messages = request.get("messages") or []
+    every = " ".join(_content_text(m) for m in messages)
+    last_user = next((_content_text(m) for m in reversed(messages) if m.get("role") == "user"), "")
+    tools = [tool.get("function", {}) for tool in request.get("tools") or []]
+    if tools and not (messages and messages[-1].get("role") == "tool"):  # a tool's result came back: answer
+        tool = tools[0]
+        call = {"id": "call_parity_canvas", "type": "function",
+                "function": {"name": tool.get("name", ""),
+                             "arguments": json.dumps(_sample(tool.get("parameters") or {}), ensure_ascii=False)}}
+        return {"role": "assistant", "content": None, "tool_calls": [call]}
+    category = _CATEGORY.search(last_user) if '"input_text"' in last_user else None
+    if category:
+        answer = {"keywords": ["giấy phép lái xe"], "category_id": category.group(1), "category_name": category.group(2)}
+        return {"role": "assistant", "content": "```json\n" + json.dumps(answer, ensure_ascii=False) + "\n```"}
+    if "three most likely questions" in every:
+        return {"role": "assistant", "content": json.dumps(CANVAS_SUGGESTIONS, ensure_ascii=False)}
+    if '"Your Output"' in every:
+        title = {"Language Type": "Vietnamese", "Your Reasoning": "Hỏi về hồ sơ", "Your Output": CANVAS_TITLE}
+        return {"role": "assistant", "content": json.dumps(title, ensure_ascii=False)}
+    return {"role": "assistant", "content": CANVAS_ANSWER}
+
+
 def _model_of(body: bytes) -> str:
     try:
         return json.loads(body).get("model") or ""
@@ -216,11 +277,16 @@ def _model_of(body: bytes) -> str:
 
 
 def _agent_answer(body: bytes):
+    return _scripted_answer(body, _agent_turn(json.loads(body)))
+
+
+def _scripted_answer(body: bytes, message: dict):
+    """One scripted assistant message, as a chat completion or its stream."""
     request = json.loads(body)
-    model, message = request.get("model", ""), _agent_turn(request)
+    model = request.get("model", "")
     finish = "tool_calls" if message.get("tool_calls") else "stop"
     usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
-    head = {"id": "gen-parity-agent", "created": 0, "model": model}
+    head = {"id": "gen-parity-scripted", "created": 0, "model": model}
     if not request.get("stream"):
         return JSONResponse({**head, "object": "chat.completion", "usage": usage,
                              "choices": [{"index": 0, "message": message, "finish_reason": finish}]})
@@ -329,6 +395,9 @@ async def proxy(request: Request):
         STATE.stats["agent"] = STATE.stats.get("agent", 0) + 1
         return _agent_answer(body)
     synthetic = _synthetic(path, body)
+    if synthetic is None and path.rstrip("/").endswith("chat/completions") and _model_of(body) == CANVAS_MODEL:
+        STATE.stats["canvas"] = STATE.stats.get("canvas", 0) + 1
+        return _scripted_answer(body, _canvas_turn(json.loads(body)))
     if synthetic is not None:
         STATE.stats["slow"] = STATE.stats.get("slow", 0) + 1
         return _slow_answer(body, *synthetic)

@@ -57,7 +57,10 @@ flows:
   - {name: web-editor-chat, phase: 11, module: app-editor, title: "Trình chỉnh app chat"}
   - {name: web-editor-completion, phase: 11, module: app-editor, title: "Trình chỉnh app completion"}
   - {name: web-editor-agent-chat, phase: 11, module: app-editor, title: "Trình chỉnh app agent-chat"}
-  - {name: web-editor-agent, phase: 11, module: app-editor, title: "Trình chỉnh app agent"}
+  # An app of mode `agent` is bound to an agent of the Agents section and has no editor at /app/<id>/configuration
+  # (Dify renders an error there): its editor is the agent's Configure page, recorded by web-agents. Untestable,
+  # approved 2026-12-04 (spec-05g §4).
+  - {name: web-editor-agent, phase: 11, module: app-editor, title: "Trình chỉnh app agent", covered_by: web-agents}
   - {name: web-webapp-chat, phase: 11, module: webapp, title: "Web app chat công khai"}
   - {name: web-webapp-completion, phase: 11, module: webapp, title: "Web app completion công khai"}
   - {name: web-webapp-workflow, phase: 11, module: webapp, title: "Web app workflow công khai, chạy hàng loạt"}

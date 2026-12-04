@@ -22,7 +22,10 @@ Comparison (two recordings of Dify, or HCC-FE against Dify):
     taken out of their steps and compared as a set over the whole flow, since how often they fire
     depends on time;
   - reads that race with a page change (`web_optional`: a list refresh the page may or may not send
-    before it navigates away) are left out of the step they belong to.
+    before it navigates away) are left out of the step they belong to;
+  - body fields that are the backend's own content rather than the UI's (`web_content`: the nodes of a
+    built-in pipeline template the UI saves back as it loaded them) are left out of the request's
+    fields; the request itself and every other field are still compared.
 """
 
 import fnmatch
@@ -60,7 +63,12 @@ def canon_text(value: str) -> str:
     return value
 
 
+# The token of a human input form travels in its path: 22 random characters (version 1) or 43 base64url ones (version 2)
+_FORM_TOKEN = re.compile(r"(/form/human_input/|/form/human-input/v2/(?:public/)?)[A-Za-z0-9_-]+")
+
+
 def canon_path(path: str) -> str:
+    path = _FORM_TOKEN.sub(r"\1<formtoken>", path)
     return "/".join("<num>" if _DIGITS.match(seg) else canon_text(seg) for seg in path.split("/"))
 
 
@@ -135,9 +143,14 @@ def load_timed(flow: str) -> list[dict]:
     return load_rules(flow, "web_timed")
 
 
-def signature(record: dict) -> str:
+def _content_field(field: str, patterns) -> bool:
+    """`a.b` names one field; `a.b.*` everything under `a.b` (brackets are literal, as in `graph.nodes[].data.*`)."""
+    return any(field.startswith(p[:-1]) if p.endswith(".*") else field == p for p in patterns)
+
+
+def signature(record: dict, content=()) -> str:
     body = record["body"]
-    fields = ",".join(body["fields"])
+    fields = ",".join(f for f in body["fields"] if not _content_field(f, content))
     query = ",".join(record["query"])
     return f"{record['method']} {canon_path(record['path'])}" + (f" ?{query}" if query else "") + \
         (f" [{body['kind']}] {fields}" if body["kind"] != "empty" else "")
@@ -159,10 +172,11 @@ def shape(records: list[dict], flow: str) -> dict:
     rules = load_timed(flow)
     optional = load_rules(flow, "web_optional")
     reads = load_rules(flow, "web_reads")
+    content = load_rules(flow, "web_content")
     steps: list[tuple[str, Counter]] = []
     timed: set[str] = set()
     for record in sorted((r for r in records if r.get("type") == "request"), key=lambda r: r["seq"]):
-        sig = signature(record)
+        sig = signature(record, [f for rule in content if _matches(record, [rule]) for f in rule["fields"]])
         if _matches(record, optional):
             continue
         if _matches(record, rules):

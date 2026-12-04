@@ -25,6 +25,8 @@ The node reaches it through the backend's SSRF proxy and the recorder side port 
                              parity-ext-key; point ping -> pong; app.moderation.input / output flag text
                              with "cấm" (direct output) or "sửa" (overridden); app.external_data_tool.query
                              answers a fixed sentence. /extension-bad answers ping wrongly, /extension-500 fails
+  PUT  /host/<name>          keeps the body as the page <name> (in memory); GET /host/<name> serves it as text/html:
+                             the host page of web-widget-embed, made of the embed code Dify's Access Point gives
 
 Run:   uv run python fake-http/server.py --port 8093     (or `bin/parity up fake-http`)
 """
@@ -220,6 +222,19 @@ async def extension_bad(request: Request):
     return JSONResponse({"result": "not pong"})
 
 
+HOSTED: dict[str, bytes] = {}
+
+
+async def hosted(request: Request):
+    name = request.path_params["name"]
+    if request.method == "PUT":
+        HOSTED[name] = await request.body()
+        return JSONResponse({"name": name, "bytes": len(HOSTED[name])})
+    if name not in HOSTED:
+        return PlainTextResponse("no such page", status_code=404)
+    return Response(HOSTED[name], media_type="text/html; charset=utf-8")
+
+
 async def extension_failing(request: Request):
     return JSONResponse({"error": "boom"}, status_code=500)
 
@@ -240,6 +255,7 @@ app = Starlette(routes=[
     Route("/extension", extension, methods=["POST"]),
     Route("/extension-bad", extension_bad, methods=["POST"]),
     Route("/extension-500", extension_failing, methods=["POST"]),
+    Route("/host/{name}", hosted, methods=["GET", "PUT"]),
     *DATASOURCE_ROUTES,
     *TRACING_ROUTES,
 ])

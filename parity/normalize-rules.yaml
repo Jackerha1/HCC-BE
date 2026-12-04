@@ -897,6 +897,45 @@ flows:
         steps: ["filter:all", "search:clear"]
         reason: "an avatar image of a list the page shows again from its cache: the browser loads it or serves it from
           its own image cache (web-contacts rec-1 sent none in filter:all, rec-2 sent one)"
+  web-human-input-form:
+    web_optional:
+      - request: "GET /api/workflow/*/events"
+        steps: ["v1:run", "v1:run-2", "v2:run"]
+        reason: "the event stream a web app keeps open while its run waits at a human input: it is recorded only when
+          the server ends it before the page moves on (web-human-input-form rec-1 has it in v1:run and v2:run, rec-2
+          in neither)"
+  web-knowledge-pipeline-console:
+    # The built-in pipeline templates and the pipeline a transform builds are each backend's own content (Dify's are
+    # Dify-authored; HCC-BE's are its own, apps/rag_pipeline/templates.py and transform.py), as the API flows already
+    # compare them for shape only (GET .../rag/pipeline/templates above). Dify's templates need integrations from its
+    # marketplace that the baseline lacks, so their canvases open with the install dialog; HCC-BE's need none. The
+    # imported DSL of the flow names one integration, so the import step still checks the dialog's requests.
+    web_optional:
+      - request: "GET /console/api/workspaces/current/models/model-types/llm"
+        steps: ["template:use", "template:choose"]
+        reason: "loaded by the install dialog a template with missing integrations opens (Dify's templates; HCC-BE's need none)"
+      - request: "GET /console/api/workspaces/current/models/model-types/speech2text"
+        steps: ["template:use", "template:choose"]
+        reason: "see GET .../model-types/llm in template:use"
+      - request: "GET /console/api/workspaces/current/models/model-types/tts"
+        steps: ["template:use", "template:choose"]
+        reason: "see GET .../model-types/llm in template:use"
+      - request: "GET /console/api/workspaces/current/plugin/permission/fetch"
+        steps: ["template:use", "template:choose"]
+        reason: "see GET .../model-types/llm in template:use"
+      - request: "POST /console/api/workspaces/current/plugin/list/installations/ids"
+        steps: ["template:use", "template:choose"]
+        reason: "see GET .../model-types/llm in template:use"
+      - request: "GET /console/api/workspaces/current/model-providers/*/models"
+        steps: ["template:choose"]
+        reason: "the models of the embedding provider the template's knowledge base node uses: Dify's parent-child template
+          indexes with Jina embeddings (high quality), HCC-BE's indexes economically and names no provider"
+    web_content:
+      - request: "POST /console/api/rag/pipelines/*/workflows/draft"
+        steps: ["templates:again", "blank:templates", "convert:open", "publish:menu"]
+        fields: ["graph.nodes[].data.*", "graph.nodes[].selected", "graph.edges[].selected", "rag_pipeline_variables[].*"]
+        reason: "the canvas saves the template's (or the transform's) nodes, edges and input fields back as it loaded
+          them, adding only sizes, absolute positions, handle sides, the viewport and the hash, which stay compared"
   web-account:
     web_timed:
       - request: "GET /console/api/apps"
@@ -938,6 +977,8 @@ model_proxy:
 # web_timed: requests a page sends on a timer (status polls, keep-alives), compared as a set over the whole flow.
 # web_optional: reads that race with a page change, left out of the steps named. Each with the run that showed it.
 # web_reads: POSTs that only read (a lookup with its ids in the body); like GETs they count once per step.
+# web_content: body fields that are the backend's own content, not the UI's ("fields": names, or "a.b.*" for all
+#   under a.b), left out of the request's fields; per flow only.
 # All take {"request": "<METHOD> <path glob after placeholders>", "steps"?: [<step glob>], "reason": ...}.
 web_timed:
   - request: "POST /console/api/apps/workflows/online-users"

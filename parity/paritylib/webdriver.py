@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import webshape
+from . import webframes, webshape
 
 RECORDER = "http://localhost:8090"
 DIFY = "http://localhost"  # Dify's nginx, straight: setup calls of a driver that must not be recorded
@@ -45,6 +45,8 @@ class WebFlow:
         self.inflight: dict[int, tuple[str, float]] = {}
         self.last_seen = 0.0  # when an API request last started or finished (one may do both between two checks)
         self.ignore_settle: list[str] = []  # path globs never waited for (long-lived streams)
+        self.answered: list[str] = []  # "METHOD path" of the API requests answered since the step began
+        self.frames: list[dict] = []  # socket.io frames of the page (realtime collaboration), as shapes (webframes.py)
         self.step_name = ""
         context.on("request", self._on_request)
         context.on("requestfinished", self._on_done)
@@ -66,6 +68,34 @@ class WebFlow:
     def _on_done(self, request):
         if self.inflight.pop(id(request), None):
             self.last_seen = time.time()
+            self.answered.append(f"{request.method} {urlparse(request.url).path}")
+
+    def record_sockets(self):
+        """Keep the page's socket.io frames (a flow about realtime collaboration: its driver sets SOCKETS = True)."""
+        self.page.on("websocket", self._on_socket)
+
+    def _on_socket(self, socket):
+        if "/socket.io/" not in socket.url:
+            return
+
+        def keep(direction):
+            def handler(payload):
+                sig = webframes.shape(direction, payload)
+                if sig:
+                    self.frames.append({"step": self.step_name, "shape": sig})
+            return handler
+
+        socket.on("framesent", keep("send"))
+        socket.on("framereceived", keep("recv"))
+
+    def wait_frame(self, pattern: str, timeout: float = 30):
+        """Wait until the page sent or received a socket.io frame whose shape contains `pattern` in this step."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if any(pattern in f["shape"] for f in self.frames if f["step"] == self.step_name):
+                return
+            self.page.wait_for_timeout(100)
+        raise TimeoutError(f"[{self.step_name}] no socket frame like {pattern!r} within {timeout} s")
 
     def settle(self, quiet: float = 0.8, timeout: float = 60):
         """Wait until no API request has been in flight for `quiet` seconds. A request that starts and ends between
@@ -88,10 +118,23 @@ class WebFlow:
     def step(self, name: str, quiet: float = 0.8, timeout: float = 60):
         self.settle(quiet=0.3, timeout=timeout)  # what the previous step started belongs to it
         self.step_name = name
+        self.answered = []
         self.control.post("/__parity__/step", json={"name": name})
         print(f"  · {name}", flush=True)
         yield self.page
         self.settle(quiet=quiet, timeout=timeout)
+
+    def wait_request(self, method: str, pattern: str, count: int = 1, timeout: float = 30):
+        """Wait until the page has sent `count` requests METHOD + path glob in this step and got their answers. A
+        canvas saves its draft about 5 s after the last change: a step that edits the graph waits for that save, so it
+        belongs to the step on every run."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            seen = sum(1 for r in self.answered if fnmatch.fnmatchcase(r, f"{method} {pattern}"))
+            if seen >= count:
+                return
+            self.page.wait_for_timeout(100)
+        raise TimeoutError(f"[{self.step_name}] no {method} {pattern} within {timeout} s (answered: {self.answered})")
 
     def goto(self, path: str, wait: str = "domcontentloaded"):
         self.page.goto(RECORDER + path, wait_until=wait)
@@ -109,12 +152,13 @@ class WebFlow:
         raise TimeoutError(f"[{self.step_name}] URL {self.page.url} never matched {pattern}")
 
     # ------------------------------------------------------------ screenshots
-    def shot(self, name: str, full_page: bool = False, locator=None):
-        """Screenshot for spec-05 (only when the recording takes shots). Personal data is masked."""
+    def shot(self, name: str, full_page: bool = False, locator=None, page=None):
+        """Screenshot for spec-05 (only when the recording takes shots) of the flow's page, or of `page` (another tab).
+        Personal data is masked."""
         if not self.take_shots:
             return
         SHOTS.mkdir(parents=True, exist_ok=True)
-        page = self.page
+        page = page or self.page
         page.wait_for_timeout(400)
         secrets = [v for k, v in self.secrets.items() if k.endswith("_email") and v]
         page.evaluate("""(values) => {

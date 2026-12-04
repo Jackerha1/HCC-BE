@@ -56,6 +56,9 @@ x-parity-templates: &parity-templates
   # sign-in with a code mailed to the account (the browser UI flows `web-*` record with PARITY_ENABLE_EMAIL_CODE_LOGIN=true);
   # the default is Dify's own
   ENABLE_EMAIL_CODE_LOGIN: ${PARITY_ENABLE_EMAIL_CODE_LOGIN:-false}
+  # the public address of the web apps, which the links of human input forms need (the browser UI flows of Phase 11
+  # record with PARITY_APP_WEB_URL=http://localhost:8090, the recorder's address); the default is Dify's own (empty)
+  APP_WEB_URL: ${PARITY_APP_WEB_URL:-}
 #   agent_backend the agent backend calls the inner API and /files (5021 `agent->api`), drives the local
 #                 sandbox (5022 `agent->sandbox`) and the plugin daemon (5023 `agent->daemon`), and tells
 #                 the agent runtime in the sandbox to reach its /agent-stub routes and the API's files

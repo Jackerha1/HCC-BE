@@ -526,9 +526,13 @@ def cmd_baseline(args):
         difybaseline.restore(args.name, empty=args.name == "empty")
 
 
+def _api_env() -> list[str]:
+    return subprocess.run(["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", "docker-api-1"],
+                          capture_output=True, text=True).stdout.splitlines()
+
+
 def _sides_up() -> bool:
-    env = subprocess.run(["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", "docker-api-1"],
-                         capture_output=True, text=True).stdout.splitlines()
+    env = _api_env()
     return "MAIL_TYPE=smtp" in env and "ENABLE_EMAIL_CODE_LOGIN=true" in env
 
 
@@ -552,7 +556,10 @@ def _record_web(flow: str, recording: str, headed: bool, shots: bool, restore: b
     print(f"recording {flow}/{recording}", flush=True)
     clock = module.get("CLOCK", webdriver.CLOCK)
     resp = control.post("/__parity__/begin", json={"flow": flow, "recording": recording, "run_nonce": "",
-                                                    "meta": {"clock": clock, "baseline": module.get("BASELINE", "web"), "sides": True}})
+                                                    "meta": {"clock": clock, "baseline": module.get("BASELINE", "web"), "sides": True,
+                                                             # the web apps' public address (human input form links)
+                                                             "app_web_url": next((e.split("=", 1)[1] for e in _api_env()
+                                                                                  if e.startswith("APP_WEB_URL=")), "")}})
     if resp.json().get("result") != "recording":
         raise FlowError("recorder is not running (parity up recorder)")
     ok = False
@@ -561,6 +568,8 @@ def _record_web(flow: str, recording: str, headed: bool, shots: bool, restore: b
             browser, context = webdriver.launch(pw, headed=headed, clock=clock)
             page = context.new_page()
             w = webdriver.WebFlow(context, page, flow, recording, config.load_secrets(), config.load_state(), shots)
+            if module.get("SOCKETS"):
+                w.record_sockets()  # the socket.io frames are part of this flow's contract (web-canvas-comments)
             try:
                 module["run"](w, _context())
                 w.settle()
@@ -578,6 +587,13 @@ def _record_web(flow: str, recording: str, headed: bool, shots: bool, restore: b
     finally:
         saved = control.post("/__parity__/end").json()
         path = Path(saved.get("path", ""))
+        frames = w.frames if "w" in locals() else []
+        if frames and path.name:
+            # the page's socket.io frames (realtime collaboration), next to the request fixture
+            sockets = path.parent / path.name.replace(".jsonl.gz", ".sockets.json")
+            sockets.write_text(json.dumps(frames, ensure_ascii=False, indent=0))
+            if not ok:
+                sockets.replace(sockets.with_suffix(".json.failed"))
         if not ok and path.exists():
             path.replace(path.with_suffix(".gz.failed"))
     print(f"saved {saved.get('exchanges')} requests -> {path}", flush=True)
@@ -621,6 +637,16 @@ def cmd_web_check(args):
         expected = _web_records(expected_path)
         actual = _web_records(actual_path)
         diffs = webshape.compare(expected, actual, flow)
+        frames_expected = expected_path.parent / expected_path.name.replace(".jsonl.gz", ".sockets.json")
+        frames_actual = (Path(args.actual_sockets) if getattr(args, "actual_sockets", None)
+                         else actual_path.parent / actual_path.name.replace(".jsonl.gz", ".sockets.json"))
+        if frames_expected.exists():
+            from . import webframes
+
+            if not frames_actual.exists():
+                diffs.append(f"socket frames missing: {frames_actual}")
+            else:
+                diffs += webframes.compare(json.loads(frames_expected.read_text()), json.loads(frames_actual.read_text()))
         total = sum(1 for r in expected if r.get("type") == "request")
         print(f"{flow}: {'PASS' if not diffs else 'FAIL'} ({total} requests, {len(diffs)} differences)")
         for line in diffs[:60]:
@@ -642,6 +668,11 @@ def cmd_web_show(args):
     from . import webshape
 
     path = fixtures.fixture_path(args.flow, args.recording)
+    if getattr(args, "sockets", False):
+        from . import webframes
+
+        print(webframes.describe(json.loads(path.parent.joinpath(path.name.replace(".jsonl.gz", ".sockets.json")).read_text())))
+        return
     records = _web_records(path)
     print(webshape.markdown_rows(records, args.flow) if args.markdown else webshape.describe(records, args.flow))
 
@@ -862,11 +893,14 @@ def main(argv=None):
     p = sub.add_parser("web-check", help="compare the request sequences of a web flow: rec-1 vs rec-2, or rec-1 vs --actual")
     p.add_argument("flow", help="a web-* flow, several separated by commas, or all")
     p.add_argument("--actual", default=None, help="request shapes captured from HCC-FE (JSON lines, same format)")
+    p.add_argument("--actual-sockets", default=None,
+                   help="socket.io frame shapes captured from HCC-FE (JSON list like <recording>.sockets.json)")
     p.set_defaults(func=cmd_web_check)
     p = sub.add_parser("web-show", help="list the steps and request shapes of a web flow recording")
     p.add_argument("flow")
     p.add_argument("--recording", default="rec-1")
     p.add_argument("--markdown", action="store_true", help="table rows for the spec (step, empty action, requests)")
+    p.add_argument("--sockets", action="store_true", help="the socket.io frames of the recording instead of the requests")
     p.set_defaults(func=cmd_web_show)
 
     p = sub.add_parser("inventory", help="regenerate routes.csv, features.csv and matrix.csv")

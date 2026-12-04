@@ -302,6 +302,25 @@ class WebShapeTest(unittest.TestCase):
         self.assertEqual(webshape.compare(three + one, three + two, "web-plugins"),
                          ["[update] extra x1: POST /console/api/workspaces/current/plugin/install/pkg [json] plugin_unique_identifiers"])
 
+    def test_content_fields_are_left_out_only_where_a_rule_names_them(self):
+        from paritylib import webshape
+
+        draft = "/console/api/rag/pipelines/0d9a5a8e-6a0e-4f43-9a52-3f2a0c1c1a11/workflows/draft"
+
+        def save(step, *fields):
+            return {"type": "request", "seq": 1, "step": step, "method": "POST", "path": draft, "query": [],
+                    "body": {"kind": "json", "fields": ["graph", "graph.nodes", "graph.nodes[].width", *fields]}}
+
+        flow = "web-knowledge-pipeline-console"
+        dify = save("templates:again", "graph.nodes[].data.chunk_structure", "graph.nodes[].selected")
+        hcc = save("templates:again", "graph.nodes[].data.code")
+        self.assertEqual(webshape.compare([dify], [hcc], flow), [])
+        # a field the UI adds itself still counts
+        no_width = {**hcc, "body": {"kind": "json", "fields": ["graph", "graph.nodes", "graph.nodes[].data.code"]}}
+        self.assertNotEqual(webshape.compare([dify], [no_width], flow), [])
+        # outside the steps the rule names, the nodes' data is compared
+        blank_dify, blank_hcc = save("blank", "graph.nodes[].data.chunk_structure"), save("blank", "graph.nodes[].data.code")
+        self.assertNotEqual(webshape.compare([blank_dify], [blank_hcc], flow), [])
 
 if __name__ == "__main__":
     unittest.main()
