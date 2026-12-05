@@ -51,6 +51,14 @@ def get_agent(ctx, agent_id, scope: str | None = "roster") -> Agent:
     return agent
 
 
+def agent_of_app(app: App) -> Agent:
+    """The agent an `agent` app backs."""
+    agent = Agent.objects.filter(tenant_id=app.tenant_id, backing_app_id=app.id, status="active").first()
+    if agent is None:
+        raise agent_not_found()
+    return agent
+
+
 def backing_app_id(agent: Agent):
     return agent.backing_app_id or agent.app_id
 

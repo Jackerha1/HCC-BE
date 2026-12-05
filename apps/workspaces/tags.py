@@ -8,6 +8,8 @@ from pydantic import BaseModel, StringConstraints
 
 from apps.applications.models import App
 from apps.datasets.models import Dataset
+from apps.skills.models import Skill
+from apps.snippets.models import CustomizedSnippet
 from core.errors import bad_request, forbidden, not_found
 from core.http import console, methods, no_content, ok
 from core.payload import body, query
@@ -107,12 +109,12 @@ def tag_delete(request, ctx, tag_id):
     return no_content()
 
 
-TARGETS: dict[TagType, tuple[type[App] | type[Dataset], str]] = {
+TARGETS: dict[TagType, tuple[type[App] | type[Dataset] | type[CustomizedSnippet] | type[Skill], str]] = {
     TagType.APP: (App, "App not found"),
     TagType.KNOWLEDGE: (Dataset, "Dataset not found"),
+    TagType.SNIPPET: (CustomizedSnippet, "Snippet not found"),
+    TagType.SKILL: (Skill, "Skill not found"),
 }
-# Snippets and skills get their tables in later phases; until then no target of these types exists.
-MISSING_TARGETS: dict[TagType, str] = {TagType.SNIPPET: "Snippet not found", TagType.SKILL: "Skill not found"}
 
 
 def _check_target(ctx, tag_type: TagType, target_id: str):
@@ -120,8 +122,6 @@ def _check_target(ctx, tag_type: TagType, target_id: str):
         target = uuid.UUID(target_id)
     except ValueError:
         target = None
-    if tag_type in MISSING_TARGETS:
-        raise not_found(MISSING_TARGETS[tag_type])
     model, message = TARGETS[tag_type]
     if target is None or not model.objects.filter(id=target, tenant_id=ctx.tenant.id).exists():
         raise not_found(message)

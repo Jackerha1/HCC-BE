@@ -15,7 +15,7 @@ from django.http import HttpResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.errors import ApiError, forbidden, internal_error
-from core.http import console, ok
+from core.http import console, console_image, ok
 from core.payload import body, query
 
 from . import daemon, entities
@@ -241,16 +241,31 @@ def builtin_tool_providers(tenant_id) -> list:
     return [builtin.provider_entity(p) for p in builtin.PROVIDERS.values()]
 
 
+def _tags_of(request) -> list[str]:
+    """The tags a list is filtered by: `tags` repeated or comma separated."""
+    return [t for value in request.GET.getlist("tags") for t in value.split(",") if t]
+
+
+def _builtin_matches(entity: dict, tags: list[str], text: str) -> bool:
+    """A built-in tool provider is listed when it carries every tag asked for and its name or label holds the
+    search text (measured: tag Utilities lists Audio and CurrentTime; "time" then leaves CurrentTime)."""
+    if any(tag not in entity["labels"] for tag in tags):
+        return False
+    text = text.strip().lower()
+    return not text or text in entity["name"].lower() or any(text in str(v).lower() for v in entity["label"].values())
+
+
 @console
 def category_list(request, ctx, category):
     page = query(request, CategoryPageQuery)
-    data = _call(
-        "GET",
-        ctx,
-        f"management/{category}/list",
-        params={"page": page.page, "page_size": page.page_size, "response_type": "paged", "query": page.query, "language": page.language},
-    )
+    tags = _tags_of(request)
+    params = {"page": page.page, "page_size": page.page_size, "response_type": "paged", "query": page.query, "language": page.language}
+    if tags:
+        # the daemon filters by the tags installed plugins declare (a plugin being debugged is not among them)
+        params["tags"] = tags
+    data = _call("GET", ctx, f"management/{category}/list", params=params)
     builtin = builtin_tool_providers(ctx.tenant.id) if category == "tool" and page.page == 1 else []
+    builtin = [b for b in builtin if _builtin_matches(b, tags, page.query)]
     return ok(
         {
             "plugins": [entities.installation(p) for p in data.get("list") or []],
@@ -314,7 +329,7 @@ class IconQuery(BaseModel):
     filename: str
 
 
-@console
+@console_image
 def icon(request, ctx):
     q = query(request, IconQuery)
     resp = daemon.raw("GET", q.tenant_id, f"asset/{q.filename}")
@@ -329,7 +344,7 @@ class AssetQuery(BaseModel):
     file_name: str
 
 
-@console
+@console_image
 def asset(request, ctx):
     q = query(request, AssetQuery)
     resp = daemon.raw(

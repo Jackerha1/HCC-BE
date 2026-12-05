@@ -54,6 +54,18 @@ def test_login_sets_three_cookies_and_profile_needs_csrf(make_workspace, console
     assert no_csrf.status_code == 401 and no_csrf.json()["message"] == "CSRF token is missing or invalid."
 
 
+def test_images_shown_with_img_need_the_cookie_but_not_the_csrf_header(make_workspace, console):
+    account, _ = make_workspace()
+    console.login(account.email)
+    icon = console.client.get("/console/api/workspaces/current/tool-provider/builtin/time/icon")
+    assert icon.status_code == 200 and icon["Content-Type"].startswith("image/svg+xml")
+    from django.test import Client
+
+    assert Client().get("/console/api/workspaces/current/tool-provider/builtin/time/icon").status_code == 401
+    # what is not an image still asks for the header
+    assert console.client.get("/console/api/workspaces/current/tool-providers").status_code == 401
+
+
 def test_bearer_token_still_needs_csrf(make_workspace, console, client):
     account, _ = make_workspace()
     console.login(account.email)

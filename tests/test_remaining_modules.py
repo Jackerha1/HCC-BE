@@ -114,6 +114,8 @@ def test_every_recommended_template_is_an_app_dsl():
     for item in templates.listing():
         doc = yaml.safe_load(templates.detail(item["app_id"])["export_data"])
         assert doc["kind"] == "app" and doc["app"]["mode"] == item["app"]["mode"]
+        # the plugin of the model the template runs on is declared, so an import can offer to install it
+        assert [d["value"]["marketplace_plugin_unique_identifier"].split(":")[0] for d in doc["dependencies"]] == ["langgenius/openai"]
     assert {i["app_id"] for i in templates.listing(learn=True)} <= {i["app_id"] for i in templates.listing()}
     assert templates.detail("00000000-0000-0000-0000-000000000000") is None
 

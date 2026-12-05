@@ -573,17 +573,20 @@ def file_preview(request, ctx: AppContext, file_id):
 
 @app_api
 def text_to_audio(request, ctx: AppContext):
-    features = app_features(ctx.app)
-    if not (features.get("text_to_speech") or {}).get("enabled"):
-        raise ApiError(400, "invalid_param", "TTS is not enabled")
-    raise ApiError(400, "provider_not_initialize", "Default model not found for tts")
+    from apps.apps_runtime import audio
+
+    data = json_body(request) or {}
+    user = end_user(ctx.app, data.get("user"))
+    return audio.text_to_speech(
+        ctx.app, user_id=str(user.id), text=data.get("text"), voice=data.get("voice"), message_id=data.get("message_id")
+    )
 
 
 @app_api
 def audio_to_text(request, ctx: AppContext):
-    features = app_features(ctx.app)
-    if not (features.get("speech_to_text") or {}).get("enabled"):
-        raise ApiError(400, "speech_to_text_disabled", "Speech to text is disabled.")
-    raise ApiError(400, "provider_not_initialize", "Default model not found for speech2text")
+    from apps.apps_runtime import audio
+
+    user = end_user(ctx.app, request.POST.get("user"))
+    return ok(audio.speech_to_text(ctx.app, request.FILES.get("file"), user_id=str(user.id)))
 
 

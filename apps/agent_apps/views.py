@@ -30,12 +30,17 @@ def _editor(ctx):
         raise forbidden()
 
 
+# the console's sort options of the agent list (Last modified, Recently created, Earliest created)
+LIST_ORDER = {"last_modified": "-updated_at", "recently_created": "-created_at", "earliest_created": "created_at"}
+
+
 class ListQuery(BaseModel):
     page: int = Field(default=1, ge=1, le=99999)
     limit: int = Field(default=20, ge=1, le=100)
     name: str | None = None
-    publication_status: Literal["published", "draft"] | None = None
+    publication_status: Literal["published", "drafts", "draft"] | None = None
     is_created_by_me: bool | None = None
+    sort_by: str | None = None
 
 
 @console
@@ -53,7 +58,7 @@ def agent_list(request, ctx):
     if q.is_created_by_me:
         agents = agents.filter(created_by=ctx.account.id)
     total = agents.count()
-    rows = list(agents.order_by("-updated_at")[(q.page - 1) * q.limit : q.page * q.limit])
+    rows = list(agents.order_by(LIST_ORDER.get(q.sort_by or "", "-updated_at"), "id")[(q.page - 1) * q.limit : q.page * q.limit])
     apps = {a.id: a for a in App.objects.filter(id__in=[r.backing_app_id for r in rows])}
     authors = fields.authors_of(rows)
     data = [fields.agent_list_item(r, apps[r.backing_app_id], ctx.account.id, authors) for r in rows if r.backing_app_id in apps]
@@ -193,7 +198,13 @@ def composer_save(request, ctx, agent_id):
             "invalid_composer_config_error",
             "Agent composer only saves the normal draft. Use the publish endpoint to create a version.",
         )
-    soul = payload.agent_soul.model_dump(mode="json") if payload.agent_soul else service.current_soul(agent)
+    if payload.agent_soul is None:
+        soul = service.current_soul(agent)
+    else:
+        soul = payload.agent_soul.model_dump(mode="json")
+        # files have their own routes: a save that leaves them out keeps the draft's files
+        if "config_files" not in payload.agent_soul.model_fields_set:
+            soul["config_files"] = service.current_soul(agent).get("config_files") or []
     service.save_shared_draft(agent, souls.normalized(soul), ctx.account.id)
     return ok({**fields.agent_composer(agent), "validation": {"warnings": [], "knowledge_retrieval_placeholder": []}})
 
@@ -492,13 +503,31 @@ def debug_conversation_refresh(request, ctx, agent_id):
     )
 
 
-# ------------------------------------------------------------------ preview chat and sandbox (closed in this edition)
+# ------------------------------------------------------------------ build chat, preview chat (closed in this edition) and sandbox
+
+
+class ChatPayload(BaseModel):
+    query: str
+    inputs: dict | None = None
+    files: list[dict] | None = None
+    conversation_id: str | None = None
+    parent_message_id: str | None = None
+    draft_type: str | None = None
+    response_mode: Literal["blocking", "streaming"] | None = None
 
 
 @console
-def preview_chat(request, ctx, agent_id):
-    service.get_agent(ctx, agent_id)
-    raise ApiError(403, *PREVIEW_UNAVAILABLE)
+def chat_send(request, ctx, agent_id):
+    """A message to the agent: the account's Build chat (`draft_type=debug_build`); the preview chat of other drafts
+    is not available in this edition."""
+    agent = service.get_agent(ctx, agent_id)
+    payload = body(request, ChatPayload)
+    if payload.draft_type != service.BUILD_DRAFT:
+        raise ApiError(403, *PREVIEW_UNAVAILABLE)
+    _editor(ctx)
+    from . import build_chat
+
+    return build_chat.build_chat(agent, ctx.account, payload)
 
 
 class SandboxQuery(BaseModel):
@@ -605,7 +634,7 @@ def log_messages(request, ctx, agent_id, conversation_id):
     agent, app = _backing(ctx, agent_id)
     from . import logs
 
-    return ok(logs.conversation_messages(request, agent, app, conversation_id))
+    return ok(logs.conversation_messages(request, agent, app, conversation_id, ctx.account.id))
 
 
 @console

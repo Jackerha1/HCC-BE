@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field, ValidationError
 from apps.accounts.models import Account
 from apps.workspaces.models import Tenant, TenantAccountJoin
 from core.errors import NOT_FOUND_MESSAGE, ApiError, route_not_found
-from core.http import console
+from core.http import client_ip, console
 from core.payload import json_body, query_dict
 from core.timefmt import utcnow
 
@@ -156,7 +156,17 @@ def device_token(request):
     )
 
 
+LOOKUP_LIMIT, LOOKUP_WINDOW = 60, 300  # code lookups one IP may make in a sliding window of seconds
+
+
+def _too_many() -> ApiError:
+    return ApiError(429, "too_many_requests", "This user has exceeded an allotted request count. Try again later.")
+
+
 def device_lookup(request):
+    """Public: whether a user code is still waiting for approval. Each IP gets LOOKUP_LIMIT lookups per LOOKUP_WINDOW."""
+    if _rate_limited(f"ip:{client_ip(request)}", LOOKUP_LIMIT, LOOKUP_WINDOW):
+        raise _too_many()
     q = _parse(DeviceLookupQuery, query_dict(request))
     code, state = device.by_user(q.user_code)
     if state is None or state["status"] != "pending":
@@ -194,6 +204,10 @@ def _resolve(request, ctx, status: str):
 
 @device_console
 def device_approve(request, ctx):
+    """Approvals are counted per browser session, DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR an hour. The console keeps no
+    server-side session, so every approval falls on the one anonymous session's count, as in Dify."""
+    if _rate_limited("session:anon", settings.DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR, 3600):
+        raise _too_many()
     return _resolve(request, ctx, "approved")
 
 
@@ -213,18 +227,19 @@ def device_not_offered(request, **kwargs):
 RATE_LIMIT, RATE_WINDOW = 60, 60  # calls a token may make in a sliding window of seconds [Hợp đồng: the 61st is 429, flow zu]
 
 
-def _rate_limited(token_hash: str) -> bool:
+def _rate_limited(subject: str, limit: int = RATE_LIMIT, window: int = RATE_WINDOW) -> bool:
+    """Count one call of `subject` in a sliding window (Redis `rl:<subject>`); True when the window is already full."""
     import time
     import uuid
 
     from core import kv
 
-    client, key, now = kv.client(), kv.key(f"rl:token_id:token:{token_hash}"), time.time()
-    client.zremrangebyscore(key, 0, now - RATE_WINDOW)
-    if client.zcard(key) >= RATE_LIMIT:
+    client, key, now = kv.client(), kv.key(f"rl:{subject}"), time.time()
+    client.zremrangebyscore(key, 0, now - window)
+    if client.zcard(key) >= limit:
         return True
     client.zadd(key, {f"{now}:{uuid.uuid4().hex}": now})
-    client.expire(key, RATE_WINDOW * 2)
+    client.expire(key, window * 2)
     return False
 
 
@@ -247,7 +262,7 @@ def bearer(view):
         account = Account.objects.filter(id=row.account_id).first() if row else None
         if account is None:
             raise ApiError(401, "unauthorized", "invalid bearer")
-        if _rate_limited(row.token_hash):
+        if _rate_limited(f"token_id:token:{row.token_hash}"):
             raise ApiError(429, "too_many_requests", "This user has exceeded an allotted request count. Try again later.")
         if request.headers.get("X-Dify-Catalog") != catalog_hash():
             return _json(

@@ -21,7 +21,8 @@ EXPIRES_IN = 900
 INTERVAL = 5
 TOKEN_DAYS = 14
 TOKEN_PREFIX = "dfoa_"
-USER_CODE_ALPHABET = string.ascii_uppercase + string.digits
+# letters and digits that cannot be mistaken for one another when read aloud or typed (no 0, 1, 2, I, O, Z)
+USER_CODE_ALPHABET = "".join(c for c in string.ascii_uppercase + string.digits if c not in "012IOZ")
 
 
 def _code_key(device_code: str) -> str:

@@ -83,13 +83,13 @@ class Console:
         return self.role in ("owner", "admin", "editor", "dataset_operator")
 
 
-def console(handler):
+def console(handler, *, csrf: bool = True):
     """Require a signed-in console account; the view receives (request, ctx, **kwargs)."""
 
     def wrapped(request, **kwargs):
         from apps.workspaces.services import current_membership
 
-        session = auth.authenticate(request)
+        session = auth.authenticate(request, csrf=csrf)
         account, tenant, role = current_membership(session.account_id)
         ctx = Console(account, tenant, role, session)
         request.console = ctx
@@ -98,6 +98,12 @@ def console(handler):
     wrapped.__name__ = getattr(handler, "__name__", "console_view")
     wrapped.__wrapped__ = handler  # type: ignore[attr-defined]  # callable with a caller already resolved
     return wrapped
+
+
+def console_image(handler):
+    """`console` for an image the page shows with <img> (icons, README pictures): the browser sends the sign-in cookie
+    but not the CSRF header, so the header is not asked for. Read-only answers only."""
+    return console(handler, csrf=False)
 
 
 def read_json(request):
@@ -109,7 +115,7 @@ def read_json(request):
         return {}
 
 
-__all__ = ["ok", "no_content", "success", "methods", "console", "Console", "client_ip", "not_found"]
+__all__ = ["ok", "no_content", "success", "methods", "console", "console_image", "Console", "client_ip", "not_found"]
 
 
 def live_stream(iterator, on_gone=None):

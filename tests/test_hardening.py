@@ -54,6 +54,17 @@ def test_remote_fetch_checks_redirect_target(owner, console, local_server, monke
     assert resp.status_code == 400 and resp.json()["code"] == "remote_file_url_blocked"
 
 
+def test_remote_fetch_that_cannot_reach_the_address_is_a_bad_request(owner, console, monkeypatch):
+    import socket
+
+    monkeypatch.setattr("apps.files.views._blocked", lambda url: False)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]  # nothing listens there once closed
+    resp = console.post("/console/api/remote-files/upload", {"url": f"http://127.0.0.1:{port}/favicon.png"})
+    assert resp.status_code == 400 and resp.json()["code"] == "remote_file_upload_error"
+
+
 def test_remote_fetch_stops_at_size_limit(owner, console, local_server, monkeypatch, settings):
     monkeypatch.setattr("apps.files.views._blocked", lambda url: False)
     for name in ("UPLOAD_FILE_SIZE_LIMIT", "UPLOAD_IMAGE_FILE_SIZE_LIMIT", "UPLOAD_VIDEO_FILE_SIZE_LIMIT", "UPLOAD_AUDIO_FILE_SIZE_LIMIT"):

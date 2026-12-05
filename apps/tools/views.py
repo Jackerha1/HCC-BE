@@ -8,14 +8,14 @@ from django.conf import settings
 from django.http import HttpResponse
 from pydantic import BaseModel, model_validator
 
-from core.errors import ApiError, internal_error
-from core.http import console, ok, success
+from core.errors import internal_error
+from core.http import console, console_image, ok, success
 from core.payload import json_body, query, validate
 
-from . import api_tools, builtin, providers, workflow_tools
+from . import api_tools, builtin, plugin_auth, providers, workflow_tools
 from .builtin import i18n
-from .models import BuiltinToolProvider, ToolOAuthTenantClient
-from .providers import invalid, plugin_id_of, plugin_provider, user_name
+from .models import BuiltinToolProvider
+from .providers import invalid, plugin_provider, user_name
 
 LABEL_TEXT = {"search": "Search", "image": "Images", "videos": "Video", "weather": "Weather", "finance": "Finance", "design": "Design",
               "travel": "Travel", "social": "Social", "news": "News", "medical": "Health", "productivity": "Productivity",
@@ -86,7 +86,7 @@ def builtin_tools(request, ctx, provider):
     return ok([providers.plugin_tool_entity(identity, t, labels) for t in (item.get("declaration") or {}).get("tools") or []])
 
 
-@console
+@console_image
 def builtin_icon(request, ctx, provider):
     found = _builtin(provider)
     if found is None:
@@ -96,76 +96,95 @@ def builtin_icon(request, ctx, provider):
     return resp
 
 
-def _schema_of(ctx, provider: str) -> list:
+def _plugin_declaration(ctx, provider: str) -> tuple[dict, dict]:
+    """A plugin provider and its declaration; a built-in provider has neither (it needs no credentials)."""
     if _builtin(provider) is not None:
-        return []
-    item = plugin_provider(ctx.tenant.id, provider)
-    return ((item or {}).get("declaration") or {}).get("credentials_schema") or []
+        return {}, {}
+    item = _plugin_or_error(ctx, provider)
+    return item, plugin_auth.declaration_of(item)
 
 
 @console
 def credential_info(request, ctx, provider):
-    if _builtin(provider) is None:
-        _plugin_or_error(ctx, provider)
-    rows = _credential_rows(ctx, provider)
-    custom = ToolOAuthTenantClient.objects.filter(tenant_id=ctx.tenant.id, provider=plugin_id_of(provider)[1]).first()
-    return ok({"credentials": [_credential(r) for r in rows], "is_oauth_custom_client_enabled": bool(custom and custom.enabled),
-               "supported_credential_types": ["api-key"] if _schema_of(ctx, provider) else []})
-
-
-def _credential(row: BuiltinToolProvider) -> dict:
-    return {"id": str(row.id), "name": row.name, "provider": row.provider, "credential_type": row.credential_type,
-            "is_default": row.is_default, "credentials": {}}
+    _, declaration = _plugin_declaration(ctx, provider)
+    found = plugin_auth.rows(ctx.tenant.id, ctx.account.id, provider)
+    own = plugin_auth.tenant_client(ctx.tenant.id, provider)
+    return ok({"credentials": [plugin_auth.listed(ctx.tenant.id, r, declaration) for r in found],
+               "is_oauth_custom_client_enabled": bool(own and own.enabled),
+               "supported_credential_types": plugin_auth.supported_types(declaration)})
 
 
 @console
 def credentials(request, ctx, provider):
-    if _builtin(provider) is None:
-        _plugin_or_error(ctx, provider)
-    return ok([_credential(r) for r in _credential_rows(ctx, provider)])
+    _, declaration = _plugin_declaration(ctx, provider)
+    return ok([plugin_auth.listed(ctx.tenant.id, r, declaration) for r in plugin_auth.rows(ctx.tenant.id, ctx.account.id, provider)])
 
 
 @console
 def credential_schema(request, ctx, provider, credential_type):
-    if _builtin(provider) is None:
-        _plugin_or_error(ctx, provider)
-    return ok(_schema_of(ctx, provider) if credential_type in ("api-key", "api_key") else [])
+    _, declaration = _plugin_declaration(ctx, provider)
+    if credential_type in ("api-key", "api_key"):
+        return ok(plugin_auth.api_key_schema(declaration))
+    if credential_type in ("oauth2", "oauth"):
+        return ok(plugin_auth.oauth_schema(declaration).get("credentials_schema") or [])
+    return ok([])
+
+
+class CredentialAdd(BaseModel):
+    credentials: dict = {}
+    type: str = "api-key"
+    name: str | None = None
+    visibility: str = "all_team_members"
+
+
+class CredentialUpdate(BaseModel):
+    credential_id: str
+    name: str | None = None
+    credentials: dict | None = None
+
+
+def _row_or_error(ctx, provider: str, credential_id: str | None):
+    row = plugin_auth.rows(ctx.tenant.id, ctx.account.id, provider).filter(id=credential_id).first() if credential_id else None
+    if row is None:
+        raise invalid(f"you have not added provider {provider}")
+    return row
 
 
 @console
 def credential_add(request, ctx, provider):
-    if not _schema_of(ctx, provider):
-        if _builtin(provider) is None:
-            _plugin_or_error(ctx, provider)
+    item, declaration = _plugin_declaration(ctx, provider)
+    if not plugin_auth.supported_types(declaration):
         raise invalid(f"provider {provider} does not need credentials")
-    raise invalid(f"provider {provider} does not need credentials")
+    payload = validate(CredentialAdd, json_body(request) or {})
+    plugin_auth.add(ctx.tenant.id, ctx.account.id, provider, item, credential_type=payload.type, name=payload.name or "",
+                    values=payload.credentials, visibility=payload.visibility)
+    return success()
 
 
 @console
 def credential_update(request, ctx, provider):
-    if not _credential_rows(ctx, provider).exists():
-        raise invalid(f"you have not added provider {provider}")
+    item, _ = _plugin_declaration(ctx, provider)
+    payload = validate(CredentialUpdate, json_body(request) or {})
+    row = _row_or_error(ctx, provider, payload.credential_id)
+    plugin_auth.update(ctx.tenant.id, ctx.account.id, provider, item, row, name=payload.name, values=payload.credentials)
     return success()
 
 
 @console
 def credential_delete(request, ctx, provider):
     payload = json_body(request) or {}
-    row = _credential_rows(ctx, provider).filter(id=payload.get("credential_id")).first() if payload.get("credential_id") else None
-    if row is None:
-        raise invalid(f"you have not added provider {provider}")
-    row.delete()
+    row = _row_or_error(ctx, provider, payload.get("credential_id"))
+    plugin_auth.delete(ctx.tenant.id, provider, row)
     return success()
 
 
 @console
 def default_credential(request, ctx, provider):
     payload = json_body(request) or {}
-    rows = _credential_rows(ctx, provider)
-    target = rows.filter(id=payload.get("id")).first() if payload.get("id") else None
+    target = plugin_auth.rows(ctx.tenant.id, ctx.account.id, provider).filter(id=payload.get("id")).first() if payload.get("id") else None
     if target is None:
         raise invalid("provider not found")
-    rows.update(is_default=False)
+    BuiltinToolProvider.objects.filter(tenant_id=ctx.tenant.id, provider=provider).update(is_default=False)
     target.is_default = True
     target.save(update_fields=["is_default"])
     return success()
@@ -173,11 +192,12 @@ def default_credential(request, ctx, provider):
 
 @console
 def oauth_client_schema(request, ctx, provider):
-    if _builtin(provider) is None:
-        item = _plugin_or_error(ctx, provider)
-        daemon_manifest(ctx, item)
-    return ok({"client_params": {}, "is_oauth_custom_client_enabled": False, "is_system_oauth_params_exists": False,
-               "redirect_uri": f"{settings.CONSOLE_API_URL or ''}/console/api/oauth/plugin/{provider}/tool/callback", "schema": []})
+    if _builtin(provider) is not None:
+        return ok({"client_params": {}, "is_oauth_custom_client_enabled": False, "is_system_oauth_params_exists": False,
+                   "redirect_uri": plugin_auth.redirect_uri(provider), "schema": []})
+    item = _plugin_or_error(ctx, provider)
+    daemon_manifest(ctx, item)
+    return ok(plugin_auth.client_schema(ctx.tenant.id, provider, plugin_auth.declaration_of(item)))
 
 
 def daemon_manifest(ctx, item: dict):
@@ -191,28 +211,50 @@ def daemon_manifest(ctx, item: dict):
         pass
 
 
+class ClientPayload(BaseModel):
+    client_params: dict | None = None
+    enable_oauth_custom_client: bool | None = None
+
+
 @console
 def oauth_custom_client(request, ctx, provider):
-    if request.method == "GET":
-        return ok({})
     if request.method == "DELETE":
-        ToolOAuthTenantClient.objects.filter(tenant_id=ctx.tenant.id, provider=plugin_id_of(provider)[1]).delete()
+        plugin_auth.remove_client(ctx.tenant.id, provider)
         return success()
+    _, declaration = _plugin_declaration(ctx, provider)
+    if request.method == "GET":
+        return ok(plugin_auth.masked(plugin_auth.own_params(ctx.tenant.id, provider, declaration), plugin_auth.client_secrets(declaration)))
+    payload = validate(ClientPayload, json_body(request) or {})
+    plugin_auth.save_client(ctx.tenant.id, provider, declaration, payload.client_params, payload.enable_oauth_custom_client)
     return success()
+
+
+class AuthorizeQuery(BaseModel):
+    visibility: str = "only_me"
+    credential_id: str | None = None
 
 
 @console
 def oauth_authorization_url(request, ctx, provider):
     if _builtin(provider) is not None:
         plugin_provider(ctx.tenant.id, provider)
-    else:
-        _plugin_or_error(ctx, provider)
-    raise invalid(f"plugin provider {provider} not found")
+        raise invalid(f"plugin provider {provider} not found")
+    item = _plugin_or_error(ctx, provider)
+    q = query(request, AuthorizeQuery)
+    url, context_id = plugin_auth.authorization_url(ctx.tenant.id, ctx.account.id, provider, item, q.visibility, q.credential_id)
+    resp = ok({"authorization_url": url})
+    resp.set_cookie("context_id", context_id, max_age=plugin_auth.CONTEXT_SECONDS, httponly=True, path="/", samesite="Lax")
+    return resp
 
 
-@console
-def oauth_callback(request, ctx, provider):
-    raise ApiError(403, "forbidden", "context_id not found")
+def oauth_callback(request, provider):
+    """Where the provider sends the browser back: no sign-in is asked, the context the authorization started with
+    (its cookie) says whose workspace and account the new credential is for."""
+    from core.http import redirect_page
+
+    context = plugin_auth.take_context(request.COOKIES.get("context_id"))
+    plugin_auth.finish(context, plugin_auth.raw_request(request))
+    return redirect_page(f"{(settings.CONSOLE_WEB_URL or '').rstrip('/')}/oauth-callback")
 
 
 # ============================================================================ api providers

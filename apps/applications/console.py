@@ -701,23 +701,33 @@ def statistics(request, ctx, app_id, name):
 
 @console
 def text_to_audio(request, ctx, app_id):
-    get_app(ctx, app_id)
-    raise ApiError(400, "provider_not_initialize", "Default model not found for tts")
+    from apps.apps_runtime import audio
+
+    app = get_app(ctx, app_id)
+    data = json_body(request) or {}
+    return audio.text_to_speech(
+        app, user_id=str(ctx.account.id), text=data.get("text"), voice=data.get("voice"), message_id=data.get("message_id"),
+        require_enabled=False,
+    )
 
 
 @console
 def text_to_audio_voices(request, ctx, app_id):
+    from apps.apps_runtime import audio
+
     get_app(ctx, app_id)
-    raise ApiError(400, "provider_not_initialize", "Default model not found for tts")
+    return ok(audio.tts_voices(str(ctx.tenant.id), request.GET.get("language")))
 
 
 @console
 def audio_to_text(request, ctx, app_id):
+    from apps.apps_runtime import audio
+
     app = get_app(ctx, app_id)
     config = fields.model_config_dict(AppModelConfig.objects.filter(id=app.app_model_config_id).first()) if app.app_model_config_id else {}
     if not ((config or {}).get("speech_to_text") or {}).get("enabled"):
         raise ApiError(400, "speech_to_text_disabled", "Speech to text is disabled.")
-    raise ApiError(400, "provider_not_initialize", "Default model not found for speech2text")
+    return ok(audio.speech_to_text(app, request.FILES.get("file"), user_id=str(ctx.account.id), require_enabled=False))
 
 
 __all__ = ["secrets", "new_model_config"]

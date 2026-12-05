@@ -172,17 +172,21 @@ def _fetch(client: httpx.Client, method: str, url: str, max_bytes: int | None = 
     """Request url, following redirects only to addresses that pass the guard; read at most max_bytes."""
     for _ in range(MAX_REDIRECTS + 1):
         _check_remote(url)
-        with client.stream(method, url) as resp:
-            if resp.is_redirect and "location" in resp.headers:
-                url = str(resp.url.join(resp.headers["location"]))
-                continue
-            content = b""
-            if method != "HEAD":
-                for chunk in resp.iter_bytes():
-                    content += chunk
-                    if max_bytes is not None and len(content) > max_bytes:
-                        raise ApiError(413, "file_too_large", f"File size exceeded. > {max_bytes // 1024 // 1024} MB")
-            return resp, content
+        try:
+            with client.stream(method, url) as resp:
+                if resp.is_redirect and "location" in resp.headers:
+                    url = str(resp.url.join(resp.headers["location"]))
+                    continue
+                content = b""
+                if method != "HEAD":
+                    for chunk in resp.iter_bytes():
+                        content += chunk
+                        if max_bytes is not None and len(content) > max_bytes:
+                            raise ApiError(413, "file_too_large", f"File size exceeded. > {max_bytes // 1024 // 1024} MB")
+                return resp, content
+        except httpx.HTTPError as exc:
+            # the address could not be reached (refused by the SSRF proxy, no network, timed out)
+            raise bad_request("remote_file_upload_error", f"Failed to fetch file from {url}: {exc}") from exc
     raise bad_request("remote_file_upload_error", f"Too many redirects for {url}")
 
 

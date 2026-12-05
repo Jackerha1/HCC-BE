@@ -4,7 +4,8 @@ Each conversation gets a workspace of the agent backend and a binding to the age
 starts a run with the configuration as `composition` layers and the binding's session (the history of earlier runs).
 The run's events become the chat events: a tool call is an `agent_thought` (again when called and when its result
 comes), answer text an `agent_thought` and an `agent_message` per delta, the end `message` and `message_end`; a stopped
-run ends with `message_end` only. Streaming only.
+run ends with `message_end` only. Streaming only. The console's Build chat (`build_chat.BuildTurn`) runs the same way on
+an account's build draft.
 """
 
 import json
@@ -382,43 +383,23 @@ def user_files(app: App, files: list) -> list[dict]:
 
 
 class Turn:
-    """One message of the conversation and the run answering it."""
+    """One message of the conversation and the run answering it: an end user's, on the published configuration (the
+    Service API). A build chat message (`build_chat.BuildTurn`) is an account's, on its build draft."""
+
+    version_kind = "snapshot"  # the configuration the run uses, as the agent backend names it
+    user_from = "end-user"
+    invoke_from = "service-api"
+    creator_role = "end_user"
 
     def __init__(self, app: App, agent: Agent, user, payload):
         self.app, self.agent, self.user, self.payload = app, agent, user, payload
         self.task_id = str(uuid.uuid4())
-        self.snapshot = published_snapshot(agent)
-        self.soul = souls.load(self.snapshot.config_snapshot)
-        conversation = None
-        if payload.conversation_id:
-            conversation = Conversation.objects.filter(
-                id=payload.conversation_id, app_id=app.id, from_end_user_id=user.id, is_deleted=False
-            ).first()
-            if conversation is None:
-                raise ApiError(404, "not_found", "Conversation Not Exists.")
+        self.version_id, self.soul = self._configuration()
+        self.conversation = self._conversation()
         now = utcnow().replace(microsecond=0)
-        if conversation is None:
-            conversation = Conversation.objects.create(
-                app_id=app.id,
-                app_model_config_id=app.app_model_config_id,
-                mode="agent",
-                name=payload.query[:50],
-                inputs=payload.inputs or {},
-                introduction="",
-                system_instruction="",
-                system_instruction_tokens=0,
-                status="normal",
-                from_source="api",
-                from_end_user_id=user.id,
-                invoke_from="service-api",
-                dialogue_count=0,
-                created_at=now,
-                updated_at=now,
-            )
-        self.conversation = conversation
         self.message = Message.objects.create(
             app_id=app.id,
-            conversation_id=conversation.id,
+            conversation_id=self.conversation.id,
             inputs=payload.inputs or {},
             query=payload.query,
             message=[{"role": "user", "text": payload.query, "files": []}],
@@ -430,19 +411,59 @@ class Turn:
             provider_response_latency=0,
             total_price=Decimal(0),
             currency="USD",
-            from_source="api",
-            from_end_user_id=user.id,
-            invoke_from="service-api",
             parent_message_id=gen.UUID_NIL,
             app_mode="agent",
             agent_based=True,
             created_at=now,
             updated_at=now,
             status="normal",
+            **self._message_source(),
         )
         self.thoughts: list[dict] = []
         self.answer = ""
         self.files = self._message_files(payload.files or [])
+
+    def _configuration(self) -> tuple:
+        """The configuration the run uses: its id and its soul."""
+        self.snapshot = published_snapshot(self.agent)
+        return self.snapshot.id, souls.load(self.snapshot.config_snapshot)
+
+    def _conversation(self) -> Conversation:
+        app, user, payload = self.app, self.user, self.payload
+        conversation = None
+        if payload.conversation_id:
+            conversation = Conversation.objects.filter(
+                id=payload.conversation_id, app_id=app.id, from_end_user_id=user.id, is_deleted=False
+            ).first()
+            if conversation is None:
+                raise ApiError(404, "not_found", "Conversation Not Exists.")
+        if conversation is not None:
+            return conversation
+        now = utcnow().replace(microsecond=0)
+        return Conversation.objects.create(
+            app_id=app.id,
+            app_model_config_id=app.app_model_config_id,
+            mode="agent",
+            name=payload.query[:50],
+            inputs=payload.inputs or {},
+            introduction="",
+            system_instruction="",
+            system_instruction_tokens=0,
+            status="normal",
+            from_source="api",
+            from_end_user_id=user.id,
+            invoke_from="service-api",
+            dialogue_count=0,
+            created_at=now,
+            updated_at=now,
+        )
+
+    def _message_source(self) -> dict:
+        return {"from_source": "api", "from_end_user_id": self.user.id, "invoke_from": "service-api"}
+
+    def _bind(self) -> AgentWorkspaceBinding:
+        """The binding of the backend workspace the run happens in."""
+        return _binding(self.app, self.agent, self.conversation, self.snapshot)
 
     def _message_files(self, files: list) -> list[dict]:
         """The user's files kept with the message (`message_files`) as message_end lists them."""
@@ -464,7 +485,7 @@ class Turn:
                 type=item.get("type") or "document",
                 transfer_method=item.get("transfer_method") or "local_file",
                 upload_file_id=upload.id,
-                created_by_role="end_user",
+                created_by_role=self.creator_role,
                 created_by=self.user.id,
                 belongs_to="user",
             )
@@ -526,7 +547,7 @@ class Turn:
         return thought
 
     def events(self):
-        binding = _binding(self.app, self.agent, self.conversation, self.snapshot)
+        binding = self._bind()
         if settings.AGENT_BACKEND_USE_FAKE:
             yield from self._fake_events()
             return
@@ -538,11 +559,11 @@ class Turn:
                 self.agent,
                 self.soul,
                 binding,
-                version_id=self.snapshot.id,
-                version_kind="snapshot",
+                version_id=self.version_id,
+                version_kind=self.version_kind,
                 user_id=self.user.id,
-                user_from="end-user",
-                invoke_from="service-api",
+                user_from=self.user_from,
+                invoke_from=self.invoke_from,
                 conversation_id=self.conversation.id,
                 text=self.payload.query,
                 files=files,
@@ -553,7 +574,7 @@ class Turn:
                 "tenant_id": str(self.app.tenant_id),
                 "app_id": str(self.app.id),
                 "agent_id": str(self.agent.id),
-                "agent_config_snapshot_id": str(self.snapshot.id),
+                "agent_config_snapshot_id": str(self.version_id),
                 "conversation_id": str(self.conversation.id),
             },
         }
@@ -705,7 +726,7 @@ class Turn:
                 answer=thought["text"],
                 tool_labels_str=json.dumps(thought["tool_labels"]),
                 message_files="[]",
-                created_by_role="end_user",
+                created_by_role=self.creator_role,
                 created_by=self.user.id,
                 currency="USD",
             )
@@ -714,13 +735,8 @@ class Turn:
         )
 
 
-def service_chat(app: App, user, payload) -> StreamingHttpResponse:
-    if payload.response_mode != "streaming":
-        raise ApiError(400, "bad_request", "Agent App only supports streaming response mode.")
-    agent = Agent.objects.filter(backing_app_id=app.id, status="active").first()
-    if agent is None:
-        raise ApiError(404, "app_not_found", "App not found")
-    turn = Turn(app, agent, user, payload)
+def stream(turn: Turn) -> StreamingHttpResponse:
+    """The turn's events as a server-sent event stream."""
 
     def body():
         yield "event: ping\n\n"
@@ -731,3 +747,12 @@ def service_chat(app: App, user, payload) -> StreamingHttpResponse:
     resp["Cache-Control"] = "no-cache"
     resp["X-Accel-Buffering"] = "no"
     return resp
+
+
+def service_chat(app: App, user, payload) -> StreamingHttpResponse:
+    if payload.response_mode != "streaming":
+        raise ApiError(400, "bad_request", "Agent App only supports streaming response mode.")
+    agent = Agent.objects.filter(backing_app_id=app.id, status="active").first()
+    if agent is None:
+        raise ApiError(404, "app_not_found", "App not found")
+    return stream(Turn(app, agent, user, payload))

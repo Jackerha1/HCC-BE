@@ -1,5 +1,8 @@
 """Console routes of workspace skills: `/console/api/workspaces/current/skills/*` [Hợp đồng: Dify 1.20.0, flow ze]."""
 
+import uuid
+
+from django.db.models import Q
 from django.http import HttpResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
@@ -11,6 +14,8 @@ from core.timefmt import epoch
 
 from . import service
 from .models import Skill, SkillDraftFile, SkillVersion
+
+MAX_AGENT_SKILLS = 20  # library skills of one agent
 
 
 def _editor(ctx):
@@ -46,8 +51,10 @@ def skills(request, ctx):
     if request.method == "GET":
         q = query(request, ListQuery)
         rows = Skill.objects.filter(tenant_id=ctx.tenant.id)
-        if q.keyword:
-            rows = rows.filter(name__icontains=q.keyword) | rows.filter(display_name__icontains=q.keyword)
+        if q.keyword:  # by name or description
+            rows = rows.filter(
+                Q(name__icontains=q.keyword) | Q(display_name__icontains=q.keyword) | Q(description__icontains=q.keyword)
+            )
         items = list(rows.order_by("-created_at"))
         if q.tag:
             items = [s for s in items if q.tag in service.tags_of(s)]
@@ -67,8 +74,12 @@ def skills(request, ctx):
         payload = SkillCreatePayload.model_validate(json_body(request) or {})
     except ValidationError as exc:
         raise ApiError(400, "invalid_request", str(exc)) from exc
-    name = payload.name or service.slug(payload.display_name or "") or "untitled-skill"
-    skill = service.create(ctx, name=name, display_name=payload.display_name, icon=payload.icon, tags=payload.tags)
+    display_name = payload.display_name
+    if payload.name is None and not display_name:  # Create with nothing given: an untitled skill of its own name
+        display_name, name = service.UNTITLED, f"untitled-skill-{uuid.uuid4().hex[:8]}"
+    else:
+        name = payload.name or service.slug(display_name or "") or "untitled-skill"
+    skill = service.create(ctx, name=name, display_name=display_name, icon=payload.icon, tags=payload.tags, manual=payload.name is not None)
     return ok(service.skill_dict(skill), status=201)
 
 
@@ -84,7 +95,9 @@ def skill(request, ctx, skill_id):
         return ok(service.skill_dict(item))
     _editor(ctx)
     if request.method == "DELETE":
-        body(request, schemas.SkillDeletePayload)
+        confirmation = body(request, schemas.SkillDeletePayload).confirmation_name
+        if service.reference_count(item) and confirmation != item.display_name:
+            raise ApiError(400, "skill_delete_confirmation_mismatch", "type the skill's name to delete a skill agents use")
         skill_id_text = str(item.id)
         service.delete(item)
         return ok({"deleted": True, "id": skill_id_text})
@@ -92,6 +105,7 @@ def skill(request, ctx, skill_id):
     _check_unchanged(item, payload.expected_updated_at)
     if payload.display_name is not None:
         item.display_name = payload.display_name
+        service.follow_display_name(item)
     if payload.icon is not None:
         item.icon = payload.icon
     if payload.tags is not None:
@@ -390,6 +404,8 @@ def agent_skills(request, ctx, agent_id):
     if request.method == "PUT":
         _editor(ctx)
         payload = body(request, schemas.AgentSkillBindingsPayload)
+        if len(set(payload.skill_ids)) > MAX_AGENT_SKILLS:
+            raise ApiError(400, "agent_skill_limit_exceeded", f"an agent can use at most {MAX_AGENT_SKILLS} skills")
         found = {str(s.id) for s in Skill.objects.filter(tenant_id=ctx.tenant.id, id__in=payload.skill_ids)}
         AgentSkillBinding.objects.filter(tenant_id=agent.tenant_id, agent_id=agent.id).delete()
         for priority, skill_id in enumerate(i for i in payload.skill_ids if i in found):
@@ -405,13 +421,15 @@ def agent_skills(request, ctx, agent_id):
         if s is None:
             continue
         info = service.skill_dict(s, files=False)
+        shown = {"name": s.name, "display_name": s.display_name, "description": s.description, **service.published(s)}
         data.append(
             {
                 "id": info["id"],
-                "name": s.name,
-                "display_name": s.display_name,
+                # what the agent runs: the latest published version, not the draft being edited (web-skills)
+                "name": shown["name"],
+                "display_name": shown["display_name"],
                 "icon": s.icon,
-                "description": s.description,
+                "description": shown["description"],
                 "tags": info["tags"],
                 "priority": row.priority,
                 "status": "draft",

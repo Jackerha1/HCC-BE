@@ -77,6 +77,37 @@ def test_dsl_import_statuses_and_confirm(owner):
     assert status == 400 and bad["error"] == "Missing rag_pipeline data in YAML content"
 
 
+def test_dsl_import_reports_the_plugins_the_workspace_lacks(owner, monkeypatch):
+    from apps.workflows import dsl
+
+    account, tenant = owner
+    need = {"type": "marketplace", "value": {"marketplace_plugin_unique_identifier": "hcc/chia-doan:0.0.1@abc"}}
+    have = {"type": "marketplace", "value": {"marketplace_plugin_unique_identifier": "langgenius/file:0.0.1@dify"}}
+    doc = yaml.safe_load(_dsl())
+    doc["dependencies"] = [need, have]
+    monkeypatch.setattr(dsl, "leaked", lambda tenant_id, deps: [d for d in deps if d is not None and d == need])
+    status, answer = service.import_dsl(tenant.id, account.id, mode="yaml-content", yaml_content=yaml.safe_dump(doc), create_dataset=True)
+    assert status == 200
+    pipeline = Pipeline.objects.get(id=answer["pipeline_id"])
+    assert service.check_dependencies(pipeline) == {"leaked_dependencies": [need]}
+    empty = service.create_empty(tenant.id, account.id)
+    assert service.check_dependencies(Pipeline.objects.get(id=empty.pipeline_id)) == {"leaked_dependencies": []}
+
+
+@pytest.mark.django_db
+def test_import_without_a_pipeline_makes_a_knowledge_base(owner, console):
+    account, _tenant = owner
+    console.login(account.email)
+    resp = console.post("/console/api/rag/pipelines/imports", {"mode": "yaml-content", "yaml_content": _dsl()})
+    assert resp.status_code == 200, resp.content
+    answer = resp.json()
+    dataset = Dataset.objects.get(id=answer["dataset_id"])
+    assert str(dataset.pipeline_id) == answer["pipeline_id"] and dataset.runtime_mode == "rag_pipeline"
+    again = console.post("/console/api/rag/pipelines/imports",
+                         {"mode": "yaml-content", "yaml_content": _dsl(), "pipeline_id": answer["pipeline_id"]}).json()
+    assert again["dataset_id"] == answer["dataset_id"] and Dataset.objects.filter(pipeline_id=answer["pipeline_id"]).count() == 1
+
+
 def test_knowledge_index_previews():
     text = SimpleNamespace(chunk_structure="text_model")
     assert indexing.preview(text, ["a", "b"]) == {"chunk_structure": "text_model", "preview": [{"content": "a"}, {"content": "b"}],

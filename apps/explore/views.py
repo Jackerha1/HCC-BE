@@ -14,10 +14,11 @@
 import httpx
 from django.conf import settings
 from django.db.models import F
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from apps.applications import messages as msgs
 from apps.applications.models import App, Conversation, InstalledApp, Message, PinnedConversation, SavedMessage, Site
+from apps.apps_runtime import audio
 from apps.apps_runtime import generate as gen
 from apps.service_api import views as service
 from core.errors import ApiError, not_found, traced
@@ -212,17 +213,24 @@ def _installed_dict(row: InstalledApp, app: App, ctx) -> dict:
 
 class InstalledListQuery(BaseModel):
     app_id: str | None = None
+    name: str | None = None
+    limit: int = Field(default=100, ge=1, le=100)
 
 
 @console
 def installed_apps(request, ctx):
+    """The workspace's web apps: pinned first, then the most recently used (never used last), then by id. `name` keeps
+    the apps whose name contains it, case ignored."""
     q = validate(InstalledListQuery, query_dict(request))
     rows = InstalledApp.objects.filter(tenant_id=ctx.tenant.id)
     if q.app_id:
         rows = rows.filter(app_id=lookup_id(q.app_id))
-    rows = list(rows.order_by("-is_pinned", F("last_used_at").desc(nulls_last=True), "created_at"))
-    apps = {a.id: a for a in App.objects.filter(id__in=[r.app_id for r in rows], status="normal")}
-    items = [_installed_dict(r, apps[r.app_id], ctx) for r in rows if r.app_id in apps]
+    apps_q = App.objects.filter(status="normal")
+    if q.name and q.name.strip():
+        apps_q = apps_q.filter(name__icontains=q.name.strip())
+    apps = {a.id: a for a in apps_q.filter(id__in=rows.values_list("app_id", flat=True))}
+    ordered = rows.filter(app_id__in=list(apps)).order_by("-is_pinned", F("last_used_at").desc(nulls_last=True), "id")
+    items = [_installed_dict(r, apps[r.app_id], ctx) for r in ordered[: q.limit]]
     return ok({"installed_apps": items, "has_more": False, "next_cursor": None})
 
 
@@ -572,15 +580,14 @@ def workflow_stop(request, x: Explore, task_id):
 
 
 def text_to_audio(request, x: Explore):
-    if not (service.app_features(x.app).get("text_to_speech") or {}).get("enabled"):
-        raise ApiError(400, "invalid_param", "TTS is not enabled")
-    raise ApiError(400, "provider_not_initialize", "Default model not found for tts")
+    data = json_body(request) or {}
+    return audio.text_to_speech(
+        x.app, user_id=str(x.account.id), text=data.get("text"), voice=data.get("voice"), message_id=data.get("message_id")
+    )
 
 
 def audio_to_text(request, x: Explore):
-    if not (service.app_features(x.app).get("speech_to_text") or {}).get("enabled"):
-        raise ApiError(400, "speech_to_text_disabled", "Speech to text is disabled.")
-    raise ApiError(400, "provider_not_initialize", "Default model not found for speech2text")
+    return ok(audio.speech_to_text(x.app, request.FILES.get("file"), user_id=str(x.account.id)))
 
 
 def file_upload(request, x: Explore):

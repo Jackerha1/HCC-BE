@@ -249,7 +249,22 @@ def _apply(tenant_id, account_id, doc: dict, target: Pipeline | None, create_dat
             apply_knowledge_settings(dataset, graph)
             dataset.save()
             ensure_index_binding(dataset)
+    # the plugins the DSL says it needs, for the editor to offer the ones the workspace lacks (check-dependencies)
+    kv.client().setex(_dependencies_key(pipeline.id), IMPORT_TTL, json.dumps(doc.get("dependencies") or []))
     return pipeline, dataset
+
+
+def _dependencies_key(pipeline_id) -> str:
+    return f"rag_pipeline_check_dependencies:{pipeline_id}"
+
+
+def check_dependencies(pipeline: Pipeline) -> dict:
+    """The plugins the last DSL imported into the pipeline needs and the workspace has not installed."""
+    from apps.workflows import dsl
+
+    raw = kv.client().get(_dependencies_key(pipeline.id))
+    deps = json.loads(raw) if raw else []
+    return {"leaked_dependencies": dsl.leaked(str(pipeline.tenant_id), deps)}
 
 
 def _plugin_ids(tenant_id, graph: dict) -> list[str]:

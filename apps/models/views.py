@@ -14,7 +14,7 @@ from apps.plugins import daemon
 from apps.plugins.daemon import DaemonError
 from core.errors import ApiError, forbidden, unauthorized
 from core.http import console, no_content, ok
-from core.payload import body, query
+from core.payload import body, json_body, query, query_dict, validate
 
 from . import providers as P
 from .models import (
@@ -419,6 +419,7 @@ class ModelValidatePayload(BaseModel):
 
 
 def _checked_model(ctx, entry, model: str, model_type: str, credentials: dict) -> dict:
+    credentials = P.shown_values(_model_schema(entry), credentials, model_type)
     P.check_required(_model_schema(entry), credentials, model_type)
     filled = P.with_defaults(_model_schema(entry), credentials, model_type)
     return P.validate_model(_tid(ctx), entry, model, model_type, filled)
@@ -508,11 +509,17 @@ class ModelCredentialIdPayload(BaseModel):
     credential_id: str
 
 
+def _body_or_query[M: BaseModel](request, model: type[M]) -> M:
+    """A DELETE names its target in the JSON body (API clients) or in the query string (the console page)."""
+    data = json_body(request)
+    return validate(model, data if isinstance(data, dict) and data else query_dict(request), part="payload")
+
+
 @console
 def model_credentials_delete(request, ctx, provider):
     _admin(ctx)
     entry = _entry(ctx, provider)
-    payload = body(request, ModelCredentialIdPayload)
+    payload = _body_or_query(request, ModelCredentialIdPayload)
     tenant_id, model, model_type = _tid(ctx), payload.model, payload.model_type.value
     cred = _model_credentials(tenant_id, entry, model, model_type).filter(id=payload.credential_id).first()
     if cred is None:
@@ -536,7 +543,12 @@ def model_credentials_switch(request, ctx, provider):
     entry = _entry(ctx, provider)
     payload = body(request, ModelCredentialIdPayload)
     tenant_id, model, model_type = _tid(ctx), payload.model, payload.model_type.value
-    cred = _model_credentials(tenant_id, entry, model, model_type).filter(id=payload.credential_id).first()
+    _use_model_credential(tenant_id, entry, model, model_type, payload.credential_id)
+    return ok({"result": "success"})
+
+
+def _use_model_credential(tenant_id, entry, model: str, model_type: str, credential_id: str) -> None:
+    cred = _model_credentials(tenant_id, entry, model, model_type).filter(id=credential_id).first()
     if cred is None:
         raise ApiError(400, "invalid_param", "Credential record not found.")
     row = _provider_model(tenant_id, entry, model, model_type)
@@ -547,14 +559,13 @@ def model_credentials_switch(request, ctx, provider):
     else:
         row.credential_id = cred.id
         row.save(update_fields=["credential_id", "updated_at"])
-    return ok({"result": "success"})
 
 
 @console
 def model_delete(request, ctx, provider):
     _admin(ctx)
     entry = _entry(ctx, provider)
-    payload = body(request, ModelRef)
+    payload = _body_or_query(request, ModelRef)
     tenant_id = _tid(ctx)
     ProviderModel.objects.filter(
         tenant_id=tenant_id, provider_name=entry.name, model_name=payload.model, model_type=payload.model_type.value
@@ -611,6 +622,9 @@ def model_save(request, ctx, provider):
     entry = _entry(ctx, provider)
     payload = body(request, ModelSavePayload)
     tenant_id, model, model_type = _tid(ctx), payload.model, payload.model_type.value
+    # a custom model's settings name the credential it uses
+    if payload.config_from == "custom-model" and payload.credential_id:
+        _use_model_credential(tenant_id, entry, model, model_type, payload.credential_id)
     if payload.load_balancing is not None:
         # A new config may not use the reserved name of the model's own credential ("__inherit__").
         if any(c.name == "__inherit__" and not c.id for c in payload.load_balancing.configs) or not all(

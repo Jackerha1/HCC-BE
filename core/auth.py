@@ -78,8 +78,11 @@ def decode_access(token: str) -> Session | None:
     return Session(data["a"], data["s"])
 
 
-def authenticate(request) -> Session:
-    """The signed-in console session, or a 401 with the message Dify gives for that case."""
+def authenticate(request, csrf: bool = True) -> Session:
+    """The signed-in console session, or a 401 with the message Dify gives for that case.
+
+    `csrf=False` is for images the page shows with <img>: the browser sends the sign-in cookie but cannot add the
+    X-CSRF-Token header. Only read-only answers may skip it."""
     header = request.META.get("HTTP_AUTHORIZATION", "")
     token = None
     if header.startswith("Bearer "):
@@ -91,6 +94,8 @@ def authenticate(request) -> Session:
     session = decode_access(token)
     if session is None:
         raise unauthorized("Invalid token.")
+    if not csrf:
+        return session
     sent = request.META.get(CSRF_HEADER, "")
     if not sent or not hmac.compare_digest(sent, _csrf_for(session.session_id)):
         raise unauthorized("CSRF token is missing or invalid.")

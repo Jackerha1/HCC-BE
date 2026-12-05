@@ -1,7 +1,8 @@
 """API-based and code-based extensions on the console [Hợp đồng: Dify 1.20.0 answers, flow zp].
 
-Saving an extension pings its endpoint with the given key first (the masked key an extension is read back with is
-sent as it is, so a save must carry the real key); the key is stored encrypted and read back masked.
+Saving an extension pings its endpoint with the given key first; the key is stored encrypted and read back masked. An
+edit that sends the masked key back as it was read keeps the stored key, and the ping goes out with that key (the
+console's edit dialog shows the key masked and sends it unchanged).
 """
 
 from pydantic import BaseModel
@@ -83,6 +84,9 @@ def extension(request, ctx, id):
         return no_content()
     payload = body(request, APIBasedExtensionPayload)
     row = _get(ctx, id)
+    stored = encryption.decrypt(row.tenant_id, row.api_key)
+    if payload.api_key == mask(stored):
+        payload = payload.model_copy(update={"api_key": stored})
     _check(ctx, payload, own_id=row.id)
     row.name, row.api_endpoint, row.api_key = payload.name, payload.api_endpoint, encryption.encrypt(ctx.tenant.id, payload.api_key)
     row.save(update_fields=["name", "api_endpoint", "api_key"])

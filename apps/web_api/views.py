@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from apps.applications import messages as msgs
 from apps.applications.models import App, Conversation, EndUser, Message, PinnedConversation, SavedMessage, Site
+from apps.apps_runtime import audio
 from apps.apps_runtime import generate as gen
 from apps.service_api import views as service
 from core import hs256
@@ -405,18 +406,15 @@ def remote_info(request, ctx: WebContext, url):
 
 @web_app
 def text_to_audio(request, ctx: WebContext):
-    features = service.app_features(ctx.app)
-    if not (features.get("text_to_speech") or {}).get("enabled"):
-        raise ApiError(400, "invalid_param", "TTS is not enabled")
-    raise ApiError(400, "provider_not_initialize", "Default model not found for tts")
+    data = json_body(request) or {}
+    return audio.text_to_speech(
+        ctx.app, user_id=str(ctx.end_user.id), text=data.get("text"), voice=data.get("voice"), message_id=data.get("message_id")
+    )
 
 
 @web_app
 def audio_to_text(request, ctx: WebContext):
-    features = service.app_features(ctx.app)
-    if not (features.get("speech_to_text") or {}).get("enabled"):
-        raise ApiError(400, "speech_to_text_disabled", "Speech to text is disabled.")
-    raise ApiError(400, "provider_not_initialize", "Default model not found for speech2text")
+    return ok(audio.speech_to_text(ctx.app, request.FILES.get("file"), user_id=str(ctx.end_user.id)))
 
 
 __all__ = ["route_not_found"]

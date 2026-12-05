@@ -111,6 +111,16 @@ def app_tags(app: App) -> list[dict]:
     return [{"id": str(t.id), "name": t.name, "type": t.type} for t in Tag.objects.filter(id__in=list(ids), type="app")]
 
 
+def bound_agent_id(app: App) -> str | None:
+    """The agent an `agent` app backs (the console opens the agent of an imported agent package through it)."""
+    if app.mode != "agent":
+        return None
+    from apps.agent_apps.models import Agent
+
+    agent_id = Agent.objects.filter(backing_app_id=app.id, status="active").values_list("id", flat=True).first()
+    return str(agent_id) if agent_id else None
+
+
 def app_detail(app: App) -> dict:
     config = AppModelConfig.objects.filter(id=app.app_model_config_id).first() if app.app_model_config_id else None
     workflow = None
@@ -133,5 +143,5 @@ def app_detail(app: App) -> dict:
         "tags": app_tags(app), "permission_keys": PERMISSION_KEYS,
         "maintainer": str(app.maintainer) if app.maintainer else None, "icon_type": app.icon_type, "icon_url": None,
         "api_base_url": api_base_url(), "max_active_requests": app.max_active_requests, "deleted_tools": [],
-        "site": site_dict(Site.objects.filter(app_id=app.id).first()), "app_id": None, "bound_agent_id": None,
+        "site": site_dict(Site.objects.filter(app_id=app.id).first()), "app_id": None, "bound_agent_id": bound_agent_id(app),
     }

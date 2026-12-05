@@ -35,24 +35,31 @@ def default_soul(model: dict | None = None) -> dict:
 
 
 def workspace_model(tenant_id) -> dict | None:
-    """The chat model a new roster agent starts with: the workspace's default chat model, else the first one added;
-    a workspace with neither asks the plugin daemon for its model providers (flow zl) and takes the first chat model
-    one of them declares."""
+    """The chat model a new roster agent starts with: the workspace's default chat model, else the first usable chat
+    model its model list shows (providers in catalog order, a provider's predefined models before the ones added by
+    hand); a workspace with no usable chat model asks the plugin daemon for its model providers (flow zl) and takes
+    the first chat model one of them declares."""
     from apps.models import providers
-    from apps.models.models import ProviderModel, TenantDefaultModel
+    from apps.models.models import TenantDefaultModel
+    from apps.models.views import models_by_type
 
-    row: TenantDefaultModel | ProviderModel | None = TenantDefaultModel.objects.filter(tenant_id=tenant_id, model_type="llm").first()
-    if row is None:
-        row = ProviderModel.objects.filter(tenant_id=tenant_id, model_type="llm").order_by("created_at").first()
-    if row is None:
-        for entry in providers.catalog(tenant_id):
-            model = next((m for m in (entry.declaration.get("models") or []) if m.get("model_type") == "llm"), None)
-            if model is not None:
-                return {"plugin_id": entry.plugin_id, "model_provider": entry.name, "model": model.get("model")}
-        return None
-    provider = row.provider_name
+    row = TenantDefaultModel.objects.filter(tenant_id=tenant_id, model_type="llm").first()
+    if row is not None:
+        return _model_ref(row.provider_name, row.model_name)
+    for entry in models_by_type(tenant_id, "llm"):
+        model = next((m for m in entry["models"] if m["status"] == "active"), None)
+        if model is not None:
+            return _model_ref(entry["provider"], model["model"])
+    for catalog_entry in providers.catalog(tenant_id):
+        declared = next((m for m in (catalog_entry.declaration.get("models") or []) if m.get("model_type") == "llm"), None)
+        if declared is not None:
+            return {"plugin_id": catalog_entry.plugin_id, "model_provider": catalog_entry.name, "model": declared.get("model")}
+    return None
+
+
+def _model_ref(provider: str, model: str) -> dict:
     plugin_id = provider.rsplit("/", 1)[0] if provider.count("/") >= 2 else provider
-    return {"plugin_id": plugin_id, "model_provider": provider, "model": row.model_name}
+    return {"plugin_id": plugin_id, "model_provider": provider, "model": model}
 
 
 def normalized(soul: dict | None) -> dict:

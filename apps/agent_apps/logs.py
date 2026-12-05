@@ -4,8 +4,10 @@ Conversations are listed per source: the agent app's web app and API (`webapp:<a
 nodes that run the agent. Statistics gather the daily charts of the app routes into one answer.
 """
 
+from datetime import datetime
 from decimal import Decimal
 
+from django.db.models import Q
 from pydantic import BaseModel, Field
 
 from apps.applications import messages as views_msg
@@ -13,7 +15,7 @@ from apps.applications.models import App, Conversation, Message, MessageFeedback
 from core.errors import ApiError
 from core.ids import lookup_id
 from core.payload import query
-from core.timefmt import epoch
+from core.timefmt import epoch, utcnow_seconds
 
 from .models import Agent
 
@@ -63,18 +65,45 @@ def _status(messages) -> str:
     return "failed" if any(m.status == "error" for m in messages) else "success"
 
 
+def _rates(message_ids: list, source: str) -> dict | None:
+    """How a conversation's answers were rated by end users (`user`) or by operators (`admin`); None when unrated."""
+    rows = MessageFeedback.objects.filter(message_id__in=message_ids, from_source=source)
+    like, dislike = rows.filter(rating="like").count(), rows.filter(rating="dislike").count()
+    return {"like": like, "dislike": dislike} if like or dislike else None
+
+
+def _filtered(q: LogQuery, app: App):
+    """The conversations a log query selects: by source, time range, keyword, in the asked order."""
+    rows = _conversations(app)
+    wanted = [s for s in (q.sources or q.source or "").split(",") if s]
+    if wanted and source_entry(app)["id"] not in wanted:
+        # the web app source holds every conversation of the agent app (web app and Service API); workflow
+        # sources hold none until a workflow node runs the agent
+        return rows.none()
+    for value, lookup in ((q.start, "created_at__gte"), (q.end, "created_at__lte")):
+        if value:
+            try:
+                rows = rows.filter(**{lookup: datetime.strptime(value, "%Y-%m-%d %H:%M")})
+            except ValueError as exc:
+                raise ApiError(400, "invalid_param", f"{value} is not a valid time.") from exc
+    if q.keyword:
+        matching = Message.objects.filter(app_id=app.id).filter(Q(query__icontains=q.keyword) | Q(answer__icontains=q.keyword))
+        rows = rows.filter(Q(id__in=matching.values_list("conversation_id", flat=True)) | Q(name__icontains=q.keyword))
+    field = "updated_at" if q.sort_by == "updated_at" else "created_at"
+    descending = q.sort_order != "asc"
+    return rows.order_by(f"{'-' if descending else ''}{field}", f"{'-' if descending else ''}id")
+
+
 def conversations(request, agent: Agent, app: App) -> dict:
     q = query(request, LogQuery)
-    rows = _conversations(app)
-    if q.keyword:
-        ids = Message.objects.filter(app_id=app.id, query__icontains=q.keyword).values_list("conversation_id", flat=True)
-        rows = rows.filter(id__in=list(ids))
+    rows = _filtered(q, app)
     total = rows.count()
-    page = list(rows.order_by("-updated_at")[(q.page - 1) * q.limit : q.page * q.limit])
+    page = list(rows[(q.page - 1) * q.limit : q.page * q.limit])
     data = []
     for c in page:
         messages = list(Message.objects.filter(conversation_id=c.id).order_by("created_at"))
         first = messages[0] if messages else None
+        ids = [m.id for m in messages]
         data.append(
             {
                 "id": str(c.id),
@@ -84,8 +113,8 @@ def conversations(request, agent: Agent, app: App) -> dict:
                 "message_count": len(messages),
                 "status": _status(messages),
                 "unread": c.read_at is None,
-                "user_rate": None,
-                "operation_rate": None,
+                "user_rate": _rates(ids, "user"),
+                "operation_rate": _rates(ids, "admin"),
                 "source": source_entry(app),
                 "created_at": epoch(c.created_at),
                 "updated_at": epoch(c.updated_at),
@@ -99,11 +128,13 @@ def _usage(message: Message) -> dict:
     return meta.get("usage") or {}
 
 
-def conversation_messages(request, agent: Agent, app: App, conversation_id) -> dict:
+def conversation_messages(request, agent: Agent, app: App, conversation_id, account_id=None) -> dict:
     q = query(request, LogQuery)
     conversation = _conversations(app).filter(id=lookup_id(conversation_id)).first()
     if conversation is None:
         raise ApiError(404, "not_found", "Conversation Not Exists.")
+    if conversation.read_at is None:
+        Conversation.objects.filter(id=conversation.id).update(read_at=utcnow_seconds(), read_account_id=account_id)
     rows = Message.objects.filter(conversation_id=conversation.id)
     total = rows.count()
     page = rows.order_by("created_at")[(q.page - 1) * q.limit : q.page * q.limit]

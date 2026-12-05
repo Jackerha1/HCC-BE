@@ -851,7 +851,14 @@ def app_export(request, ctx, app_id):
     include_secret = request.GET.get("include_secret", "false").lower() == "true"
     if include_secret:
         require_editor(ctx)  # plain secrets only for those who may edit the app
-    package, filename = dsl.export_package(app, include_secret)
+    if app.mode == "agent":
+        from apps.agent_apps import app_package
+        from apps.agent_apps import service as agent_service
+
+        agent = agent_service.agent_of_app(app)
+        package, filename = app_package.export(agent, app, version_id=request.GET.get("version_id") or None, include_secret=include_secret)
+    else:
+        package, filename = dsl.export_package(app, include_secret)
     response = HttpResponse(package, content_type="application/zip")
     response["Content-Disposition"] = f"attachment; filename={filename}"
     response["Cache-Control"] = "no-cache"
@@ -875,19 +882,33 @@ def app_import(request, ctx):
             raise ApiError(400, "invalid_param", "Only .ifpkg app packages are supported")
         overrides = {k: request.POST.get(k) for k in IMPORT_FIELDS if request.POST.get(k) is not None}
         try:
-            text = dsl.read_package(upload.read())
+            raw = upload.read()
+            text = dsl.read_package(raw)
+            from apps.agent_apps import app_package
+
+            assets = app_package.read_assets(raw)
         except ValueError as exc:
             return ok({"id": "", "status": "failed", "app_id": None, "app_mode": None, "current_dsl_version": dsl.CURRENT_VERSION,
                        "imported_dsl_version": "", "error": str(exc), "warnings": [], "permission_keys": []}, status=400)
     else:
         payload = json_body(request) or {}
-        if payload.get("mode") != "yaml-content":
-            raise ApiError(400, "invalid_param", f"Invalid import_mode: {payload.get('mode')}")
-        if not payload.get("yaml_content"):
-            raise ApiError(400, "invalid_param", "yaml_content is required when import_mode is yaml-content")
-        text = payload["yaml_content"]
+        mode = payload.get("mode")
+        if mode == "yaml-url":
+            if not payload.get("yaml_url"):
+                raise ApiError(400, "invalid_param", "yaml_url is required when import_mode is yaml-url")
+            try:
+                text = dsl.fetch_url(payload["yaml_url"])
+            except ValueError as exc:
+                return ok(dsl.failed_answer(str(exc)), status=400)
+        elif mode == "yaml-content":
+            if not payload.get("yaml_content"):
+                raise ApiError(400, "invalid_param", "yaml_content is required when import_mode is yaml-content")
+            text = payload["yaml_content"]
+        else:
+            raise ApiError(400, "invalid_param", f"Invalid import_mode: {mode}")
         overrides = {k: payload.get(k) for k in IMPORT_FIELDS if payload.get(k) is not None}
-    status, answer = dsl.import_dsl(ctx, text, overrides)
+        assets = {}
+    status, answer = dsl.import_dsl(ctx, text, overrides, assets)
     return ok(answer, status=status)
 
 

@@ -277,29 +277,70 @@ resource_tokens_view = methods(GET=resource_tokens, POST=resource_token_create)
 
 
 # ============================================================================ workspace knowledge API keys
-# /console/api/datasets/api-keys: Service API keys for the knowledge API of the whole workspace, not
-# bound to one dataset (Phase 4 rows of the matrix; flow i-model-providers needs one for the Service
-# API model list).
+# /console/api/datasets/api-keys: Service API keys for the knowledge API of the whole workspace (Phase 4
+# rows of the matrix; flow i-model-providers needs one for the Service API model list). A key opens every
+# knowledge base of the workspace, or only the ones chosen when it was made: those are bound to it. The
+# keys of one knowledge base (datasets/<id>/api-keys, prefix "ds-") are not listed here.
+
+WORKSPACE_KEY_PREFIX = "dataset-"
 
 
 def _workspace_dataset_keys(ctx):
-    bound = DatasetApiTokenBinding.objects.values_list("api_token_id", flat=True)
-    return ApiToken.objects.filter(tenant_id=ctx.tenant.id, type="dataset").exclude(id__in=list(bound)).order_by("created_at")
+    return ApiToken.objects.filter(tenant_id=ctx.tenant.id, type="dataset", token__startswith=WORKSPACE_KEY_PREFIX).order_by("created_at")
+
+
+def _scopes(keys) -> dict:
+    scopes: dict = {}
+    rows = DatasetApiTokenBinding.objects.filter(api_token_id__in=[k.id for k in keys], resource_type="dataset").order_by("created_at")
+    for token_id, dataset_id in rows.values_list("api_token_id", "dataset_id"):
+        scopes.setdefault(token_id, []).append(dataset_id)
+    return scopes
+
+
+def workspace_key_scope(token: ApiToken) -> frozenset[str] | None:
+    """The knowledge bases a workspace key may open through the Service API; None: all of them."""
+    if not token.token.startswith(WORKSPACE_KEY_PREFIX):
+        return None
+    ids = _scopes([token]).get(token.id)
+    return frozenset(str(i) for i in ids) if ids else None
+
+
+def drop_keys_scoped_to(dataset_id) -> None:
+    """A workspace key chosen for this knowledge base alone goes with it, so it never widens to every knowledge base."""
+    bound = DatasetApiTokenBinding.objects.filter(dataset_id=dataset_id, resource_type="dataset").values_list("api_token_id", flat=True)
+    keys = ApiToken.objects.filter(id__in=list(bound), token__startswith=WORKSPACE_KEY_PREFIX)
+    others = DatasetApiTokenBinding.objects.filter(api_token_id__in=[k.id for k in keys]).exclude(dataset_id=dataset_id)
+    keys.exclude(id__in=list(others.values_list("api_token_id", flat=True))).delete()
+
+
+class WorkspaceKeyPayload(BaseModel):
+    dataset_ids: list[uuid.UUID] = Field(default_factory=list)
+    knowledge_space_ids: list[str] = Field(default_factory=list)
 
 
 @console
 def workspace_dataset_keys(request, ctx):
-    return ok({"data": [_key_dict(k, masked=True) for k in _workspace_dataset_keys(ctx)]})
+    keys = list(_workspace_dataset_keys(ctx))
+    scopes = _scopes(keys)
+    return ok({"data": [_key_dict(k, dataset_ids=scopes.get(k.id, ()), masked=True) for k in keys]})
 
 
 @console
 def workspace_dataset_key_create(request, ctx):
     if not ctx.is_dataset_editor:
         raise forbidden()
+    payload = body(request, WorkspaceKeyPayload)
     if _workspace_dataset_keys(ctx).count() >= MAX_KEYS_PER_RESOURCE:
         raise ApiError(400, "max_keys_exceeded", f"Cannot create more than {MAX_KEYS_PER_RESOURCE} API keys for this resource type.")
-    key = ApiToken.objects.create(tenant_id=ctx.tenant.id, type="dataset", token=_random_key("dataset-"))
-    return ok(_key_dict(key))
+    chosen = list(dict.fromkeys(payload.dataset_ids))
+    if Dataset.objects.filter(id__in=chosen, tenant_id=ctx.tenant.id).count() != len(chosen):
+        raise not_found("Dataset not found.")
+    with transaction.atomic():
+        key = ApiToken.objects.create(tenant_id=ctx.tenant.id, type="dataset", token=_random_key(WORKSPACE_KEY_PREFIX))
+        DatasetApiTokenBinding.objects.bulk_create(
+            [DatasetApiTokenBinding(api_token=key, dataset_id=d, resource_type="dataset") for d in chosen]
+        )
+    return ok(_key_dict(key, dataset_ids=chosen))
 
 
 @console

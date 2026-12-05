@@ -869,9 +869,17 @@ def set_document_metadata(dataset, account_id, operations: list[dict]) -> None:
     with transaction.atomic():
         for operation in operations:
             document = services.document_or_404(dataset, operation.get("document_id"))
-            values = {k: v for k, v in (document.doc_metadata or {}).items() if k in {n for n, _ in fields.BUILT_IN_FIELDS}}
-            DatasetMetadataBinding.objects.filter(document_id=document.id).delete()
-            for item in operation.get("metadata_list") or []:
+            items = operation.get("metadata_list") or []
+            current = document.doc_metadata or {}
+            bindings = DatasetMetadataBinding.objects.filter(document_id=document.id)
+            if operation.get("partial_update"):
+                # only the fields sent change; the document keeps its other values
+                values = dict(current)
+                bindings.filter(metadata_id__in=[item["id"] for item in items]).delete()
+            else:
+                values = {k: v for k, v in current.items() if k in {n for n, _ in fields.BUILT_IN_FIELDS}}
+                bindings.delete()
+            for item in items:
                 values[item["name"]] = item.get("value")
                 DatasetMetadataBinding.objects.create(
                     tenant_id=dataset.tenant_id,

@@ -86,6 +86,9 @@ def login(request):
     if password is None:
         raise ApiError(401, "authentication_failed", "Invalid encrypted data")
     account = services.find_by_email(payload.email)
+    if account is not None and payload.invite_token and _first_invited_sign_in(account, payload.invite_token, password):
+        services.set_password(account, password)
+        account.save(update_fields=["password", "password_salt", "updated_at"])
     if account is None or not services.verify_password(account, password):
         ratelimit.hit(limit_key, settings.LOGIN_LOCKOUT_DURATION)
         raise ApiError(401, "authentication_failed", "Invalid email or password.")
@@ -93,8 +96,6 @@ def login(request):
         raise ApiError(403, "account_banned", "Account is banned.")
     if account.status == AccountStatus.CLOSED:
         raise ApiError(403, "account_closed", "Account is closed.")
-    if payload.invite_token:
-        _accept_invitation(account, payload.invite_token)
     return _login_response(account, request)
 
 
@@ -338,8 +339,10 @@ def activate_check(request):
 
 def activate(request):
     payload = body(request, ActivatePayload)
+    # The invitation is what counts, not the account's status: an invited person's first sign-in already made the
+    # account active (flow web-workspace-members), and spending the token keeps activation to one use.
     found = invitation_data(payload.token, payload.email)
-    if found is None or found[1].status != AccountStatus.PENDING:
+    if found is None:
         raise ApiError(403, "already_activate", "Auth Token is invalid or account already activated, please check again.")
     _, account, _ = found
     codes.revoke(CODE_KIND_INVITE, payload.token)
@@ -349,15 +352,19 @@ def activate(request):
     account.timezone = payload.timezone or account.timezone
     account.interface_theme = account.interface_theme or "light"
     account.status = AccountStatus.ACTIVE
-    account.initialized_at = utcnow()
+    account.initialized_at = account.initialized_at or utcnow()
     account.save()
     return success()
 
 
-def _accept_invitation(account: Account, token: str):
+def _first_invited_sign_in(account: Account, token: str, password: str) -> bool:
+    """An invited person signs in before having a password: the password they type becomes theirs (as on Dify 1.20,
+    flow web-workspace-members). Only with an invitation of this very account, and a password that follows the rule.
+    The invitation stays valid: the account settings page after sign-in checks it and activation spends it."""
+    if account.password or not validators.is_valid_password(password):
+        return False
     found = invitation_data(token)
-    if found and found[1].id == account.id:
-        codes.revoke(CODE_KIND_INVITE, token)
+    return found is not None and found[1].id == account.id
 
 
 # ============================================================================ social sign-in

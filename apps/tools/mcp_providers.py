@@ -105,7 +105,8 @@ def entity(row: McpToolProvider, author: str, sensitive: bool = True) -> dict:
     out = {"allow_delete": True, "author": author,
            "configuration": {"sse_read_timeout": float(row.sse_read_timeout), "timeout": float(row.timeout)},
            "description": i18n(""), "icon": icon_value(row), "icon_dark": "", "id": str(row.id), "identity_mode": row.identity_mode,
-           "is_dynamic_registration": True, "is_team_authorization": bool(row.authed), "label": i18n(row.name), "labels": [],
+           "is_dynamic_registration": not credentials_of(row).get("manual_client"),
+           "is_team_authorization": bool(row.authed), "label": i18n(row.name), "labels": [],
            "name": row.name,
            "plugin_id": "", "plugin_unique_identifier": "", "server_identifier": row.server_identifier,
            "server_url": masked_url(server_url(row)), "team_credentials": {},
@@ -150,6 +151,35 @@ def _refresh_tools(row: McpToolProvider) -> bool:
     return True
 
 
+def _set_client(row: McpToolProvider, payload: dict):
+    """The OAuth client: registered with the server on first authorization (dynamic registration), or the one given.
+
+    A client given keeps its stored secret when the secret comes back masked; turning dynamic registration back on
+    forgets the given client, so the next authorization registers again.
+    """
+    data = credentials_of(row)
+    auth = payload.get("authentication") or {}
+    if payload.get("is_dynamic_registration", True):
+        if data.pop("manual_client", None):
+            for key in ("client_id", "client_secret"):
+                data.pop(key, None)
+            save_credentials(row, data)
+        return
+    client_id = str(auth.get("client_id") or "")
+    if data.get("client_id") and client_id == mask(data["client_id"]):
+        client_id = data["client_id"]
+    if not client_id:
+        return
+    secret = str(auth.get("client_secret") or "")
+    if secret.startswith("[__HIDDEN__]") or (data.get("client_secret") and secret == mask(data["client_secret"])):
+        secret = data.get("client_secret") or ""
+    if client_id != data.get("client_id"):
+        for key in ("access_token", "refresh_token", "token_type", "expires_in"):
+            data.pop(key, None)
+    data.update({"client_id": client_id, "client_secret": secret, "manual_client": True})
+    save_credentials(row, data)
+
+
 def add(ctx, payload: dict) -> McpToolProvider:
     url = payload.get("server_url") or ""
     _check_url(url)
@@ -167,6 +197,7 @@ def add(ctx, payload: dict) -> McpToolProvider:
     row.server_url = _secret(row, url)
     headers = payload.get("headers") or {}
     row.encrypted_headers = json.dumps({k: _secret(row, str(v)) for k, v in headers.items()}) if headers else None
+    _set_client(row, payload)
     _refresh_tools(row)
     row.save()
     return row
@@ -207,6 +238,9 @@ def update(ctx, payload: dict):
     if changed_url:
         row.server_url, row.server_url_hash = _secret(row, url), _url_hash(url)
         row.authed, row.tools, row.encrypted_credentials = False, "[]", None
+    if "is_dynamic_registration" in payload:
+        _set_client(row, payload)
+    if changed_url:
         _refresh_tools(row)
     row.save()
 
@@ -268,7 +302,8 @@ def callback(code: str, state: str) -> None:
     if row is None:
         raise invalid("MCP tool not found")
     try:
-        tokens = mcp_client.exchange_code(info["server"], info["client_id"], code, info["verifier"], _redirect_uri())
+        tokens = mcp_client.exchange_code(info["server"], info["client_id"], code, info["verifier"], _redirect_uri(),
+                                          credentials_of(row).get("client_secret") or None)
     except mcp_client.McpError as exc:
         raise invalid(str(exc)) from exc
     data = credentials_of(row)

@@ -130,3 +130,97 @@ def test_llm_chunks_drop_daemon_only_fields():
     blocking = llm_result_chunk(chunk)
     assert blocking["delta"]["finish_reason"] == "" and blocking["delta"]["message"]["name"] is None
     assert blocking["system_fingerprint"] is None and blocking["delta"]["usage"]["time_to_first_token"] is None
+
+
+@pytest.mark.django_db
+def test_custom_models_list_their_credentials_and_the_one_in_use(make_workspace):
+    from apps.models.models import ProviderModel, ProviderModelCredential
+
+    _, tenant = make_workspace()
+    name = "langgenius/openai_api_compatible/openai_api_compatible"
+    common = {"tenant_id": tenant.id, "provider_name": name, "model_name": "parity/kiem-tra-web", "model_type": "llm"}
+    first = ProviderModelCredential.objects.create(**common, credential_name="Proxy thử", encrypted_config="{}")
+    second = ProviderModelCredential.objects.create(**common, credential_name="Proxy dự phòng", encrypted_config="{}")
+    ProviderModel.objects.create(**common, credential_id=second.id, is_valid=True)
+    ProviderModelCredential.objects.create(**{**common, "model_name": "other"}, credential_name="x", encrypted_config="{}")
+    assert P.custom_models(tenant.id, name) == [
+        {
+            "model": "parity/kiem-tra-web",
+            "model_type": "llm",
+            "current_credential_id": str(second.id),
+            "current_credential_name": "Proxy dự phòng",
+            "available_model_credentials": [
+                {"credential_id": str(second.id), "credential_name": "Proxy dự phòng"},
+                {"credential_id": str(first.id), "credential_name": "Proxy thử"},
+            ],
+        }
+    ]
+
+
+def test_model_deletes_take_their_target_from_the_body_or_the_query():
+    from django.test import RequestFactory
+
+    from apps.models.views import ModelRef, _body_or_query
+
+    rf = RequestFactory()
+    by_query = rf.delete("/x?model=parity/kiem-tra-web&model_type=llm")
+    by_body = rf.delete("/x", data=json.dumps({"model": "m", "model_type": "rerank"}), content_type="application/json")
+    assert _body_or_query(by_query, ModelRef).model == "parity/kiem-tra-web"
+    assert _body_or_query(by_body, ModelRef).model_type.value == "rerank"
+    with pytest.raises(ApiError):
+        _body_or_query(rf.delete("/x"), ModelRef)
+
+
+@pytest.mark.django_db
+def test_a_custom_model_uses_the_credential_its_settings_name(make_workspace):
+    from types import SimpleNamespace
+
+    from apps.models.models import ProviderModel, ProviderModelCredential
+    from apps.models.views import _use_model_credential
+
+    _, tenant = make_workspace()
+    entry = SimpleNamespace(name="langgenius/openai_api_compatible/openai_api_compatible")
+    common = {"tenant_id": tenant.id, "provider_name": entry.name, "model_name": "parity/kiem-tra-web", "model_type": "llm"}
+    first = ProviderModelCredential.objects.create(**common, credential_name="Proxy thử", encrypted_config="{}")
+    second = ProviderModelCredential.objects.create(**common, credential_name="Proxy dự phòng", encrypted_config="{}")
+    ProviderModel.objects.create(**common, credential_id=first.id, is_valid=True)
+    _use_model_credential(tenant.id, entry, "parity/kiem-tra-web", "llm", str(second.id))
+    assert ProviderModel.objects.get(**common).credential_id == second.id
+    with pytest.raises(ApiError):
+        _use_model_credential(tenant.id, entry, "parity/kiem-tra-web", "rerank", str(second.id))
+
+
+def test_a_model_credential_keeps_only_the_shown_fields_that_have_a_value():
+    schema = {
+        "credential_form_schemas": [
+            {"variable": "api_key", "type": "secret-input"},
+            {"variable": "endpoint_model_name", "type": "text-input"},
+            {"variable": "context_size", "type": "text-input", "show_on": [{"variable": "__model_type", "value": "llm"}]},
+            {"variable": "context_size", "type": "text-input", "show_on": [{"variable": "__model_type", "value": "rerank"}]},
+            {"variable": "voices", "type": "text-input", "show_on": [{"variable": "__model_type", "value": "tts"}]},
+            {"variable": "vision_support", "type": "select", "show_on": [{"variable": "__model_type", "value": "text-embedding"}]},
+            {"variable": "format", "type": "select", "show_on": [{"variable": "vision_support", "value": "support"}]},
+        ]
+    }
+    sent = {
+        "api_key": "k",
+        "endpoint_model_name": "",
+        "context_size": "4096",
+        "voices": "alloy",
+        "vision_support": "support",
+        "format": "chat",
+        "__model_name": "parity/kiem-tra-web",
+        "__model_type": "llm",
+        "extra": {"x": 1},
+    }
+    assert P.shown_values(schema, sent, "llm") == {"api_key": "k", "context_size": "4096", "extra": {"x": 1}}
+
+
+def test_built_in_tools_are_listed_by_tag_and_search_text():
+    from apps.plugins.views import _builtin_matches, builtin_tool_providers
+
+    listed = builtin_tool_providers(None)
+    names = lambda tags, text: sorted(b["name"] for b in listed if _builtin_matches(b, tags, text))  # noqa: E731
+    assert names(["utilities"], "") == ["audio", "time"]
+    assert names(["utilities"], "time") == ["time"]
+    assert names([], "") == ["audio", "code", "time", "webscraper"]

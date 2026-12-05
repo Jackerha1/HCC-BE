@@ -104,3 +104,35 @@ def test_node_types_and_enterprise_only_routes_through_the_cli(cli):
     assert start["default_config"] == {} and start["type"] == "start"
     missing = cli.call("GET", "/permitted-external-apps")
     assert missing.status_code == 404 and missing.json()["code"] == "not_found"
+
+
+@pytest.mark.django_db
+def test_device_sign_in_is_approved_from_the_console_within_its_limits(console, make_workspace, client, settings):
+    from apps.openapi import views
+
+    account, _tenant = make_workspace()
+    code = client.post("/openapi/v1/oauth/device/code", {"client_id": "difyctl", "device_label": "laptop"},
+                       content_type="application/json").json()
+    assert code["verification_uri"].endswith("/device") and code["interval"] == 5
+    lookup = client.get("/openapi/v1/oauth/device/lookup", {"user_code": code["user_code"]}).json()
+    assert lookup["valid"] is True and lookup["client_id"] == "difyctl"
+    assert client.get("/openapi/v1/oauth/device/lookup", {"user_code": "ABCD-3456"}).json()["valid"] is False
+
+    console.login(account.email)
+    assert console.post("/openapi/v1/oauth/device/approve", {"user_code": "ABCD-3456"}).json() == {"error": "expired_or_unknown"}
+    assert console.post("/openapi/v1/oauth/device/approve", {"user_code": code["user_code"]}).json() == {"status": "approved"}
+    assert client.get("/openapi/v1/oauth/device/lookup", {"user_code": code["user_code"]}).json()["valid"] is False
+
+    settings.DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR = 2  # two approvals made above: the anonymous session is full
+    limited = console.post("/openapi/v1/oauth/device/approve", {"user_code": "ABCD-3456"})
+    assert limited.status_code == 429 and limited.json()["code"] == "too_many_requests"
+
+    for _ in range(views.LOOKUP_LIMIT - 3):
+        client.get("/openapi/v1/oauth/device/lookup", {"user_code": "ABCD-3456"})
+    assert client.get("/openapi/v1/oauth/device/lookup", {"user_code": "ABCD-3456"}).status_code == 429
+
+
+def test_user_codes_avoid_look_alike_characters():
+    from apps.openapi import device
+
+    assert set(device.USER_CODE_ALPHABET).isdisjoint("012IOZ") and len(device.USER_CODE_ALPHABET) == 30

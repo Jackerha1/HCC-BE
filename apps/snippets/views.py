@@ -1,7 +1,8 @@
 """Customized snippets on the console [Hợp đồng: routes, fields, filters and messages as Dify 1.20.0 answers them,
 flow zr].
 
-- /workspaces/current/customized-snippets: list (newest first; keyword, published, creators, tags; pages), create (a
+- /workspaces/current/customized-snippets: list (newest first; keyword in the name or description, published, creators,
+  tags of type `snippet` (flow web-snippets); pages), create (a
   group may bring its graph, kept as the draft), detail (graph of the published version), update, delete (with its
   workflows and runs), use count, dependency check, DSL export (kind snippet, version 0.2.0) and import (content or
   URL; a newer DSL waits for confirmation, an older one imports with warnings).
@@ -17,12 +18,14 @@ from typing import Literal
 import httpx
 import yaml
 from django.db import transaction
+from django.db.models import Q
 from pydantic import BaseModel, Field
 
 from apps.accounts.models import Account
 from apps.workflows import drafts, dsl
 from apps.workflows import views as wf
 from apps.workflows.models import Workflow, WorkflowNodeExecution, WorkflowRun
+from apps.workspaces.models import TagBinding
 from core import kv
 from core.errors import ApiError, not_found
 from core.http import console, no_content, ok
@@ -100,18 +103,29 @@ def snippets(request, ctx):
     q = query(request, ListQuery)
     rows = CustomizedSnippet.objects.filter(tenant_id=ctx.tenant.id)
     if q.keyword:
-        rows = rows.filter(name__icontains=q.keyword)
+        rows = rows.filter(Q(name__icontains=q.keyword) | Q(description__icontains=q.keyword))
     if q.is_published is not None:
         rows = rows.filter(is_published=q.is_published == "true")
     if q.creators:
         rows = rows.filter(created_by__in=[c for c in q.creators.split(",") if c])
     if q.tag_ids:
-        rows = rows.none()  # snippets carry no tags in the Community edition
+        tag_ids = [t for t in q.tag_ids.split(",") if _is_uuid(t)]
+        bound = TagBinding.objects.filter(tenant_id=ctx.tenant.id, tag_id__in=tag_ids).values_list("target_id", flat=True)
+        rows = rows.filter(id__in=bound)
     total = rows.count()
     page = list(rows.order_by("-created_at", "-id")[(q.page - 1) * q.limit: q.page * q.limit])
     authors = dict(Account.objects.filter(id__in=[r.created_by for r in page if r.created_by]).values_list("id", "name"))
-    return ok({"data": [service.list_item(r, authors.get(r.created_by)) for r in page], "page": q.page, "limit": q.limit,
-               "total": total, "has_more": q.page * q.limit < total})
+    tags = service.tags_of(ctx.tenant.id, [r.id for r in page])
+    return ok({"data": [service.list_item(r, authors.get(r.created_by), tags.get(r.id, [])) for r in page], "page": q.page,
+               "limit": q.limit, "total": total, "has_more": q.page * q.limit < total})
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True
 
 
 @console
@@ -125,6 +139,7 @@ def snippet(request, ctx, snippet_id):
             WorkflowNodeExecution.objects.filter(app_id=snippet_pk).delete()
             WorkflowRun.objects.filter(app_id=snippet_pk).delete()
             Workflow.objects.filter(app_id=snippet_pk).delete()
+            TagBinding.objects.filter(tenant_id=ctx.tenant.id, target_id=snippet_pk).delete()
             row.delete()
         # the agents of its agent nodes and their bindings go with it, as an app's do (zr: none left in the app list)
         from apps.agent_apps.node_composer import delete_app_agents

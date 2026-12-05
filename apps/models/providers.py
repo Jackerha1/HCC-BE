@@ -111,6 +111,28 @@ def provider_credentials(tenant_id, name: str):
     return ProviderCredential.objects.filter(tenant_id=tenant_id, provider_name=name).order_by("-created_at")
 
 
+def custom_models(tenant_id, name: str) -> list[dict]:
+    """The custom models added to a provider, each with its model credentials and the one in use (the page lists
+    them to edit or delete a credential; one in use cannot be deleted)."""
+    creds: dict[tuple[str, str], list[ProviderModelCredential]] = {}
+    for c in ProviderModelCredential.objects.filter(tenant_id=tenant_id, provider_name=name).order_by("-created_at"):
+        creds.setdefault((c.model_name, c.model_type), []).append(c)
+    out = []
+    for m in ProviderModel.objects.filter(tenant_id=tenant_id, provider_name=name).order_by("created_at"):
+        own = creds.get((m.model_name, m.model_type), [])
+        current = next((c for c in own if c.id == m.credential_id), None)
+        out.append(
+            {
+                "model": m.model_name,
+                "model_type": m.model_type,
+                "current_credential_id": str(current.id) if current else None,
+                "current_credential_name": current.credential_name if current else None,
+                "available_model_credentials": [{"credential_id": str(c.id), "credential_name": c.credential_name} for c in own],
+            }
+        )
+    return out
+
+
 def custom_configuration(tenant_id, entry: Entry) -> dict:
     row = custom_provider_row(tenant_id, entry.name)
     creds = list(provider_credentials(tenant_id, entry.name))
@@ -120,7 +142,7 @@ def custom_configuration(tenant_id, entry: Entry) -> dict:
         "current_credential_id": str(current.id) if current else None,
         "current_credential_name": current.credential_name if current else None,
         "available_credentials": [{"credential_id": str(c.id), "credential_name": c.credential_name} for c in creds],
-        "custom_models": [],
+        "custom_models": custom_models(tenant_id, entry.name),
         "can_added_models": [],
     }
 
@@ -158,6 +180,27 @@ def secret_variables(schema: dict | None) -> set[str]:
 
 def _shown(form: dict, values: dict) -> bool:
     return all(values.get(cond.get("variable")) == cond.get("value") for cond in form.get("show_on") or [])
+
+
+def shown_values(schema: dict | None, credentials: dict, model_type: str | None = None) -> dict:
+    """The values of the form fields shown for these values (show_on), empty ones left out. The console sends every
+    field of a model's form, those of other model types and its name and type (`__model_name`, `__model_type`)
+    included; a plugin must not see them (an empty `endpoint_model_name` would replace the model's name in its check)
+    [measured: a model credential Dify stored from the console holds only the shown fields that have a value].
+    Values the form does not declare are kept."""
+    forms = (schema or {}).get("credential_form_schemas") or []
+    declared = {form.get("variable") for form in forms}
+    out = {k: v for k, v in credentials.items() if k not in declared and not k.startswith("__")}
+    # a condition looks at the model type and the fields kept so far: a hidden field shows nothing else
+    context: dict = {"__model_type": model_type}
+    for form in forms:
+        variable = form.get("variable")
+        if variable in out or not _shown(form, context):
+            continue
+        value = credentials.get(variable)
+        if value is not None and value != "":
+            out[variable] = context[variable] = value
+    return out
 
 
 def check_required(schema: dict | None, credentials: dict, model_type: str | None = None) -> None:

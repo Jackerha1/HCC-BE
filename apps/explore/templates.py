@@ -13,6 +13,17 @@ from apps.workflows.dsl import CURRENT_VERSION
 
 MODEL = {"provider": "langgenius/openai/openai", "name": "gpt-4o-mini", "mode": "chat", "completion_params": {"temperature": 0.3}}
 
+# Every template runs on MODEL, so each declares the plugin it comes from, as a DSL 0.7.0 export does: importing a
+# template into a workspace without that plugin then offers to install it (check-dependencies).
+MODEL_PLUGIN = {
+    "current_identifier": None,
+    "type": "marketplace",
+    "value": {
+        "marketplace_plugin_unique_identifier": "langgenius/openai:1.2.1@402c0004bbbf6bfbafaf348263aa57722bcc02edeef8f1948df80fa9ceb1a5ea",
+        "version": None,
+    },
+}
+
 
 def _var(name: str, label: str, kind: str = "text-input", required: bool = True) -> dict:
     return {
@@ -218,7 +229,7 @@ def _export(t: dict) -> str:
             "name": t["name"],
             "use_icon_as_answer_icon": False,
         },
-        "dependencies": [],
+        "dependencies": [MODEL_PLUGIN],
         "kind": "app",
         "version": CURRENT_VERSION,
     }

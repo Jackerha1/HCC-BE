@@ -177,13 +177,12 @@ def create_config(app: App, payload, app_route: bool = False) -> dict:
         raise ApiError(409, "trace_config_exists", "Tracing configuration already exists.")
     TraceAppConfig.objects.create(app_id=app.id, tracing_provider=provider,
                                   tracing_config=_stored(provider, payload.tracing_config, app_route))
-    if not app_route:
-        return get_config(app, provider)
-    if getattr(payload, "activate", False):  # saved and switched on for the app at once (zs: the workflow app)
+    # "Save & Enable": saved and switched on at once, on an app (zs: the workflow app) as on an agent (web-agent-access)
+    if getattr(payload, "activate", False):
         tracing = json.loads(app.tracing) if app.tracing else {}
         app.tracing = json.dumps({**tracing, "enabled": True, "tracing_provider": provider})
         app.save(update_fields=["tracing"])
-    return {"result": "success"}
+    return get_config(app, provider) if not app_route else {"result": "success"}
 
 
 def update_config(app: App, payload, app_route: bool = False) -> dict:

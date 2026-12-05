@@ -1,6 +1,7 @@
 """Members, owner transfer, keys, tokens and tags inside one workspace."""
 
 import re
+import uuid
 
 import pytest
 
@@ -47,6 +48,38 @@ def test_invite_activate_role_remove(owner, console, other_console, outbox):
     assert removed == {"result": "success", "tenant_id": str(tenant.id)}
 
 
+def test_invited_first_sign_in_sets_the_password(owner, console, other_console, outbox):
+    import base64
+
+    def sign_in(client, password, token=None):
+        body = {"email": "joiner@example.com", "password": base64.b64encode(password.encode()).decode(), "remember_me": True}
+        if token:
+            body["invite_token"] = token
+        return client.client.post("/console/api/login", body, content_type="application/json")
+
+    invited = console.post(
+        "/console/api/workspaces/current/members/invite-email", {"emails": ["joiner@example.com"], "role": "editor", "language": "en-US"}
+    )
+    token = invited.json()["invitation_results"][0]["url"].split("token=")[1]
+    # without the invitation, or with a token that is not an invitation, there is no password to sign in with
+    assert sign_in(other_console, "Joiner-2026").status_code == 401
+    assert sign_in(other_console, "Joiner-2026", token="not-an-invitation").status_code == 401
+    # a password that breaks the rule is not taken
+    assert sign_in(other_console, "12345678", token=token).status_code == 401
+    # the first sign-in with the invitation chooses the password; the invitation stays valid for the settings step
+    assert sign_in(other_console, "Joiner-2026", token=token).status_code == 200
+    check = other_console.get("/console/api/activate/check", token=token).json()
+    assert check["is_valid"] and check["data"]["email"] == "joiner@example.com"
+    activated = other_console.post(
+        "/console/api/activate", {"token": token, "name": "Joiner", "interface_language": "vi-VN", "timezone": "Asia/Ho_Chi_Minh"}
+    )
+    assert activated.json() == {"result": "success"}
+    assert other_console.get("/console/api/activate/check", token=token).json() == {"is_valid": False}
+    # from now on the chosen password is the account's, and a later invitation token does not replace it
+    assert sign_in(other_console, "Joiner-2026").status_code == 200
+    assert sign_in(other_console, "Another-2026", token=token).status_code == 401
+
+
 def test_owner_transfer_with_mailed_code(owner, console, outbox):
     from apps.accounts.services import create_account
     from apps.workspaces.models import TenantAccountJoin
@@ -90,6 +123,38 @@ def test_app_and_dataset_keys(owner, console):
     assert listed == f"{ds_key['token'][:5]}...{ds_key['token'][-4:]}"
     assert console.delete(f"/console/api/datasets/{dataset.id}/api-keys/{ds_key['id']}").status_code == 204
     assert console.get(f"/console/api/datasets/{dataset.id}/api-keys").json() == {"data": []}
+
+
+def test_workspace_knowledge_key_for_chosen_knowledge_bases(owner, console, client):
+    from apps.datasets.models import Dataset
+    from apps.workspaces.models import ApiToken
+
+    account, tenant = owner
+    chosen, other, gone = (Dataset.objects.create(tenant_id=tenant.id, name=n, created_by=account.id) for n in ("A", "B", "C"))
+    every = console.post("/console/api/datasets/api-keys").json()
+    some = console.post("/console/api/datasets/api-keys", {"dataset_ids": [str(chosen.id)], "knowledge_space_ids": []}).json()
+    assert every["dataset_ids"] == [] and some["dataset_ids"] == [str(chosen.id)]
+    assert re.fullmatch(r"dataset-[A-Za-z0-9]{24}", some["token"])
+    listed = console.get("/console/api/datasets/api-keys").json()["data"]
+    assert [k["dataset_ids"] for k in listed] == [[], [str(chosen.id)]]
+    unknown = console.post("/console/api/datasets/api-keys", {"dataset_ids": [str(uuid.uuid4())]})
+    assert unknown.status_code == 404 and ApiToken.objects.filter(type="dataset").count() == 2
+
+    def service(token, path=""):
+        return client.get(f"/v1/datasets{path}", HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    assert {d["id"] for d in service(every["token"]).json()["data"]} == {str(chosen.id), str(other.id), str(gone.id)}
+    assert [d["id"] for d in service(some["token"]).json()["data"]] == [str(chosen.id)]
+    assert service(some["token"], f"/{chosen.id}").status_code == 200
+    assert service(some["token"], f"/{other.id}").status_code == 404
+
+    # a key made for one knowledge base alone does not outlive it (it would open every knowledge base)
+    alone = console.post("/console/api/datasets/api-keys", {"dataset_ids": [str(gone.id)]}).json()
+    both = console.post("/console/api/datasets/api-keys", {"dataset_ids": [str(gone.id), str(chosen.id)]}).json()
+    assert console.delete(f"/console/api/datasets/{gone.id}").status_code == 204
+    left = {k["id"]: k["dataset_ids"] for k in console.get("/console/api/datasets/api-keys").json()["data"]}
+    assert alone["id"] not in left and left[both["id"]] == [str(chosen.id)]
+    assert service(alone["token"]).status_code == 401
 
 
 def test_personal_access_token_lifecycle(owner, console):

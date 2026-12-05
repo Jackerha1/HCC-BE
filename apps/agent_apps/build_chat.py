@@ -1,9 +1,12 @@
-"""The build chat of an agent's build draft [Hợp đồng: calls measured on Dify 1.20.0, flow zc].
+"""The build chat of an agent's build draft [Hợp đồng: calls measured on Dify 1.20.0, flow zc; the console's Build
+chat, web flow web-agents].
 
-`finalize` binds a workspace to the account's build draft (version kind `build_draft`, the debug conversation, debugger
-caller) and runs the agent once to persist what the chat changed in the draft's configuration (its note);
-the answer waits for the run's end. `apply` keeps a snapshot of that binding's home for the configuration it applies.
-The instruction to the agent is HCC's own wording.
+A message of the Build chat (`POST /console/api/agent/<id>/chat-messages`, `draft_type=debug_build`) runs the agent on
+the account's build draft in its debug conversation, through the build draft's binding: the agent changes the draft
+with the sandbox's `dify-agent config` commands. Its first message binds a workspace to the build draft (version kind
+`build_draft`, the debug conversation, debugger caller). `finalize` runs the agent once more on that binding to persist
+what the chat changed in the draft's configuration (its note); the answer waits for the run's end. `apply` keeps a
+snapshot of that binding's home for the configuration it applies. The instruction to the agent is HCC's own wording.
 """
 
 import json
@@ -12,8 +15,9 @@ import uuid
 from django.conf import settings
 
 from apps.applications.models import App
+from core.errors import ApiError
 
-from . import service
+from . import chat, service
 from . import soul as souls
 from .chat import backend, composition
 from .models import AgentConfigDraft, AgentHomeSnapshot, AgentWorkspace, AgentWorkspaceBinding
@@ -126,6 +130,41 @@ def finalize(agent, account_id):
                         binding.session_snapshot = json.dumps(snapshot, ensure_ascii=False)
                         binding.save(update_fields=["session_snapshot"])
                     break
+
+
+class BuildTurn(chat.Turn):
+    """One message of an account's build chat: the run uses the account's build draft, in its debug conversation."""
+
+    version_kind = "build_draft"
+    user_from = "account"
+    invoke_from = "debugger"
+    creator_role = "account"
+
+    def _configuration(self) -> tuple:
+        draft = service.build_draft(self.agent, self.user.id)
+        if draft is None:
+            raise service.version_not_found()
+        self.draft: AgentConfigDraft = draft
+        return draft.id, souls.load(draft.config_snapshot)
+
+    def _conversation(self):
+        conversation = service.debug_conversation(self.agent, self.user.id)
+        if self.payload.conversation_id and self.payload.conversation_id != str(conversation.id):
+            raise ApiError(404, "not_found", "Conversation Not Exists.")
+        return conversation
+
+    def _message_source(self) -> dict:
+        return {"from_source": "console", "from_account_id": self.user.id, "invoke_from": "debugger"}
+
+    def _bind(self) -> AgentWorkspaceBinding:
+        return _binding(self.app, self.agent, self.draft)
+
+
+def build_chat(agent, account, payload):
+    """Answer a message of the account's build chat as a stream (streaming only, as the agent app's chat)."""
+    if payload.response_mode != "streaming":
+        raise ApiError(400, "bad_request", "Agent App only supports streaming response mode.")
+    return chat.stream(BuildTurn(service.backing_app(agent), agent, account, payload))
 
 
 def snapshot_home(agent, draft: AgentConfigDraft) -> AgentHomeSnapshot | None:

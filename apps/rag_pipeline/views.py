@@ -161,8 +161,10 @@ class ImportPayload(BaseModel):
 @console
 def imports(request, ctx):
     payload = body(request, ImportPayload)
+    # without a pipeline the DSL makes a new knowledge base around it (the console's "import from DSL")
     status, answer = service.import_dsl(ctx.tenant.id, ctx.account.id, mode=payload.mode, yaml_content=payload.yaml_content,
-                                        yaml_url=payload.yaml_url, pipeline_id=payload.pipeline_id)
+                                        yaml_url=payload.yaml_url, pipeline_id=payload.pipeline_id,
+                                        create_dataset=not payload.pipeline_id)
     return ok(answer, status=status)
 
 
@@ -174,8 +176,7 @@ def import_confirm(request, ctx, import_id):
 
 @console
 def check_dependencies(request, ctx, pipeline_id):
-    service.pipeline_of(ctx.tenant.id, pipeline_id)
-    return ok({"leaked_dependencies": []})
+    return ok(service.check_dependencies(service.pipeline_of(ctx.tenant.id, pipeline_id)))
 
 
 class ExportQuery(BaseModel):

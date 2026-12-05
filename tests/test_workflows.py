@@ -66,6 +66,43 @@ def test_package_round_trip():
         dsl.read_package(b"not a zip")
 
 
+def test_app_import_from_a_url(monkeypatch, make_workspace, console):
+    """POST /apps/imports {mode: yaml-url} fetches the DSL through the SSRF proxy (a GitHub file page as its raw
+    file) and imports it like pasted content; a URL that cannot be read is a failed import."""
+    import httpx
+
+    from apps.applications.models import App
+
+    owner, _ = make_workspace()
+    console.login(owner.email)
+    text = ("app:\n  mode: workflow\n  name: Tra cứu GPLX\nkind: app\nversion: 0.6.0\n"
+            "workflow:\n  graph:\n    nodes: []\n    edges: []\n")
+    pages = {"https://raw.githubusercontent.com/hcc/dsl/main/gplx.yml": text, "https://example.test/empty.yml": ""}
+    asked = []
+    real_client = httpx.Client
+
+    def handler(request):
+        asked.append(str(request.url))
+        body = pages.get(str(request.url))
+        return httpx.Response(404) if body is None else httpx.Response(200, text=body)
+
+    monkeypatch.setattr(dsl.httpx, "Client", lambda **kwargs: real_client(transport=httpx.MockTransport(handler)))
+    imported = console.post("/console/api/apps/imports", {"mode": "yaml-url", "name": "Bản nhập",
+                                                          "yaml_url": " https://github.com/hcc/dsl/blob/main/gplx.yml "})
+    assert imported.status_code == 200, imported.content
+    assert imported.json()["status"] == "completed"
+    assert App.objects.get(id=imported.json()["app_id"]).name == "Bản nhập"
+    assert asked == ["https://raw.githubusercontent.com/hcc/dsl/main/gplx.yml"]
+
+    missing = console.post("/console/api/apps/imports", {"mode": "yaml-url", "yaml_url": "https://example.test/gone.yml"})
+    assert missing.status_code == 400
+    assert missing.json()["status"] == "failed" and missing.json()["error"].startswith("Error fetching YAML from URL:")
+    empty = console.post("/console/api/apps/imports", {"mode": "yaml-url", "yaml_url": "https://example.test/empty.yml"})
+    assert (empty.status_code, empty.json()["error"]) == (400, "Empty content from url")
+    assert console.post("/console/api/apps/imports", {"mode": "yaml-url"}).status_code == 400
+    assert console.post("/console/api/apps/imports", {"mode": "yaml-file", "yaml_content": text}).status_code == 400
+
+
 GRAPH = {"nodes": [{"id": "hi", "data": {
     "type": "human-input", "title": "Duyệt", "form_content": "Yêu cầu của {{#start.name#}}.\n\nGhi chú: {{#$output.note#}}",
     "inputs": [{"output_variable_name": "note", "type": "paragraph"}],

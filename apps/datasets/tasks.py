@@ -413,13 +413,15 @@ def deal_dataset_vector_index_task(dataset_id: str, action: str):
     """The indexing technique of a dataset was switched on the console. Observed on Dify 1.20.0 (flow m,
     when its task sees the switch): to high quality, every enabled segment of the enabled, finished
     documents gets a vector (no chunk metadata) and index_struct names the class; back to economy, the
-    class is dropped and index_struct stays. The keyword table is kept either way."""
+    class is dropped and index_struct stays. The keyword table is kept either way. Another embedding model
+    for a high quality dataset ("update") drops the class and embeds every chunk again."""
     dataset = Dataset.objects.filter(id=dataset_id).first()
     if dataset is None:
         return
     name = weaviate.class_name(dataset)
-    if action == "remove":
+    if action in ("remove", "update"):
         weaviate.drop_class(name)
+    if action == "remove":
         return
     documents = Document.objects.filter(dataset_id=dataset.id, indexing_status="completed", enabled=True, archived=False)
     for document in documents.order_by("position"):

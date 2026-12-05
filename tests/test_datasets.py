@@ -1,6 +1,7 @@
 """Knowledge base routes and jobs that need no model: datasets, economy indexing, segments, metadata,
 scheduled cleanups. Shapes and messages are the ones Dify 1.20.0 answers (parity flows k, m, n)."""
 
+import uuid
 from datetime import timedelta
 
 import pytest
@@ -103,6 +104,49 @@ def test_economy_document_indexes_keywords_and_searches(owner, console):
 
 
 @pytest.mark.django_db
+def test_document_cut_again_with_new_chunk_settings(owner, console):
+    init = _economy_dataset(console)
+    dataset_id = init["dataset"]["id"]
+    document = Document.objects.get(dataset_id=dataset_id)
+    before = DocumentSegment.objects.filter(document_id=document.id).count()
+    rule = {
+        "mode": "custom",
+        "rules": {
+            "pre_processing_rules": [{"id": "remove_extra_spaces", "enabled": True}, {"id": "remove_urls_emails", "enabled": False}],
+            "segmentation": {"separator": "\n", "max_tokens": 60, "chunk_overlap": 0},
+        },
+        "summary_index_setting": None,
+    }
+    resp = console.post(
+        f"/console/api/datasets/{dataset_id}/documents",
+        {
+            "original_document_id": str(document.id),
+            "doc_form": "text_model",
+            "doc_language": "Vietnamese",
+            "indexing_technique": "economy",
+            "process_rule": rule,
+            "retrieval_model": {"search_method": "keyword_search", "top_k": 3},
+            "summary_index_setting": None,
+        },
+    )
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert [d["id"] for d in body["documents"]] == [str(document.id)] and body["batch"] == init["batch"]
+    document.refresh_from_db()
+    assert document.indexing_status == "completed" and document.created_from == "web"
+    assert Document.objects.filter(dataset_id=dataset_id).count() == 1
+    after = DocumentSegment.objects.filter(document_id=document.id).count()
+    assert after > before
+    used = console.get("/console/api/datasets/process-rule", document_id=str(document.id)).json()
+    assert used["rules"]["segmentation"]["max_tokens"] == 60
+
+    assert console.patch(f"/console/api/datasets/{dataset_id}/documents/status/disable/batch?document_id={document.id}").status_code == 200
+    again = {"original_document_id": str(document.id), "process_rule": rule}
+    refused = console.post(f"/console/api/datasets/{dataset_id}/documents", again)
+    assert refused.status_code == 400 and refused.json()["message"] == "Document is not available"
+
+
+@pytest.mark.django_db
 def test_segment_edit_disable_and_delete(owner, console):
     dataset_id = _economy_dataset(console)["dataset"]["id"]
     document = Document.objects.get(dataset_id=dataset_id)
@@ -147,6 +191,55 @@ def test_metadata_fields_and_built_in(owner, console):
     console.post(f"{base}/metadata/built-in/disable")
     document.refresh_from_db()
     assert document.doc_metadata == {"so_hieu": "12/2025/TT-BCA"}
+
+
+@pytest.mark.django_db
+def test_batch_metadata_partial_update_keeps_the_fields_not_sent(owner, console):
+    from apps.datasets.models import DatasetMetadataBinding
+
+    dataset_id = _economy_dataset(console)["dataset"]["id"]
+    document = Document.objects.get(dataset_id=dataset_id)
+    base = f"/console/api/datasets/{dataset_id}"
+    number, year = (console.post(f"{base}/metadata", {"type": t, "name": n}).json() for t, n in (("string", "so_hieu"), ("number", "nam")))
+
+    def save(partial, *items):
+        operation = {"document_id": str(document.id), "partial_update": partial, "metadata_list": list(items)}
+        assert console.post(f"{base}/documents/metadata", {"operation_data": [operation]}).status_code == 204
+        document.refresh_from_db()
+        bound = DatasetMetadataBinding.objects.filter(document_id=document.id).values_list("metadata_id", flat=True)
+        return document.doc_metadata, set(bound)
+
+    item = lambda field, value: {"id": field["id"], "name": field["name"], "type": field["type"], "value": value}  # noqa: E731
+    both = save(False, item(number, "GPLX-2026"), item(year, 2026))
+    assert both == ({"so_hieu": "GPLX-2026", "nam": 2026}, {uuid.UUID(number["id"]), uuid.UUID(year["id"])})
+    assert save(True, item(number, "GPLX-2026-01")) == ({"so_hieu": "GPLX-2026-01", "nam": 2026}, both[1])
+    assert save(False, item(number, "GPLX-2026-02")) == ({"so_hieu": "GPLX-2026-02"}, {uuid.UUID(number["id"])})
+
+
+@pytest.mark.django_db
+def test_settings_save_keyword_number_summary_and_embedding_model(owner, console, monkeypatch):
+    from apps.datasets import tasks
+
+    account, tenant = owner
+    dataset = Dataset.objects.create(
+        tenant_id=tenant.id, name="KB", created_by=account.id, indexing_technique="high_quality",
+        embedding_model="embed-a", embedding_model_provider="langgenius/openai/openai",
+    )  # fmt: skip
+    jobs = []
+    monkeypatch.setattr(tasks.deal_dataset_vector_index_task, "delay", lambda *args: jobs.append(args))
+    summary = {"enable": True, "model_name": "gpt-4o-mini", "model_provider_name": "langgenius/openai/openai", "summary_prompt": "Tóm tắt"}
+    settings_body = {
+        "name": "KB", "indexing_technique": "high_quality", "keyword_number": 25, "summary_index_setting": summary,
+        "embedding_model": "embed-a", "embedding_model_provider": "langgenius/openai/openai",
+    }  # fmt: skip
+    saved = console.patch(f"/console/api/datasets/{dataset.id}", settings_body).json()
+    assert saved["keyword_number"] == 25 and saved["summary_index_setting"] == summary and jobs == []
+
+    other = {**settings_body, "embedding_model": "embed-b", "summary_index_setting": {**summary, "enable": False}}
+    saved = console.patch(f"/console/api/datasets/{dataset.id}", other).json()
+    dataset.refresh_from_db()
+    assert saved["embedding_model"] == "embed-b" and saved["summary_index_setting"]["enable"] is False
+    assert dataset.collection_binding_id is not None and jobs == [(str(dataset.id), "update")]
 
 
 @pytest.mark.django_db
@@ -253,3 +346,37 @@ def test_batch_document_delete_cleans_segments_and_keywords(owner, console):
     assert not DocumentSegment.objects.filter(document_id=document.id).exists()
     table = DatasetKeywordTable.objects.get(dataset_id=dataset_id).keyword_table
     assert not any((table if isinstance(table, dict) else {}).get("__data__", {}).get("table", {}).values())
+
+
+@pytest.mark.django_db
+def test_external_test_fails_when_the_service_does_not_know_the_id(owner, console, monkeypatch):
+    import httpx
+
+    from apps.datasets import external
+    from apps.datasets.models import DatasetQuery
+
+    answers = iter([
+        httpx.Response(200, json={"records": []}),
+        httpx.Response(404, json={"error_code": 2001, "error_msg": "The knowledge does not exist"}),
+    ])
+    monkeypatch.setattr(external, "call_retrieval", lambda settings_, payload: next(answers))
+    api = console.post(
+        "/console/api/datasets/external-knowledge-api", {"name": "ngoai", "settings": {"endpoint": "http://kb.test", "api_key": "k"}}
+    )
+    assert api.status_code == 201, api.content
+    retrieval = {"top_k": 4, "score_threshold": 0.5, "score_threshold_enabled": False}
+    created = console.post(
+        "/console/api/datasets/external",
+        {
+            "name": "kho ngoai",
+            "external_knowledge_api_id": api.json()["id"],
+            "external_knowledge_id": "khong-co",
+            "external_retrieval_model": retrieval,
+        },
+    )
+    assert created.status_code == 201, created.content
+    dataset_id = created.json()["id"]
+    test_body = {"query": "Hạng B1", "external_retrieval_model": retrieval}
+    resp = console.post(f"/console/api/datasets/{dataset_id}/external-hit-testing", test_body)
+    assert resp.status_code == 500 and resp.json()["code"] == "internal_server_error"
+    assert not DatasetQuery.objects.filter(dataset_id=dataset_id).exists()

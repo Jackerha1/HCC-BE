@@ -7,7 +7,7 @@ from django.http import StreamingHttpResponse
 from pydantic import BaseModel
 
 from apps.datasets.models import Dataset
-from apps.datasets.service_api import dataset_api
+from apps.datasets.service_api import dataset_api, in_scope
 from apps.datasources import plugin as dp
 from apps.workflows import drafts
 from apps.workflows.models import Workflow
@@ -23,6 +23,7 @@ def _dataset_pipeline(ctx, dataset_id) -> tuple[Dataset, Pipeline]:
     dataset = Dataset.objects.filter(id=dataset_id, tenant_id=ctx.tenant.id).first()
     if dataset is None:
         raise not_found("Dataset not found.")
+    in_scope(ctx, dataset)
     pipeline = Pipeline.objects.filter(id=dataset.pipeline_id).first() if dataset.pipeline_id else None
     if pipeline is None:
         raise not_found("Pipeline not found.")

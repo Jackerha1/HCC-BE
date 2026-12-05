@@ -59,6 +59,27 @@ def test_roster_agent_starts_with_a_version_and_a_debug_conversation(agent):
     assert service.versions(agent) == []  # a new agent has nothing published
 
 
+def test_a_new_agent_starts_with_the_default_chat_model_else_the_first_usable_one(ctx, monkeypatch):
+    from apps.models.models import TenantDefaultModel
+
+    listing = [
+        {"provider": "langgenius/openrouter/openrouter", "models": [
+            {"model": "openrouter/no-key", "status": "no-permission"},
+            {"model": "openrouter/auto", "status": "active"},
+            {"model": "google/gemma-4-26b-a4b-it", "status": "active"},
+        ]},
+        {"provider": "langgenius/openai_api_compatible/openai_api_compatible", "models": [{"model": "gemma", "status": "active"}]},
+    ]
+    monkeypatch.setattr("apps.models.views.models_by_type", lambda tenant_id, model_type: listing)
+    assert souls.workspace_model(ctx.tenant.id) == {
+        "plugin_id": "langgenius/openrouter",
+        "model_provider": "langgenius/openrouter/openrouter",
+        "model": "openrouter/auto",
+    }
+    TenantDefaultModel.objects.create(tenant_id=ctx.tenant.id, provider_name=MODEL["model_provider"], model_name="gemma", model_type="llm")
+    assert souls.workspace_model(ctx.tenant.id) == MODEL
+
+
 def test_draft_publish_and_restore(ctx, agent):
     soul = service.current_soul(agent)
     soul["prompt"]["system_prompt"] = "Phiên bản 2"

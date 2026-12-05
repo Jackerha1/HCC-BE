@@ -285,10 +285,12 @@ def authorization_url(server: dict, client_id: str, challenge: str, redirect_uri
     return f"{server['authorization_endpoint']}?{urllib.parse.urlencode(query)}"
 
 
-def exchange_code(server: dict, client_id: str, code: str, verifier: str, redirect_uri: str) -> dict:
+def exchange_code(server: dict, client_id: str, code: str, verifier: str, redirect_uri: str, client_secret: str | None = None) -> dict:
     url = server["token_endpoint"]
     form = [("grant_type", "authorization_code"), ("client_id", client_id), ("code", code), ("code_verifier", verifier),
             ("redirect_uri", redirect_uri)]
+    if client_secret:
+        form.append(("client_secret", client_secret))
     with _client(url, 30) as http:
         for attempt in range(4):
             try:

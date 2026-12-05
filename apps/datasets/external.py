@@ -215,7 +215,11 @@ def external_retrieve(ctx, dataset: Dataset, query_text: str, retrieval: dict | 
     if conditions:
         request_body["metadata_condition"] = conditions
     resp = call_retrieval(json.loads(api.settings or "{}"), request_body)
-    records = resp.json().get("records") if resp.status_code == 200 else []
+    if resp.status_code != 200:
+        # The service refused (an id it does not know answers 404): the test fails with a server error and the
+        # question is not kept, as Dify answers it.
+        raise SERVER_ERROR
+    records = resp.json().get("records")
     DatasetQuery.objects.create(
         dataset_id=dataset.id, content=query_text, source="hit_testing", created_by_role="account", created_by=ctx.account.id
     )

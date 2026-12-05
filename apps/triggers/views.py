@@ -1,19 +1,22 @@
 """Trigger routes [Hợp đồng: paths, methods, answers]: the app's triggers, enabling them, webhook info, the
-public webhook and debug webhook endpoints, the draft's trigger listener, and the plugin trigger
-routes. HCC-BE has no trigger plugins: those routes answer what Dify answers without one (flow
-yd-triggers: provider not found, empty lists, subscription not found, endpoint not found)."""
+public webhook and debug webhook endpoints, the draft's trigger listener, and the trigger plugins' routes
+(providers, subscriptions and their builders, the OAuth client, the endpoint a subscription is called on):
+without a trigger plugin they answer what Dify answers without one (provider not found, empty lists,
+subscription not found, endpoint not found)."""
 
 import json
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 from pydantic import BaseModel
 
 from apps.workflows import drafts
 from core.errors import ApiError, HtmlError, internal_error
-from core.http import console, ok, success
+from core.http import console, console_image, ok, success
 from core.payload import body, query
 
+from . import plugin_providers as pp
 from . import services
 from .models import AppTrigger, WorkflowWebhookTrigger
 
@@ -208,92 +211,178 @@ def draft_trigger_run(ctx, app, node_ids: list):
     return runner.stream_response(runner.RunStream(spec))
 
 
-# ============================================================================ plugin triggers (none installed)
+# ============================================================================ plugin triggers
 
 
-def _provider_missing(ctx, provider):
-    """Dify asks the daemon for the trigger provider first (management/trigger); HCC-BE serves no trigger
-    plugins, so whatever the daemon knows, the provider is not found here."""
-    from apps.plugins import daemon
-
-    plugin_id, _, name = provider.rpartition("/")
-    try:
-        daemon.request("GET", str(ctx.tenant.id), "management/trigger", params={"provider": name, "plugin_id": plugin_id})
-    except daemon.DaemonError:
-        pass
-    raise ApiError(400, "invalid_param", f"Trigger provider {provider} not found")
+def _item(ctx, provider):
+    return pp.require(ctx.tenant.id, provider)
 
 
 @console
 def plugin_triggers(request, ctx):
-    """The daemon's trigger providers (management/triggers) are not offered: the list stays empty."""
-    from apps.plugins import daemon
-
-    try:
-        daemon.request("GET", str(ctx.tenant.id), "management/triggers", params={"page": 1, "page_size": 256})
-    except daemon.DaemonError:
-        pass
-    return ok([])
+    """Every trigger provider installed in the workspace (the canvas offers their events)."""
+    return ok([pp.provider_entity(ctx.tenant.id, item) for item in pp.installed(ctx.tenant.id)])
 
 
 @console
 def provider_info(request, ctx, provider):
-    _provider_missing(ctx, provider)
+    return ok(pp.provider_entity(ctx.tenant.id, _item(ctx, provider)))
 
 
-@console
+@console_image
 def provider_icon(request, ctx, provider):
-    try:
-        _provider_missing(ctx, provider)
-    except ApiError:
-        raise internal_error() from None
+    from apps.plugins import daemon
+
+    item = pp.item_of(ctx.tenant.id, provider)
+    icon = ((item or {}).get("declaration") or {}).get("identity", {}).get("icon")
+    if not icon:
+        raise internal_error()
+    resp = daemon.raw("GET", str(ctx.tenant.id), "asset/" + icon)
+    return HttpResponse(resp.content, status=resp.status_code, content_type=resp.headers.get("content-type", "image/svg+xml"))
+
+
+class ClientPayload(BaseModel):
+    client_params: dict | None = None
+    enabled: bool | None = None
 
 
 @console
 def provider_oauth_client(request, ctx, provider):
+    item = _item(ctx, provider)
+    if request.method == "GET":
+        return ok(pp.client_info(ctx.tenant.id, provider, item))
+    if not ctx.is_admin_or_owner:
+        raise ApiError(403, "forbidden", "Only workspace admins can change the OAuth client.")
     if request.method == "DELETE":
+        pp.remove_client(ctx.tenant.id, item)
         return success()
-    _provider_missing(ctx, provider)
+    payload = body(request, ClientPayload)
+    pp.save_client(ctx.tenant.id, item, payload.client_params, payload.enabled)
+    return success()
 
 
 @console
 def subscriptions_list(request, ctx, provider):
-    return ok([])
+    item = _item(ctx, provider)
+    return ok([pp.subscription_entity(row, item) for row in pp.subscription_rows(ctx.tenant.id, provider)])
 
 
 @console
 def oauth_authorize(request, ctx, provider):
-    _provider_missing(ctx, provider)
+    item = _item(ctx, provider)
+    builder, url, context_id = pp.authorize(ctx.tenant.id, ctx.account.id, provider, item)
+    resp = ok({"authorization_url": url, "subscription_builder_id": builder["id"],
+               "subscription_builder": pp.builder_entity(builder, item)})
+    resp.set_cookie("context_id", context_id, max_age=pp.CONTEXT_SECONDS, httponly=True, path="/", samesite="Lax")
+    return resp
+
+
+class BuilderCreatePayload(BaseModel):
+    credential_type: str = pp.UNAUTHORIZED
 
 
 @console
 def builder_create(request, ctx, provider):
-    _provider_missing(ctx, provider)
+    item = _item(ctx, provider)
+    payload = body(request, BuilderCreatePayload)
+    if payload.credential_type not in pp.CREDENTIAL_TYPES:
+        raise pp.invalid(f"Invalid credential type: {payload.credential_type}")
+    builder = pp.new_builder(ctx.tenant.id, ctx.account.id, provider, payload.credential_type)
+    return ok({"subscription_builder": pp.builder_entity(builder, item)})
+
+
+class BuilderPayload(BaseModel):
+    name: str | None = None
+    parameters: dict | None = None
+    properties: dict | None = None
+    credentials: dict | None = None
+
+
+class CredentialsPayload(BaseModel):
+    credentials: dict | None = None
 
 
 @console
-def builder_missing(request, ctx, provider, subscription_builder_id):
-    raise ApiError(400, "invalid_param", f"Subscription builder {subscription_builder_id} not found")
+def builder_get(request, ctx, provider, subscription_builder_id):
+    item = _item(ctx, provider)
+    return ok(pp.builder_entity(pp.get_builder(ctx.tenant.id, subscription_builder_id), item))
 
 
-def _subscription_missing(subscription_id):
-    raise ApiError(404, "trigger_subscription_not_found", f"Trigger subscription {subscription_id} not found.")
+@console
+def builder_logs(request, ctx, provider, subscription_builder_id):
+    builder = pp.get_builder(ctx.tenant.id, subscription_builder_id)
+    return ok({"logs": pp.builder_logs(builder)})
+
+
+@console
+def builder_update(request, ctx, provider, subscription_builder_id):
+    item = _item(ctx, provider)
+    builder = pp.get_builder(ctx.tenant.id, subscription_builder_id)
+    pp.update_builder(builder, item, body(request, BuilderPayload).model_dump())
+    return ok(pp.builder_entity(builder, item))
+
+
+@console
+def builder_verify(request, ctx, provider, subscription_builder_id):
+    item = _item(ctx, provider)
+    builder = pp.get_builder(ctx.tenant.id, subscription_builder_id)
+    pp.verify_builder(ctx.tenant.id, ctx.account.id, builder, item, body(request, CredentialsPayload).credentials)
+    return ok({"verified": True})
+
+
+@console
+def builder_build(request, ctx, provider, subscription_builder_id):
+    item = _item(ctx, provider)
+    builder = pp.get_builder(ctx.tenant.id, subscription_builder_id)
+    pp.update_builder(builder, item, body(request, BuilderPayload).model_dump())
+    pp.build(ctx.tenant.id, ctx.account.id, builder, item)
+    return success()
 
 
 @console
 def subscription_verify(request, ctx, provider, subscription_id):
-    _subscription_missing(subscription_id)
+    item = _item(ctx, provider)
+    row = pp.subscription_of(ctx.tenant.id, subscription_id)
+    pp.verify_subscription(ctx.tenant.id, ctx.account.id, row, item, body(request, CredentialsPayload).credentials)
+    return ok({"verified": True})
 
 
 @console
-def subscription_change(request, ctx, subscription_id):
-    _subscription_missing(subscription_id)
+def subscription_update(request, ctx, subscription_id):
+    row = pp.subscription_of(ctx.tenant.id, subscription_id)
+    pp.update_subscription(row, pp.require(ctx.tenant.id, row.provider_id), body(request, BuilderPayload).model_dump())
+    return success()
 
 
 @console
-def plugin_oauth_callback(request, ctx, provider):
-    raise ApiError(403, "trigger_oauth_context_invalid", "context_id not found")
+def subscription_delete(request, ctx, subscription_id):
+    row = pp.subscription_of(ctx.tenant.id, subscription_id)
+    pp.delete_subscription(ctx.tenant.id, ctx.account.id, row, pp.item_of(ctx.tenant.id, row.provider_id))
+    return success()
 
 
+def plugin_oauth_callback(request, provider):
+    """Where the provider sends the browser back: no sign-in is asked (the console's CSRF header cannot come along);
+    the context cookie names the builder the authorization started, which keeps the token."""
+    from apps.tools.plugin_auth import raw_request
+    from core.http import redirect_page
+
+    context = pp.take_context(request.COOKIES.get("context_id"))
+    pp.finish_oauth(context, raw_request(request))
+    return redirect_page(f"{(settings.CONSOLE_WEB_URL or '').rstrip('/')}/oauth-callback")
+
+
+@csrf_exempt
 def plugin_endpoint(request, endpoint_id):
-    return JsonResponse({"error": "Endpoint not found"}, status=404)
+    """The URL an external service calls: handed to the subscription's plugin, which answers it."""
+    from apps.tools.plugin_auth import raw_request
+
+    answer = pp.receive(request, endpoint_id, raw_request(request))
+    if answer is None:
+        return JsonResponse({"error": "Endpoint not found"}, status=404)
+    status, headers, content = answer
+    resp = HttpResponse(content, status=status, content_type=headers.get("Content-Type") or headers.get("content-type"))
+    for k, v in headers.items():
+        if k.lower() not in ("content-type", "content-length", "transfer-encoding", "connection"):
+            resp[k] = v
+    return resp

@@ -36,6 +36,7 @@ class ServiceContext:
     tenant: object
     account: object
     token: ApiToken
+    scope: frozenset[str] | None = None  # the knowledge bases the key was made for; None: every one
     is_admin_or_owner: bool = True
     is_dataset_editor: bool = True
     is_editor: bool = True
@@ -58,14 +59,23 @@ def dataset_api(handler):
         account = Account.objects.filter(id=join.account_id).first() if join else None
         if tenant is None or account is None:
             raise unauthorized("Access token is invalid")
-        return handler(request, ServiceContext(tenant, account, token), **kwargs)
+        from apps.workspaces.access_keys import workspace_key_scope
+
+        return handler(request, ServiceContext(tenant, account, token, workspace_key_scope(token)), **kwargs)
 
     wrapped.__name__ = getattr(handler, "__name__", "dataset_api_view")
     return wrapped
 
 
+def in_scope(ctx, dataset: Dataset) -> Dataset:
+    """A key made for some knowledge bases does not see the others."""
+    if ctx.scope is not None and str(dataset.id) not in ctx.scope:
+        raise not_found("Dataset not found.")
+    return dataset
+
+
 def _dataset(ctx, dataset_id) -> Dataset:
-    dataset = services.dataset_or_404(ctx.tenant.id, dataset_id)
+    dataset = in_scope(ctx, services.dataset_or_404(ctx.tenant.id, dataset_id))
     if not dataset.enable_api:
         raise ApiError(403, "dataset_api_disabled", "Dataset api access is not enabled.")
     return dataset
@@ -98,6 +108,8 @@ class CreatePayload(BaseModel):
 def dataset_list(request, ctx):
     params = query(request, kv.ListQuery)
     rows = Dataset.objects.filter(tenant_id=ctx.tenant.id)
+    if ctx.scope is not None:
+        rows = rows.filter(id__in=list(ctx.scope))
     if params.keyword:
         rows = rows.filter(name__icontains=params.keyword)
     tag_ids = request.GET.getlist("tag_ids")
@@ -162,8 +174,11 @@ def dataset_delete(request, ctx, dataset_id):
         str(dataset.collection_binding_id) if dataset.collection_binding_id else None,
         fields.doc_form_of(dataset),
     )
+    from apps.workspaces.access_keys import drop_keys_scoped_to
+
     with transaction.atomic():
         TagBinding.objects.filter(target_id=dataset.id).delete()
+        drop_keys_scoped_to(dataset.id)
         dataset.delete()
     transaction.on_commit(lambda: tasks.clean_dataset_task.delay(*args))
     return no_content()

@@ -32,6 +32,8 @@ NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 FRONT_MATTER = re.compile(r"^---\s*\n(.*?)\n---[ \t]*\n?", re.S)
 # HCC-BE's own wording of a new skill's description (the parity harness compares it for presence only).
 DEFAULT_DESCRIPTION = "Tell agents what this skill does and when to use it."
+UNTITLED = "Untitled skill"
+MAX_SKILLS = 500  # skills of one workspace
 
 
 def skill_not_found() -> ApiError:
@@ -76,6 +78,47 @@ def skill_md(name: str, description: str, display_name: str | None, body: str) -
     if display_name:
         head += f"metadata:\n  display-name: {display_name}\n"
     return head + "---\n" + body.lstrip("\n")
+
+
+def with_fields(text: str, **values: str) -> str:
+    """SKILL.md with front matter fields set (`name` and `description` lead it); the rest is kept as written."""
+    match = FRONT_MATTER.match(text or "")
+    head = match.group(1).splitlines() if match else []
+    body = text[match.end() :] if match else (text or "")
+    for key, value in values.items():
+        line = f"{key}: {value}"
+        at = next((i for i, current in enumerate(head) if current.startswith(f"{key}:")), None)
+        if at is not None:
+            head[at] = line
+        else:
+            head.insert(0 if key == "name" else min(1, len(head)), line)
+    return "---\n" + "\n".join(head) + "\n---\n" + body
+
+
+def name_from(display_name: str) -> str:
+    """The name a display name gives: lower case, every character outside a-z and 0-9 a hyphen ("Tra cứu GPLX" →
+    "tra-c-u-gplx")."""
+    return re.sub(r"[^a-z0-9]", "-", display_name.lower()).strip("-")[:64]
+
+
+def follow_display_name(skill: Skill):
+    """A skill whose name was never set by hand takes its name from its display name, in SKILL.md too. A name another
+    skill of the workspace holds is not taken."""
+    if skill.name_manually_edited:
+        return
+    name = name_from(skill.display_name or "")
+    if name == skill.name or not NAME_PATTERN.match(name):
+        return
+    if Skill.objects.filter(tenant_id=skill.tenant_id, name=name).exclude(id=skill.id).exists():
+        return
+    skill.name = name
+    sync_skill_md(skill, name=name)
+
+
+def sync_skill_md(skill: Skill, **values: str):
+    row = SkillDraftFile.objects.filter(skill_id=skill.id, path="SKILL.md", kind="file", storage="text").first()
+    if row is not None:
+        put_text(skill, "SKILL.md", with_fields(row.content_text or "", **values))
 
 
 def get_skill(ctx, skill_id) -> Skill:
@@ -247,12 +290,29 @@ def _names(*ids) -> dict:
     return {a.id: a.name for a in Account.objects.filter(id__in=[i for i in ids if i])}
 
 
+def reference_count(skill: Skill) -> int:
+    """How many agents use the skill."""
+    from apps.agent_apps.models import AgentSkillBinding
+
+    return AgentSkillBinding.objects.filter(tenant_id=skill.tenant_id, skill_id=skill.id).count()
+
+
+def published(skill: Skill) -> dict:
+    """The name, display name and description of the skill's latest published version (what agents get), or none."""
+    latest = SkillVersion.objects.filter(id=skill.latest_published_version_id).first() if skill.latest_published_version_id else None
+    if latest is None:
+        return {}
+    try:
+        manifest_ = json.loads(latest.manifest or "{}")
+    except ValueError:
+        return {}
+    return {k: manifest_[k] for k in ("name", "display_name", "description") if isinstance(manifest_.get(k), str)}
+
+
 def skill_dict(skill: Skill, *, files: bool = True, file_ids: bool | set = True) -> dict:
     """`file_ids` True: every draft file shows its id; a set: only those moved (the ones a file operation created)."""
     latest = SkillVersion.objects.filter(id=skill.latest_published_version_id).first() if skill.latest_published_version_id else None
     names = _names(skill.created_by, skill.updated_by)
-    from apps.agent_apps.models import AgentSkillBinding
-
     out = {
         "id": str(skill.id),
         "name": skill.name,
@@ -265,7 +325,7 @@ def skill_dict(skill: Skill, *, files: bool = True, file_ids: bool | set = True)
         "latest_published_version_id": str(latest.id) if latest else None,
         "latest_published_version_number": latest.version_number if latest else None,
         "latest_published_at": epoch(latest.created_at) if latest else None,
-        "reference_count": AgentSkillBinding.objects.filter(tenant_id=skill.tenant_id, skill_id=skill.id).count(),
+        "reference_count": reference_count(skill),
         "created_by": str(skill.created_by) if skill.created_by else None,
         "created_by_name": names.get(skill.created_by),
         "updated_by": str(skill.updated_by) if skill.updated_by else None,
@@ -304,7 +364,11 @@ def create(
     description: str | None = None,
     files: dict[str, bytes] | None = None,
     folders: set | None = None,
+    manual: bool = True,
 ) -> Skill:
+    """`manual` off: the name came from the display name and follows it (a skill made without a name)."""
+    if Skill.objects.filter(tenant_id=ctx.tenant.id).count() >= MAX_SKILLS:
+        raise ApiError(400, "skill_limit_exceeded", f"a workspace can have at most {MAX_SKILLS} skills")
     if Skill.objects.filter(tenant_id=ctx.tenant.id, name=name).exists():
         raise internal_error()  # Dify answers a taken name with an unhandled unique violation (flow ze)
     try:
@@ -316,7 +380,7 @@ def create(
                 display_name=display_name or title_of(name),
                 icon=icon or "📄",
                 description=description or DEFAULT_DESCRIPTION,
-                name_manually_edited=True,
+                name_manually_edited=manual,
                 created_by=ctx.account.id,
                 updated_by=ctx.account.id,
             )
@@ -402,6 +466,9 @@ def publish(ctx, skill: Skill, publish_note: str, version_name: str | None) -> S
         )
         skill.latest_published_version_id = version.id
         touch(skill, ctx.account.id)
+        # the version is as new as the skill it publishes: a skill edited after it shows unpublished changes
+        version.created_at = version.updated_at = skill.updated_at
+        version.save(update_fields=["created_at", "updated_at"])
     return version
 
 

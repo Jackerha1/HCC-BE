@@ -290,9 +290,13 @@ def cast_parameters(declared: list, params: dict) -> dict:
 
 
 def _plugin(target: ToolTarget, p: dict, ctx: CallContext) -> Iterator[tuple[str, Any]]:
+    from .plugin_auth import default_values
+
     _, short = plugin_id_of(target.provider_id)
+    # the provider's default credential (none for a provider that needs none)
+    credentials, credential_type = default_values(ctx.tenant_id, ctx.user_id, target.provider_id)
     payload = {"user_id": ctx.user_id, "conversation_id": ctx.conversation_id, "app_id": ctx.app_id, "message_id": ctx.message_id,
-               "data": {"provider": short, "tool": target.tool_name, "credentials": {}, "credential_type": "api-key",
+               "data": {"provider": short, "tool": target.tool_name, "credentials": credentials, "credential_type": credential_type,
                         "tool_parameters": cast_parameters(target.parameters, p)}}
     try:
         for chunk in daemon.stream(str(ctx.tenant_id), "dispatch/tool/invoke", payload, plugin_id=target.plugin_id,

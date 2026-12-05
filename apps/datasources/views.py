@@ -273,8 +273,9 @@ def _raw_request(request) -> str:
     return (line + headers + "\r\n").encode().hex() + (request.body or b"").hex()
 
 
-@console
-def oauth_callback(request, ctx, provider_id):
+def oauth_callback(request, provider_id):
+    """Where the provider sends the browser back: no sign-in is asked (the console's CSRF header cannot come along),
+    the context the authorization started with (its cookie) says whose workspace and account it is for."""
     context = dp.use_context(request.COOKIES.get("context_id"))
     plugin_id, name = context["plugin_id"], context["provider"]
     tenant_id, user_id = context["tenant_id"], context["user_id"]

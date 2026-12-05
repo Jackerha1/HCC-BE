@@ -1,5 +1,6 @@
 """Console routes of knowledge bases: datasets, settings, estimate, init [Hợp đồng: /console/api/datasets...]."""
 
+import json
 import math
 from typing import Annotated, Literal
 
@@ -139,6 +140,11 @@ class UpdatePayload(BaseModel):
     external_knowledge_id: str | None = None
     external_knowledge_api_id: str | None = None
     icon_info: dict | None = None
+    keyword_number: int | None = None
+    summary_index_setting: dict | None = None
+
+
+SUMMARY_SETTING_KEYS = ("enable", "model_name", "model_provider_name", "summary_prompt")
 
 
 @console
@@ -155,8 +161,25 @@ def dataset_update(request, ctx, dataset_id):
             setattr(dataset, key, data[key])
     if data.get("retrieval_model") is not None:
         dataset.retrieval_model = services.normalized_retrieval(data["retrieval_model"])
+    if data.get("keyword_number") is not None:
+        dataset.keyword_number = data["keyword_number"]
+    if data.get("summary_index_setting") is not None:
+        setting = data["summary_index_setting"]
+        dataset.summary_index_setting = {k: setting[k] for k in SUMMARY_SETTING_KEYS if k in setting}
     technique = data.get("indexing_technique")
-    if technique and technique != dataset.indexing_technique:
+    model, provider = data.get("embedding_model"), data.get("embedding_model_provider")
+    if (
+        dataset.indexing_technique == "high_quality"
+        and technique in (None, "high_quality")
+        and model
+        and provider
+        and (model, provider) != (dataset.embedding_model, dataset.embedding_model_provider)
+    ):
+        # another embedding model for a high quality knowledge base: every chunk is embedded again with it
+        dataset.embedding_model, dataset.embedding_model_provider = model, provider
+        dataset.collection_binding_id = services.collection_binding(provider, model).id
+        action = "update"
+    elif technique and technique != dataset.indexing_technique:
         if technique == "high_quality":
             dataset.embedding_model = data.get("embedding_model")
             dataset.embedding_model_provider = data.get("embedding_model_provider")
@@ -207,6 +230,8 @@ def dataset_delete(request, ctx, dataset_id):
         raise ApiError(
             409, "dataset_in_use", "The dataset is being used by some apps. Please remove the dataset from the apps before deleting it."
         )
+    from apps.workspaces.access_keys import drop_keys_scoped_to
+
     from .tasks import clean_dataset_task
 
     args = (
@@ -220,6 +245,7 @@ def dataset_delete(request, ctx, dataset_id):
     with transaction.atomic():
         TagBinding.objects.filter(target_id=dataset.id).delete()
         DatasetPermission.objects.filter(dataset_id=dataset.id).delete()
+        drop_keys_scoped_to(dataset.id)
         dataset.delete()
     if dataset.provider != "external":  # an external dataset leaves its binding and queries behind (Dify 1.20.0)
         transaction.on_commit(lambda: clean_dataset_task.delay(*args))
@@ -498,8 +524,55 @@ class AddDocumentsPayload(InitPayload):
     duplicate: bool = True
 
 
+class ReprocessPayload(BaseModel):
+    original_document_id: str
+    process_rule: dict | None = None
+    doc_form: str = "text_model"
+    doc_language: str = "English"
+    data_source: DataSource | None = None
+    indexing_technique: Literal["high_quality", "economy"] | None = None
+
+
+def _reprocess(ctx, dataset: Dataset, payload: ReprocessPayload) -> dict:
+    """One document cut again (its chunk settings page): the new process rule, and the new file when one is
+    sent, then the document queued again under its old batch; its old chunks go when the new ones are made."""
+    from .tasks import document_indexing_update_task
+
+    document = services.document_or_404(dataset, payload.original_document_id)
+    if fields.display_status(document) != "available":
+        raise bad_request("invalid_param", "Document is not available")
+    file_ids = _file_ids(payload.data_source.info_list) if payload.data_source else []
+    files = services.upload_files(ctx.tenant.id, file_ids[:1]) if file_ids else []
+    with transaction.atomic():
+        if payload.process_rule:
+            rule = services.save_process_rule(dataset, ctx.account.id, payload.process_rule)
+            document.dataset_process_rule_id = rule.id
+        if files:
+            document.data_source_info = json.dumps({"upload_file_id": str(files[0].id)})
+            document.name = files[0].name
+        document.doc_form = payload.doc_form
+        document.doc_language = payload.doc_language
+        document.indexing_status = "waiting"
+        document.processing_started_at = None
+        document.parsing_completed_at = None
+        document.cleaning_completed_at = None
+        document.splitting_completed_at = None
+        document.completed_at = None
+        document.error = None
+        document.created_from = "web"
+        document.save()
+        transaction.on_commit(lambda: document_indexing_update_task.delay(str(dataset.id), str(document.id)))
+    dataset.refresh_from_db()
+    return {"dataset": fields.dataset_brief(dataset), "documents": [fields.document_dict(document, dataset)], "batch": document.batch}
+
+
 @console
 def documents_create(request, ctx, dataset_id):
+    if (json_body(request) or {}).get("original_document_id"):
+        reprocess = body(request, ReprocessPayload)
+        dataset = editable_dataset(ctx, dataset_id)
+        require_dataset_editor(ctx)
+        return ok(_reprocess(ctx, dataset, reprocess))
     payload = body(request, AddDocumentsPayload)
     dataset = editable_dataset(ctx, dataset_id)
     require_dataset_editor(ctx)
@@ -552,6 +625,12 @@ def knowledge_fs_upgrade_job(request, ctx, dataset_id, job_id):
 @console
 def knowledge_fs_upgrade_jobs(request, ctx):
     return ok({"data": []})
+
+
+@console
+def knowledge_fs_features(request, ctx):
+    """What KnowledgeFS offers the console (the agent Configure page asks): nothing, as it is off. HCC's own answer."""
+    return ok({"enabled": False})
 
 
 @console

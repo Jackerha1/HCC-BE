@@ -14,7 +14,8 @@ Measured on Dify 1.20.0 (flow d):
   {"current_identifier": null, "type": "marketplace", "value": {"marketplace_plugin_unique_identifier",
   "version": null}}
 - POST /apps/imports takes the package as multipart field "file" (name ending ".ifpkg") or JSON
-  {"mode": "yaml-content", "yaml_content"}; "name" (and description/icon fields) override the DSL's;
+  {"mode": "yaml-content", "yaml_content"} or {"mode": "yaml-url", "yaml_url"} (fetched through the SSRF
+  proxy; a GitHub file page is read as its raw file); "name" (and description/icon fields) override the DSL's;
   the site comes from the DSL's site section; the answer has permission_keys [] and status
   "completed"; check-dependencies answers the dependencies whose plugin is not installed
 Not measured (kept to the API's schema): a DSL newer than 0.7.0 waits as "pending" until
@@ -30,6 +31,7 @@ import re
 import uuid
 import zipfile
 
+import httpx
 import yaml
 from cryptography.hazmat.primitives import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -256,6 +258,31 @@ def read_package(data: bytes) -> str:
     return text.decode("utf-8")
 
 
+def fetch_url(url: str) -> str:
+    """The DSL behind a URL, fetched through the SSRF proxy. A GitHub file page (`github.com/.../blob/...`) is read
+    as its raw file. Raises ValueError with the import's error message."""
+    from apps.workflows.runtime.http import proxy_for
+
+    url = url.strip()
+    if url.startswith("https://github.com/") and "/blob/" in url:
+        url = url.replace("https://github.com/", "https://raw.githubusercontent.com/", 1).replace("/blob/", "/", 1)
+    try:
+        with httpx.Client(proxy=proxy_for(url), timeout=10, follow_redirects=True) as client:
+            response = client.get(url)
+            response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise ValueError(f"Error fetching YAML from URL: {exc}") from exc
+    if len(response.content) > MAX_DSL_SIZE:
+        raise ValueError("File size exceeds the limit of 10MB")
+    if not response.content:
+        raise ValueError("Empty content from url")
+    return response.content.decode("utf-8")
+
+
+def failed_answer(error: str) -> dict:
+    return _answer(str(uuid.uuid4()), "failed", error=error)
+
+
 def _version_tuple(version: str) -> tuple[int, ...]:
     try:
         return tuple(int(p) for p in str(version).split("."))
@@ -269,7 +296,8 @@ def _answer(import_id: str, status: str, *, app: App | None = None, imported_ver
             "permission_keys": []}
 
 
-def import_dsl(ctx, text: str, overrides: dict) -> tuple[int, dict]:
+def import_dsl(ctx, text: str, overrides: dict, assets: dict[str, bytes] | None = None) -> tuple[int, dict]:
+    """Import an app from its DSL; `assets` are the other files of its package (an agent's files and skills)."""
     import_id = str(uuid.uuid4())
     try:
         data = yaml.safe_load(text) or {}
@@ -279,11 +307,12 @@ def import_dsl(ctx, text: str, overrides: dict) -> tuple[int, dict]:
         return 400, _answer(import_id, "failed", error=f"Invalid YAML format: {exc}")
     version = str(data.get("version") or "0.1.0")
     if _version_tuple(version) > _version_tuple(CURRENT_VERSION):
-        kv.client().setex(_pending_key(import_id), PENDING_TTL, json.dumps({"yaml": text, "overrides": overrides,
-                                                                          "account_id": str(ctx.account.id)}))
+        kv.client().setex(_pending_key(import_id), PENDING_TTL, json.dumps({
+            "yaml": text, "overrides": overrides, "account_id": str(ctx.account.id),
+            "assets": {path: base64.b64encode(body).decode() for path, body in (assets or {}).items()}}))
         return 202, _answer(import_id, "pending", imported_version=version)
     try:
-        app = create_from_dsl(ctx, data, overrides)
+        app = create_from_dsl(ctx, data, overrides, assets)
     except ApiError:
         raise
     except Exception as exc:  # noqa: BLE001 - a DSL that cannot be built is a failed import
@@ -299,7 +328,8 @@ def confirm(ctx, import_id: str) -> tuple[int, dict]:
     pending = json.loads(raw)
     kv.client().delete(_pending_key(import_id))
     data = yaml.safe_load(pending["yaml"]) or {}
-    app = create_from_dsl(ctx, data, pending.get("overrides") or {})
+    assets = {path: base64.b64decode(body) for path, body in (pending.get("assets") or {}).items()}
+    app = create_from_dsl(ctx, data, pending.get("overrides") or {}, assets)
     return 200, _answer(import_id, "completed", app=app, imported_version=str(data.get("version") or ""))
 
 
@@ -317,11 +347,15 @@ def _dependencies_key(app_id) -> str:
     return f"app_check_dependencies:{app_id}"
 
 
-def create_from_dsl(ctx, data: dict, overrides: dict) -> App:
+def create_from_dsl(ctx, data: dict, overrides: dict, assets: dict[str, bytes] | None = None) -> App:
     from apps.applications.views import create, save_model_config
 
     section = data.get("app") or {}
     mode = section.get("mode")
+    if mode == "agent":
+        from apps.agent_apps import app_package
+
+        return app_package.import_agent(ctx, data, assets or {}, overrides)
     if mode not in ("workflow", "advanced-chat", "chat", "agent-chat", "completion"):
         raise ValueError(f"Invalid app mode: {mode}")
     app = create(ctx, name=overrides.get("name") or section.get("name") or "", mode=mode,
